@@ -17,7 +17,7 @@ describe('DELETE /api/identity/account body validation', () => {
 			message: issue.message
 		}));
 
-		expect(fields).toEqual([{ path: 'confirm', message: 'Invalid literal value, expected true' }]);
+		expect(fields).toEqual([{ path: 'confirm', message: 'Invalid input: expected true' }]);
 	});
 
 	it('reports password when confirm is true but password is empty', () => {
@@ -31,7 +31,7 @@ describe('DELETE /api/identity/account body validation', () => {
 		}));
 
 		expect(fields).toEqual([
-			{ path: 'password', message: 'String must contain at least 1 character(s)' }
+			{ path: 'password', message: 'Too small: expected string to have >=1 characters' }
 		]);
 	});
 });
