@@ -53,9 +53,14 @@ yarn-debug.log*
 yarn-error.log*
 
 # Playwright
+# Defaults, plus any --output=test-results-<name> (and the matching report folders)
+# from the repo root, testing/playwright, or a nested working directory.
 test-results/
+test-results-*/
 playwright-report/
+playwright-report-*/
 blob-report/
+blob-report-*/
 .auth/
 testing/playwright/seeding/.out/
 
