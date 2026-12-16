@@ -162,10 +162,32 @@ test.describe('US-PONB-04 provider onboarding publish', () => {
 		await page.getByRole('button', { name: 'Sign in' }).click();
 		await expect(page).not.toHaveURL(/\/sign-in/, { timeout: 15_000 });
 		await page.goto('/provider/onboarding');
-		await expect(page.getByRole('heading', { name: 'Review and publish' })).toBeVisible({
+		await expect(page.getByRole('heading', { name: 'Your profile is live' })).toBeVisible({
 			timeout: 20_000
 		});
-		await expect(page.locator('form.publish-form button[type="submit"]')).toBeVisible();
+		await expect(page.getByTestId('onboarding-live-summary')).toBeVisible();
+	});
+
+	test('saving a service with a tag that no longer exists reports not found', async ({
+		page,
+		request,
+		baseURL
+	}) => {
+		await registerFreshProvider(page, request);
+		const response = await page.request.post('/provider/onboarding?/saveService', {
+			headers: { Accept: 'text/html', Origin: new URL(baseURL!).origin },
+			form: {
+				name: 'Deep tissue',
+				durationMinutes: '60',
+				priceRands: '450',
+				tagIds: '01890000-0000-7000-8000-000000000000'
+			},
+			maxRedirects: 0
+		});
+		expect(response.status()).toBe(404);
+		expect(await response.text()).toContain(
+			'One of those search tags is no longer offered. Choose again.'
+		);
 	});
 
 	test('publish step has no critical or serious axe violations', async ({ page, request }) => {

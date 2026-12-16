@@ -403,6 +403,8 @@ export const SEED_DUAL_ROLE_PROVIDER_INBOX_PREVIEW =
 export const SEED_ADMIN_USER_ID = '01900000-0000-7000-8000-000000000097';
 export const SEED_ADMIN_EMAIL = 'admin@example.com';
 export const SEED_ADMIN_PASSWORD = 'adminpass123';
+/** One known backup code so a lost authenticator can be proven in QA. Consuming it marks that code used. */
+export const SEED_ADMIN_BACKUP_CODE = 'c0ffee1234';
 
 export async function seedCore(db: Database): Promise<void> {
 	for (const lang of LANGUAGE_SEED) {
@@ -444,10 +446,11 @@ export async function seedCore(db: Database): Promise<void> {
 	await db.delete(adminTotp).where(eq(adminTotp.userId, SEED_ADMIN_USER_ID));
 
 	const started = beginAdminTotpEnrollment(SEED_ADMIN_EMAIL);
+	const backupCodes = [SEED_ADMIN_BACKUP_CODE, ...started.result.backupCodes.slice(1)];
 	await commitAdminTotpEnrollment(db, {
 		userId: SEED_ADMIN_USER_ID as UserId,
 		secret: started.secret,
-		backupCodes: started.result.backupCodes,
+		backupCodes,
 		now: new Date()
 	});
 
@@ -718,7 +721,14 @@ export async function seedCore(db: Database): Promise<void> {
 				publishedAt,
 				updatedAt: new Date()
 			})
-			.onConflictDoNothing();
+			.onConflictDoUpdate({
+				target: searchProjection.providerProfileId,
+				set: {
+					availabilityState: p.available ? 'available' : 'not_available',
+					availabilitySetAt,
+					updatedAt: new Date()
+				}
+			});
 		if (photoPrimaryUrl) {
 			await db
 				.update(searchProjection)
@@ -1124,7 +1134,14 @@ async function seedDualRoleUser(
 			publishedAt,
 			updatedAt: publishedAt
 		})
-		.onConflictDoNothing();
+		.onConflictDoUpdate({
+			target: searchProjection.providerProfileId,
+			set: {
+				availabilityState: 'available',
+				availabilitySetAt,
+				updatedAt: publishedAt
+			}
+		});
 
 	const seekerThreadId = '01900000-0000-7000-8000-000000000881';
 	await db
@@ -1264,6 +1281,8 @@ async function seedDualRoleUser(
 				ownerId: SEED_DUAL_ROLE_USER_ID,
 				displayName: 'Jordan B.',
 				searchText: 'Swedish and deep tissue dual role provider',
+				availabilityState: 'available',
+				availabilitySetAt,
 				...(photoPrimaryUrl ? { photoPrimaryUrl } : {}),
 				updatedAt: publishedAt
 			}

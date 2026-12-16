@@ -192,7 +192,9 @@ test.describe('US-MSG-02 live conversation', () => {
 		);
 
 		await providerPage.goto(`/messages/${threadId}?forcePolling=1`);
-		await expect(providerPage.getByText(/Reconnecting/)).toBeVisible();
+		await expect(providerPage.getByTestId('thread-connection-notice')).toContainText(
+			/delayed|checking for new ones/i
+		);
 
 		await seekerPage.getByLabel('Write a message').fill('Polling fallback check');
 		await seekerPage.getByRole('button', { name: 'Send' }).click();
@@ -223,6 +225,44 @@ test.describe('US-MSG-02 live conversation', () => {
 		expect(serious).toEqual([]);
 
 		await context.close();
+	});
+});
+
+test.describe('message history paging input', () => {
+	test('a malformed before or cursor id is a validation error, not a server error', async ({
+		browser
+	}) => {
+		const seekerContext = await browser.newContext();
+		const seekerPage = await seekerContext.newPage();
+		await registerAndVerifySeeker(
+			seekerPage,
+			seekerPage.request,
+			`msg-paging-${Date.now()}@example.com`,
+			'password123',
+			'Paging Seeker'
+		);
+		const threadId = await openThreadWithProvider(
+			seekerPage,
+			SEED_DUAL_ROLE_PROFILE_ID,
+			'Paging check message'
+		);
+		const base = `/api/messaging/threads/${threadId}/messages`;
+
+		const latest = await seekerPage.request.get(base);
+		expect(latest.ok(), await latest.text()).toBeTruthy();
+		const latestBody = (await latest.json()) as { data: Array<{ id: string }> };
+		const firstId = latestBody.data[0]!.id;
+
+		for (const query of ['before=abc', 'cursor=abc', 'before=1%27%20or%201%3D1']) {
+			const response = await seekerPage.request.get(`${base}?${query}`);
+			expect(response.status(), query).toBe(422);
+		}
+
+		const older = await seekerPage.request.get(`${base}?before=${firstId}`);
+		expect(older.ok(), await older.text()).toBeTruthy();
+		expect(((await older.json()) as { data: unknown[] }).data).toEqual([]);
+
+		await seekerContext.close();
 	});
 });
 

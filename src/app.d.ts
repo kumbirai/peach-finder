@@ -3,6 +3,9 @@ import type { AuthContext } from '$lib/server/shared/auth-context';
 
 declare global {
 	namespace App {
+		interface Error {
+			correlationId?: string;
+		}
 		interface Locals {
 			auth: AuthContext;
 			correlationId: string;

@@ -32,7 +32,7 @@ describe('cwv lab budgets', () => {
 		expect(profileNavigationBudgetMs({ E2E_CWV_STRICT: '1' })).toBe(2_500);
 		expect(profileNavigationBudgetMs({})).toBe(10_000);
 		expect(suggestionRenderBudgetMs({ E2E_CWV_STRICT: '1' })).toBe(CWV_SUGGESTION_MS);
-		expect(suggestionRenderBudgetMs({})).toBe(2_000);
+		expect(suggestionRenderBudgetMs({})).toBe(5_000);
 		expect(filterApplyBudgetMs({ E2E_CWV_STRICT: '1' })).toBe(CWV_FILTER_APPLY_MS);
 		expect(coreJsPayloadBudgetBytes({ E2E_CWV_STRICT: '1' })).toBe(CWV_CORE_JS_BYTES);
 	});

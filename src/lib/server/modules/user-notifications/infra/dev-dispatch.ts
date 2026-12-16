@@ -1,5 +1,7 @@
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { sql, and, asc, eq, isNull } from 'drizzle-orm';
 import type { Database } from '../../../db';
+import { EVENT_SUBSCRIBERS } from '../../../shared/event-catalog';
+import { asId, type OutboxEventId } from '../../../shared/ids';
 import {
 	asDomainEvent,
 	claimUndispatched,
@@ -7,6 +9,7 @@ import {
 	subscribersFor,
 	type UndispatchedOutboxRow
 } from '../../../shared/outbox';
+import { queryRows } from '../../../shared/sql-result';
 import { outbox, processedEvents } from '../../../shared/schema';
 import {
 	handleAvailabilityExpiryWarned,
@@ -29,6 +32,77 @@ import {
 } from './event-handlers';
 
 const NOTIF_SUBSCRIBER_PREFIX = 'user-notifications.';
+
+/** Notification subscribers still owe work even after the worker has claimed the outbox row. */
+export function pendingNotificationSubscriberPairs(
+	catalog: Record<string, readonly string[]> = EVENT_SUBSCRIBERS
+): Array<{ eventName: string; subscriber: string }> {
+	return Object.entries(catalog).flatMap(([eventName, subscribers]) =>
+		subscribers
+			.filter((subscriber) => subscriber.startsWith(NOTIF_SUBSCRIBER_PREFIX))
+			.map((subscriber) => ({ eventName, subscriber }))
+	);
+}
+
+function toOutboxRow(row: Record<string, unknown>): UndispatchedOutboxRow {
+	return {
+		eventId: asId<OutboxEventId['__brand']>(String(row.event_id)),
+		eventName: String(row.event_name),
+		version: Number(row.version),
+		occurredAt: new Date(String(row.occurred_at)),
+		correlationId: String(row.correlation_id),
+		payload: row.payload,
+		publishedAt: new Date(String(row.published_at)),
+		attemptCount: Number(row.attempt_count)
+	};
+}
+
+/**
+ * The worker marks an outbox row dispatched as soon as it enqueues subscriber jobs.
+ * A dev drain that only claims undispatched rows then cannot deliver the notification
+ * while that job is still waiting. Run any notification subscriber that has not processed yet.
+ */
+async function dispatchClaimedNotificationSubscribers(
+	db: Database,
+	limit: number
+): Promise<number> {
+	const pairs = pendingNotificationSubscriberPairs();
+	if (pairs.length === 0) return 0;
+	const values = sql.join(
+		pairs.map((pair) => sql`(${pair.eventName}::text, ${pair.subscriber}::text)`),
+		sql`, `
+	);
+	const result = await db.execute(sql`
+		select o.event_id, o.event_name, o.version, o.occurred_at, o.correlation_id,
+			o.payload, o.published_at, o.attempt_count
+		from shared.outbox o
+		where exists (
+			select 1
+			from (values ${values}) as wanted(event_name, subscriber)
+			where wanted.event_name = o.event_name
+				and not exists (
+					select 1
+					from shared.processed_events p
+					where p.event_id = o.event_id
+						and p.subscriber = wanted.subscriber
+				)
+		)
+		order by o.published_at desc
+		limit ${limit}
+	`);
+	const rows = queryRows(result).map(toOutboxRow);
+	let handled = 0;
+	for (const row of rows) {
+		const notifSubscribers = subscribersFor(row.eventName).filter((name) =>
+			name.startsWith(NOTIF_SUBSCRIBER_PREFIX)
+		);
+		for (const subscriber of notifSubscribers) {
+			await dispatchNotificationSubscriber(db, subscriber, row);
+		}
+		handled += 1;
+	}
+	return handled;
+}
 
 async function dispatchNotificationSubscriber(
 	db: Database,
@@ -164,6 +238,7 @@ export async function dispatchUndispatchedNotificationSubscribers(
 	db: Database,
 	limit = 50
 ): Promise<number> {
+	await dispatchClaimedNotificationSubscribers(db, limit);
 	let totalHandled = await dispatchRecentMessageSentNotifications(db, limit);
 
 	for (let round = 0; round < 10; round++) {

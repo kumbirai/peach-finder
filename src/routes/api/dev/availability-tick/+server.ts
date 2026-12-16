@@ -8,7 +8,9 @@ import { dispatchUndispatchedAvailabilityExpiryWarnings } from '$lib/server/modu
 export const _requiredRole: Role = 'anonymous';
 
 const BodySchema = z.object({
-	now: z.string().datetime().optional()
+	now: z.string().datetime().optional(),
+	/** When set, the tick only warns or expires this profile. A future clock must not clear the rest of the catalog. */
+	providerProfileId: z.string().uuid().optional()
 });
 
 export const POST: RequestHandler = async ({ request }) => {
@@ -24,7 +26,12 @@ export const POST: RequestHandler = async ({ request }) => {
 	const now = body.data.now ? new Date(body.data.now) : new Date();
 	const db = getDb();
 	const correlationId = crypto.randomUUID();
-	const tick = await runAvailabilityLifecycleTick(db, now, correlationId);
+	const tick = await runAvailabilityLifecycleTick(
+		db,
+		now,
+		correlationId,
+		body.data.providerProfileId as never
+	);
 	await dispatchUndispatchedAvailabilityExpiryWarnings(db, correlationId);
 
 	return json({

@@ -68,7 +68,7 @@
 		}, CONNECTION_NOTICE_DELAY_MS);
 		return () => window.clearTimeout(timer);
 	});
-	const showPrompts = $derived(showQuickStartPrompts && messages.length === 0);
+	const showPrompts = $derived(showQuickStartPrompts);
 	let historyCursor = $state<string | null>(untrack(() => olderCursor ?? null));
 	let loadingOlder = $state(false);
 	let newMessagesBelow = $state(false);

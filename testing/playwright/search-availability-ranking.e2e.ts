@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { assertPrimaryListingLive } from './live-backend-assert';
+import { showMoreUntil } from './show-more-until';
 
 function indexOfName(names: string[], target: string): number {
 	return names.findIndex((name) => name === target);
@@ -33,6 +34,7 @@ test.describe('US-DISC-06 availability outranks everything honestly', () => {
 	}) => {
 		await page.goto('/?q=deep%20tissue');
 		await expect(page.locator('article.card').first()).toBeVisible();
+		await showMoreUntil(page, page.locator('article.card').filter({ hasText: 'Zanele D.' }));
 		const names = await page.locator('article.card .title').allTextContents();
 
 		const kagiso = indexOfName(names, 'Kagiso L.');
@@ -51,6 +53,7 @@ test.describe('US-DISC-06 availability outranks everything honestly', () => {
 		await expect(featuredLabel).toContainText('Featured');
 
 		const zaneleCard = page.locator('article.card').filter({ hasText: 'Zanele D.' });
+		await showMoreUntil(page, zaneleCard);
 		await expect(zaneleCard.getByTestId('featured-label')).toBeVisible();
 	});
 

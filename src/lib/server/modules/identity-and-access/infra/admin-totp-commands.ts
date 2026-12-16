@@ -55,6 +55,16 @@ export function beginAdminTotpEnrollment(email: string): {
 	};
 }
 
+/** Setup details for an enrollment still pending in the login challenge, e.g. after a wrong first code. */
+export function pendingAdminTotpEnrollment(
+	email: string,
+	secret: Buffer,
+	backupCodes: string[]
+): BeginAdminTotpEnrollmentResult {
+	const secretBase32 = base32Encode(secret);
+	return { secretBase32, otpauthUrl: buildOtpAuthUrl(email, secretBase32), backupCodes };
+}
+
 export async function commitAdminTotpEnrollment(
 	db: Database | Transaction,
 	input: {

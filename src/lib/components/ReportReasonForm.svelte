@@ -30,8 +30,13 @@
 		<legend class="label">Report reason</legend>
 		{#each REPORT_REASON_OPTIONS as option (option.value)}
 			<label class="reason-row" data-testid={`report-reason-${option.value}`}>
-				<input type="radio" name="reason" value={option.value} bind:group={localReason} />
-				<span class="reason-radio" aria-hidden="true"></span>
+				<input
+					class="reason-radio"
+					type="radio"
+					name="reason"
+					value={option.value}
+					bind:group={localReason}
+				/>
 				<span>{option.label}</span>
 			</label>
 		{/each}
@@ -85,15 +90,13 @@
 		color: var(--color-ink);
 		cursor: pointer;
 	}
-	.reason-row input {
-		position: absolute;
-		opacity: 0;
-		pointer-events: none;
-	}
+	/* 20 px mark the row can be checked with, not a hidden native dot (P-06). */
 	.reason-radio {
 		flex: none;
 		width: 20px;
 		height: 20px;
+		margin: 0;
+		appearance: none;
 		border: 2px solid var(--color-stone);
 		border-radius: 50%;
 		background: var(--color-paper);
@@ -102,9 +105,9 @@
 		border-color: var(--color-ink);
 		box-shadow: inset 0 0 0 1px var(--color-ink);
 	}
-	.reason-row:has(input:checked) .reason-radio {
+	.reason-radio:checked {
 		border-color: var(--color-ink);
-		background: radial-gradient(var(--color-ink) 0 4px, var(--color-paper) 5px);
+		background: radial-gradient(circle, var(--color-ink) 0 4px, var(--color-paper) 5px);
 	}
 	.reason-row:has(input:focus-visible) {
 		outline: 2px solid var(--color-peach-deep);

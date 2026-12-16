@@ -1,4 +1,4 @@
-import type { Handle } from '@sveltejs/kit';
+import type { Handle, HandleServerError } from '@sveltejs/kit';
 import { json } from '@sveltejs/kit';
 import { randomUUID } from 'node:crypto';
 import { getDb } from '$lib/server/db';
@@ -13,10 +13,15 @@ import {
 } from '$lib/server/modules/identity-and-access';
 import { anonymousAuth, AuthorizationBug } from '$lib/server/shared/auth-context';
 import { internalHttp } from '$lib/server/shared/api';
+import { clientAddressFrom } from '$lib/server/shared/client-address';
 import { log } from '$lib/server/shared/logger';
+import { serverErrorLogFields } from '$lib/server/shared/server-error-log';
+import { adminCacheHeaders } from '$lib/admin/admin-cache';
 
 function clientIp(event: Parameters<Handle>[0]['event']): string {
-	return event.request.headers.get('cf-connecting-ip') ?? event.getClientAddress();
+	return clientAddressFrom(event.request.headers.get('cf-connecting-ip'), () =>
+		event.getClientAddress()
+	);
 }
 
 export const handle: Handle = async ({ event, resolve }) => {
@@ -105,6 +110,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 		for (const [name, value] of Object.entries(securityHeaders(event, correlationId))) {
 			response.headers.set(name, value);
 		}
+		const cache = adminCacheHeaders(event.url.pathname);
+		if (cache) {
+			for (const [name, value] of Object.entries(cache)) {
+				response.headers.set(name, value);
+			}
+		}
 		return response;
 	} catch (error) {
 		if (error instanceof AuthorizationBug) {
@@ -130,6 +141,21 @@ function securityHeaders(
 		'x-correlation-id': correlationId
 	};
 }
+
+export const handleError: HandleServerError = ({ error, event, status, message }) => {
+	if (status >= 500) {
+		log('error', 'request failed', {
+			correlationId: event.locals.correlationId ?? null,
+			route: event.route.id ?? null,
+			status,
+			...serverErrorLogFields(error)
+		});
+	}
+	return {
+		message,
+		correlationId: event.locals.correlationId
+	};
+};
 
 function permissionsPolicyFor(event: Parameters<Handle>[0]['event']): string {
 	// A public document can navigate to Search without a full page reload.

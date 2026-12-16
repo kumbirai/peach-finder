@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { waitForAppReady } from './app-ready';
 import { assertPrimaryListingLive, assertSearchContainsProfile } from './live-backend-assert';
+import { showMoreUntil } from './show-more-until';
 
 const NOMSA_PROFILE_ID = '01900000-0000-7000-8000-000000000104';
 
@@ -19,7 +20,7 @@ test.describe('homepage smoke', () => {
 		expect(html).toContain('Find a massage therapist, right now');
 		await assertPrimaryListingLive(page.request);
 		await assertSearchContainsProfile(page.request, NOMSA_PROFILE_ID, '?q=Nomsa');
-		await expect(page.getByRole('heading', { name: 'More therapists' })).toBeVisible();
+		await showMoreUntil(page, page.getByRole('heading', { name: 'More therapists' }));
 		await expect(page.locator('article.card').filter({ hasText: 'Amara T.' })).toBeVisible();
 		await page.goto('/?q=Nomsa');
 		await expect(page.locator('article.card').filter({ hasText: 'Nomsa P.' })).toBeVisible({

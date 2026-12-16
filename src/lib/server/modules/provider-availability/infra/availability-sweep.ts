@@ -17,13 +17,20 @@ function reminderLeadMinutesFromConfig(): number {
 	return getConfig('provider-availability.reminder_lead_minutes');
 }
 
+function profileScope(providerProfileId?: ProviderProfileId) {
+	if (!providerProfileId) return sql`true`;
+	return sql`provider_profile_id = ${providerProfileId}::uuid`;
+}
+
 export async function runAvailabilityWarningTick(
 	db: Database,
 	now: Date,
-	correlationId: string
+	correlationId: string,
+	providerProfileId?: ProviderProfileId
 ): Promise<Array<{ providerProfileId: ProviderProfileId; expiresAt: string }>> {
 	const leadMinutes = reminderLeadMinutesFromConfig();
 	const nowIso = now.toISOString();
+	const scope = profileScope(providerProfileId);
 
 	return db.transaction(async (tx) => {
 		const result = await tx.execute(sql`
@@ -36,6 +43,7 @@ export async function runAvailabilityWarningTick(
 				   and warned_at is null
 				   and expires_at > ${nowIso}::timestamptz
 				   and expires_at <= ${nowIso}::timestamptz + make_interval(mins => ${leadMinutes})
+				   and ${scope}
 				returning provider_profile_id, expires_at
 			),
 			history as (
@@ -84,9 +92,11 @@ export async function runAvailabilityWarningTick(
 export async function runAvailabilityExpirySweep(
 	db: Database,
 	now: Date,
-	correlationId: string
+	correlationId: string,
+	providerProfileId?: ProviderProfileId
 ): Promise<ProviderProfileId[]> {
 	const nowIso = now.toISOString();
+	const scope = profileScope(providerProfileId);
 
 	return db.transaction(async (tx) => {
 		const result = await tx.execute(sql`
@@ -99,6 +109,7 @@ export async function runAvailabilityExpirySweep(
 				       updated_at = ${nowIso}::timestamptz
 				 where state in ('available', 'expiry_warned')
 				   and expires_at <= ${nowIso}::timestamptz
+				   and ${scope}
 				returning provider_profile_id
 			)
 			insert into provider_availability.availability_history (
@@ -140,9 +151,10 @@ export async function runAvailabilityExpirySweep(
 export async function runAvailabilityLifecycleTick(
 	db: Database,
 	now: Date,
-	correlationId: string
+	correlationId: string,
+	providerProfileId?: ProviderProfileId
 ): Promise<AvailabilityTickResult> {
-	const warned = await runAvailabilityWarningTick(db, now, correlationId);
-	const expired = await runAvailabilityExpirySweep(db, now, correlationId);
+	const warned = await runAvailabilityWarningTick(db, now, correlationId, providerProfileId);
+	const expired = await runAvailabilityExpirySweep(db, now, correlationId, providerProfileId);
 	return { warned, expired };
 }

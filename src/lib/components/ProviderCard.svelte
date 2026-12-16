@@ -5,7 +5,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import Card from '$lib/components/Card.svelte';
 	import { formatDiscoveryDistanceLabel } from '$lib/format-distance';
-	import { profilePhotoLinkLabel } from '$lib/components/profile-photo-link-label';
+	import { profilePhotoAccessibleName } from '$lib/components/profile-photo-link-label';
 	import { displayNameInitials } from '$lib/profile-display';
 	import type { SearchCard } from '$lib/types/discovery';
 
@@ -53,8 +53,7 @@
 	const messageLabel = $derived(`Message ${card.displayName}`);
 	const initials = $derived(displayNameInitials(card.displayName));
 	const profileHref = $derived(`/provider/${card.providerProfileId}`);
-	const photoMissing = $derived(!photoUrl || failedPhotoUrl === photoUrl);
-	const photoLinkLabel = $derived(profilePhotoLinkLabel(card.displayName, photoMissing));
+	const photoLinkLabel = $derived(profilePhotoAccessibleName(card.displayName, initials));
 </script>
 
 <Card fill>

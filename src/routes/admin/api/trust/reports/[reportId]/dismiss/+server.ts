@@ -1,5 +1,6 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { z } from 'zod';
+import { adminRecordId } from '$lib/admin/target-id';
 import { getDb } from '$lib/server/db';
 import { dismissReport } from '$lib/server/modules/trust-and-safety';
 import type { Role } from '$lib/server/shared/auth-context';
@@ -13,6 +14,10 @@ const bodySchema = z.object({
 });
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
+	const reportId = adminRecordId(params.reportId);
+	if (!reportId) {
+		return json({ error: { code: 'NOT_FOUND', message: 'Report not found.' } }, { status: 404 });
+	}
 	const parsed = bodySchema.safeParse(await request.json().catch(() => ({})));
 	if (!parsed.success) {
 		return json(
@@ -30,9 +35,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		);
 	}
 
-	const reportId = asId<'ReportId'>(params.reportId!);
 	const result = await dismissReport(getDb(), {
-		reportId,
+		reportId: asId<'ReportId'>(reportId),
 		adminId: locals.auth.userId!,
 		note: parsed.data.note,
 		idempotencyKey: request.headers.get('Idempotency-Key'),

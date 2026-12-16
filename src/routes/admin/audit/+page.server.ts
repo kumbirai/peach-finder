@@ -1,6 +1,16 @@
 import type { PageServerLoad } from './$types';
 import { getDb } from '$lib/server/db';
-import { readAuditLog, type ReadAuditLogOptions } from '$lib/server/modules/platform-configuration';
+import {
+	parseAuditFilters,
+	recentAuditQuery,
+	targetAuditReadOptions
+} from '$lib/server/admin/audit-filters';
+import {
+	isValidAuditCursor,
+	listRecentAuditEntries,
+	readAuditLog,
+	type AuditLogEntryDto
+} from '$lib/server/modules/platform-configuration';
 import type { Role } from '$lib/server/shared/auth-context';
 
 export const _requiredRole: Role = 'admin';
@@ -15,55 +25,50 @@ const TARGET_TYPE_OPTIONS = [
 	{ value: 'review', label: 'Review' }
 ] as const;
 
-const TARGET_ID_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function parsePageLimit(raw: string | null): number | undefined {
-	if (!raw) return undefined;
-	const limit = Number.parseInt(raw, 10);
-	if (Number.isNaN(limit)) return undefined;
-	return limit;
-}
-
 export const load: PageServerLoad = async ({ url }) => {
-	const targetType = (url.searchParams.get('targetType') ?? '').trim();
-	const targetId = (url.searchParams.get('targetId') ?? '').trim();
-	const limit = parsePageLimit(url.searchParams.get('limit'));
+	const filters = parseAuditFilters(url.searchParams);
+	const blocked =
+		filters.invalidTargetId ||
+		filters.invalidActorId ||
+		filters.invalidFrom ||
+		filters.invalidTo ||
+		(Boolean(filters.cursor) && !isValidAuditCursor(filters.cursor ?? ''));
 
-	if (!targetType || !targetId) {
+	if (blocked) {
 		return {
-			targetType,
-			targetId,
+			filters,
 			targetTypeOptions: TARGET_TYPE_OPTIONS,
-			entries: [],
+			entries: [] as AuditLogEntryDto[],
 			nextCursor: null as string | null,
-			needsFilters: true,
-			invalidFilters: false
+			mode: filters.useTargetLookup ? ('target' as const) : ('recent' as const)
 		};
 	}
 
-	if (!TARGET_ID_UUID.test(targetId)) {
+	const db = getDb();
+	if (filters.useTargetLookup) {
+		const result = await readAuditLog(
+			db,
+			{ targetType: filters.targetType, targetId: filters.targetId },
+			targetAuditReadOptions({ limit: filters.limit, cursor: filters.cursor })
+		);
 		return {
-			targetType,
-			targetId,
+			filters,
 			targetTypeOptions: TARGET_TYPE_OPTIONS,
-			entries: [],
-			nextCursor: null,
-			needsFilters: false,
-			invalidFilters: true
+			entries: result.entries,
+			nextCursor: result.nextCursor,
+			mode: 'target' as const
 		};
 	}
 
-	const options: ReadAuditLogOptions = {};
-	if (limit != null) options.limit = limit;
-
-	const result = await readAuditLog(getDb(), { targetType, targetId }, options);
+	const result = await listRecentAuditEntries(
+		db,
+		recentAuditQuery(filters, { limit: filters.limit ?? 50, cursor: filters.cursor })
+	);
 	return {
-		targetType,
-		targetId,
+		filters,
 		targetTypeOptions: TARGET_TYPE_OPTIONS,
 		entries: result.entries,
 		nextCursor: result.nextCursor,
-		needsFilters: false,
-		invalidFilters: false
+		mode: 'recent' as const
 	};
 };

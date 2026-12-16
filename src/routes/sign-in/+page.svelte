@@ -175,6 +175,7 @@
 					<input
 						type="checkbox"
 						name="acceptedTerms"
+						required
 						bind:checked={acceptedTerms}
 						aria-invalid={issueFor('acceptedTerms') ? 'true' : undefined}
 						aria-describedby={issueFor('acceptedTerms') ? 'acceptedTerms-error' : undefined}

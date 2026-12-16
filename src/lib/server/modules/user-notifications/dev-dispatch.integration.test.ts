@@ -5,7 +5,7 @@ import { seedPlatform, loadConfigCache } from '../platform-configuration';
 import { seedCore, SEED_CORE_PRIMARY_PROFILE_ID } from '../../../../../scripts/seed-core';
 import { asId, newId } from '../../shared/ids';
 import { asInstant } from '../../shared/clock';
-import { publish } from '../../shared/outbox';
+import { markDispatched, publish } from '../../shared/outbox';
 import { outbox } from '../../shared/schema';
 import { reviews } from '../provider-reviews/infra/schema';
 import { users } from '../identity-and-access/infra/schema';
@@ -56,6 +56,43 @@ describe('dev notification dispatch helper', () => {
 				.from(notificationLog)
 				.where(eq(notificationLog.category, 'report_receipt'));
 			expect(notifRows).toHaveLength(1);
+		});
+	});
+
+	it('delivers a moderation notice after the worker has already claimed the outbox row', async () => {
+		await withTestDatabase(async (db) => {
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedCore(db);
+
+			const eventId = newId<'OutboxEventId'>();
+			const correlationId = 'corr-moderation-claimed';
+			await db.transaction(async (tx) => {
+				await publish(tx, {
+					eventId,
+					eventName: 'ModerationActionTaken',
+					version: 1,
+					occurredAt: asInstant('2026-09-05T14:00:00Z'),
+					correlationId,
+					payload: {
+						moderationActionId: newId(),
+						targetType: 'provider_profile',
+						targetId: PRIMARY_PROFILE_ID,
+						action: 'unpublish',
+						reason: 'Verified policy concern from moderation panel.'
+					}
+				});
+			});
+			await markDispatched(db, eventId);
+
+			await dispatchUndispatchedNotificationSubscribers(db);
+
+			const notifRows = await db
+				.select()
+				.from(notificationLog)
+				.where(eq(notificationLog.correlationId, correlationId));
+			expect(notifRows.some((row) => row.channel === 'in_app')).toBe(true);
+			expect(notifRows.some((row) => row.category === 'moderation_outcome')).toBe(true);
 		});
 	});
 

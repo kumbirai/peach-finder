@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { formatRand } from '$lib/format-rand';
+	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
+	import { initialProfileReviews, nextLoadedReviews } from '$lib/components/profile-review-list';
 	import { detectImageError } from '$lib/actions/detect-image-error';
 	import { observeVisibility } from '$lib/actions/observe-visibility';
 	import AvailabilityPill from '$lib/components/AvailabilityPill.svelte';
@@ -8,7 +10,11 @@
 	import Button from '$lib/components/Button.svelte';
 	import ProfileContactBar from '$lib/components/ProfileContactBar.svelte';
 	import ProfileSafetyActions from '$lib/components/ProfileSafetyActions.svelte';
-	import { resolveCallHref, buildServiceMessageHref } from '$lib/contact-actions';
+	import {
+		resolveCallHref,
+		buildServiceMessageHref,
+		serviceMessageLabel
+	} from '$lib/contact-actions';
 	import {
 		formatOnlineStatus,
 		formatPhoneContactExplanation,
@@ -54,8 +60,12 @@
 
 	const sectionKey = $derived(`${profile.id}${sectionIdSuffix}`);
 
-	let reviewItems = $state.raw<PublicProfile['reviews']>([]);
-	let reviewCursor = $state<string | null>(null);
+	const seededReviews = untrack(() =>
+		initialProfileReviews(profile.reviews, profile.reviewsNextCursor)
+	);
+	let reviewItems = $state.raw(seededReviews.items);
+	let reviewCursor = $state(seededReviews.cursor);
+	let reviewProfileId = $state(untrack(() => profile.id));
 	let loadingMoreReviews = $state(false);
 	let reviewProgress = $derived(
 		'state' in profile.rating
@@ -64,8 +74,17 @@
 	);
 
 	$effect(() => {
-		reviewItems = [...profile.reviews];
-		reviewCursor = profile.reviewsNextCursor ?? null;
+		const next = nextLoadedReviews({
+			profileId: reviewProfileId,
+			items: reviewItems,
+			nextProfileId: profile.id,
+			server: profile.reviews,
+			serverCursor: profile.reviewsNextCursor ?? null
+		});
+		if (!next) return;
+		reviewProfileId = next.profileId;
+		reviewItems = next.items;
+		reviewCursor = next.cursor;
 	});
 
 	async function loadMoreReviews(): Promise<void> {
@@ -89,6 +108,14 @@
 
 	let selectedPhotoIndex = $state(0);
 	const failedPhotoIds = new SvelteSet<string>();
+	let galleryProfileId = $state(untrack(() => profile.id));
+
+	$effect(() => {
+		if (profile.id === galleryProfileId) return;
+		galleryProfileId = profile.id;
+		selectedPhotoIndex = 0;
+		failedPhotoIds.clear();
+	});
 	let contactVisible = $state(true);
 	let stickyContactEnabled = $state(false);
 
@@ -209,10 +236,10 @@
 
 		<div class="badges" data-testid="profile-trust-badges">
 			{#if profile.badges.identityVerified}
-				<Badge kind="verified" />
+				<Badge kind="verified" plain={readOnly} />
 			{/if}
 			{#if showActivityBadge}
-				<Badge kind="active-week" />
+				<Badge kind="active-week" plain={readOnly} />
 			{/if}
 		</div>
 
@@ -281,9 +308,9 @@
 							<a
 								class="service-row service-row--link"
 								href={buildServiceMessageHref(profile.id, service.name)}
-								aria-label={`Message about ${service.name}`}
 								data-message-draft-key={messageDraftKey}
 							>
+								<span class="visually-hidden">{serviceMessageLabel(service.name)}</span>
 								{@render serviceDetails()}
 								<svg
 									class="service-chevron"

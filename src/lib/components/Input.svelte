@@ -12,13 +12,18 @@
 		disabled = false,
 		autocomplete,
 		inputmode,
-		revealable = false
+		revealable = false,
+		required = false,
+		maxLength,
+		pattern,
+		onInput,
+		onBlur
 	}: {
 		id: string;
 		label: string;
 		name: string;
 		value?: string;
-		type?: 'text' | 'email' | 'password' | 'search' | 'tel';
+		type?: 'text' | 'email' | 'password' | 'search' | 'tel' | 'date';
 		placeholder?: string;
 		error?: string;
 		description?: string;
@@ -36,9 +41,14 @@
 			| 'current-password'
 			| 'new-password'
 			| 'one-time-code';
-		inputmode?: 'numeric';
+		inputmode?: 'numeric' | 'decimal' | 'text';
 		/** For passwords: adds a Show/Hide control so people can check what they typed (M-22). */
 		revealable?: boolean;
+		required?: boolean;
+		maxLength?: number;
+		pattern?: string;
+		onInput?: (event: Event) => void;
+		onBlur?: (event: FocusEvent) => void;
 	} = $props();
 
 	let revealed = $state(false);
@@ -59,6 +69,11 @@
 			{disabled}
 			{autocomplete}
 			{inputmode}
+			{required}
+			maxlength={maxLength}
+			{pattern}
+			oninput={onInput}
+			onblur={onBlur}
 			bind:value
 			aria-invalid={error || invalid ? 'true' : undefined}
 			aria-describedby={describedBy}

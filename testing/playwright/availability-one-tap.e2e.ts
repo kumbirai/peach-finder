@@ -134,7 +134,7 @@ test.describe('US-AVAIL-02 one tap im done', () => {
 		await page.reload();
 		await page.waitForLoadState('networkidle');
 
-		const toggle = page.getByRole('switch', { name: "You're available now" });
+		const toggle = page.getByTestId('availability-toggle');
 		await expect(toggle).toHaveAttribute('data-available', 'true');
 
 		const anonContext = await browser.newContext();

@@ -5,6 +5,7 @@ import { seedCore } from './seed-core';
 import { seedPlatform, loadConfigCache } from '../src/lib/server/modules/platform-configuration';
 import { storeIdentityDoc } from '../src/lib/server/modules/media-processing';
 import { photos } from '../src/lib/server/modules/media-processing/infra/schema';
+import { writeFinalObject } from '../src/lib/server/modules/media-processing/infra/storage';
 import { searchProjection } from '../src/lib/server/modules/discovery-search/infra/schema';
 import {
 	badgeState,
@@ -36,34 +37,53 @@ export {
 	SEED_VERIF_PENDING_NEW_OWNER_ID
 } from './seed-verification-constants';
 
-async function identityDocFixture(unique: string): Promise<Buffer> {
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200">
-		<rect width="100%" height="100%" fill="#f5f0eb"/>
-		<text x="16" y="40" font-family="sans-serif" font-size="14" fill="#2b2622">${unique}</text>
+function sampleIdentitySvg(kind: 'id' | 'selfie'): string {
+	if (kind === 'selfie') {
+		return `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="800">
+			<rect width="100%" height="100%" fill="#d9cfc3"/>
+			<circle cx="320" cy="280" r="120" fill="#c4a484"/>
+			<ellipse cx="320" cy="620" rx="180" ry="160" fill="#8d6e63"/>
+			<text x="40" y="60" font-family="sans-serif" font-size="42" font-weight="700" fill="#a5432b">SAMPLE</text>
+			<text x="40" y="760" font-family="sans-serif" font-size="22" fill="#2b2622">Not a real person</text>
+		</svg>`;
+	}
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="856" height="540">
+		<rect width="100%" height="100%" fill="#f4efe8"/>
+		<rect x="36" y="36" width="220" height="280" rx="8" fill="#c4b8a8"/>
+		<text x="280" y="90" font-family="sans-serif" font-size="28" fill="#2b2622">REPUBLIC OF SAMPLE</text>
+		<text x="280" y="150" font-family="sans-serif" font-size="42" font-weight="700" fill="#a5432b">SAMPLE</text>
+		<text x="280" y="210" font-family="sans-serif" font-size="26" fill="#2b2622">Name: SAMPLE PERSON</text>
+		<text x="280" y="260" font-family="sans-serif" font-size="26" fill="#2b2622">Expires: 01 JAN 2030</text>
+		<text x="36" y="500" font-family="sans-serif" font-size="22" fill="#5c564f">Not a real identity document</text>
 	</svg>`;
-	return sharp(Buffer.from(svg)).jpeg().toBuffer();
+}
+
+async function identityDocFixture(kind: 'id' | 'selfie'): Promise<Buffer> {
+	return sharp(Buffer.from(sampleIdentitySvg(kind)))
+		.jpeg({ quality: 90 })
+		.toBuffer();
 }
 
 async function ensureIdentityDoc(
 	db: Database,
 	photoId: PhotoId,
 	ownerId: UserId,
-	submittedAt: Date
+	submittedAt: Date,
+	kind: 'id' | 'selfie'
 ): Promise<PhotoId> {
+	const jpeg = await identityDocFixture(kind);
 	const existing = await db
-		.select({ id: photos.id })
+		.select({ id: photos.id, objectKey: photos.objectKey })
 		.from(photos)
 		.where(eq(photos.id, photoId))
 		.limit(1);
+	if (existing[0]?.objectKey) {
+		await writeFinalObject(existing[0].objectKey, jpeg);
+		return photoId;
+	}
 	if (existing[0]) return photoId;
 
-	const stored = await storeIdentityDoc(
-		db,
-		ownerId,
-		await identityDocFixture(photoId),
-		submittedAt,
-		photoId
-	);
+	const stored = await storeIdentityDoc(db, ownerId, jpeg, submittedAt, photoId);
 	if (!stored.ok) throw new Error(`seed-verification: failed to store ${photoId}`);
 	return stored.value.photoId;
 }
@@ -80,12 +100,13 @@ async function seedPendingCase(
 	}
 ): Promise<string[]> {
 	const ownerId = input.ownerId as UserId;
-	const idPhotoId = await ensureIdentityDoc(db, input.idPhotoId, ownerId, input.submittedAt);
+	const idPhotoId = await ensureIdentityDoc(db, input.idPhotoId, ownerId, input.submittedAt, 'id');
 	const selfiePhotoId = await ensureIdentityDoc(
 		db,
 		input.selfiePhotoId,
 		ownerId,
-		input.submittedAt
+		input.submittedAt,
+		'selfie'
 	);
 	const docPhotoIds = [idPhotoId, selfiePhotoId];
 

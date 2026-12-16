@@ -22,24 +22,7 @@ import { getOwnVerificationStatus } from '$lib/server/modules/trust-and-safety';
 import { getBillingStatusForOwner } from '$lib/server/modules/listing-billing';
 import { getDashboardForOwner, parseDashboardRange } from '$lib/server/modules/provider-analytics';
 import { getConfig } from '$lib/server/modules/platform-configuration';
-
-type AvailabilityView = {
-	state: 'not_available' | 'available' | 'expiry_warned';
-	expiresAt: string | null;
-};
-
-/**
- * The "expires soon" prompt reflects the current availability window only: it appears inside the
- * configured reminder lead before expiry and never from a reminder left over from an earlier
- * window (H-04).
- */
-function renewalPromptFor(availability: AvailabilityView, now: Date): { expiresAt: string } | null {
-	if (availability.state === 'not_available' || !availability.expiresAt) return null;
-	const expiresAtMs = new Date(availability.expiresAt).getTime();
-	const leadMs = getConfig('provider-availability.reminder_lead_minutes') * 60_000;
-	if (now.getTime() < expiresAtMs - leadMs || now.getTime() >= expiresAtMs) return null;
-	return { expiresAt: availability.expiresAt };
-}
+import { renewalPromptFor } from './renewal-prompt';
 
 export const _requiredRole: Role = 'provider';
 
@@ -120,7 +103,11 @@ export async function load({ locals, url }) {
 			? transparencyResult.value.activeThisWeek
 			: null;
 
-	const renewalPrompt = renewalPromptFor(availability, new Date());
+	const renewalPrompt = renewalPromptFor(
+		availability,
+		new Date(),
+		getConfig('provider-availability.reminder_lead_minutes')
+	);
 
 	return {
 		profile: dashboard,

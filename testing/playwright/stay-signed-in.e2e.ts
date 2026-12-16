@@ -52,7 +52,9 @@ test.describe('US-ACC-03 stay signed in, sign out anywhere', () => {
 		await expect(pageA).toHaveURL('/');
 
 		await pageA.goto('/profile');
-		await expect(pageA.getByRole('link', { name: 'Sign in' })).toBeVisible();
+		await expect(
+			pageA.getByRole('main').getByRole('link', { name: 'Sign in', exact: true })
+		).toBeVisible();
 
 		await pageB.goto('/profile');
 		await expect(pageB.getByLabel('Display name')).toHaveValue('E2E Seeker');

@@ -1,7 +1,14 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { beforeNavigate } from '$app/navigation';
+	import { onMount, untrack } from 'svelte';
+	import { adminDocumentTitle } from '$lib/admin/admin-document-title';
+	import { mergeConfigDrafts } from '$lib/admin/config-drafts';
+	import { lexiconTargetLabel } from '$lib/admin/lexicon-label';
+	import { showAdminToast } from '$lib/admin/admin-toast';
 	import Button from '$lib/components/Button.svelte';
 	import Input from '$lib/components/Input.svelte';
+	import StatusChip from '$lib/components/StatusChip.svelte';
 	import {
 		CONFIG_SECTION_LABELS,
 		LEXICON_ENTRY_TYPE_LABELS,
@@ -21,6 +28,10 @@
 	let lexiconSynonymOf = $state('');
 	let saving = $state(false);
 	let confirmPricing = $state(false);
+	let lexiconQuery = $state('');
+	let editingLexiconId = $state<string | null>(null);
+	let confirmTagId = $state<string | null>(null);
+	let retiringTag = $state(false);
 	/** What the form shows; compared with the stored value to list unsaved changes (A-05). */
 	let drafts = $state<Record<string, string>>({});
 
@@ -33,10 +44,20 @@
 
 	const editableFields = $derived(data.configFields.filter((field) => !field.readOnly));
 
-	// Reset the drafts to the stored values whenever they change, e.g. after a save.
+	let previousStored: Record<string, string> = {};
+
 	$effect.pre(() => {
-		drafts = Object.fromEntries(editableFields.map((field) => [field.key, fieldValue(field)]));
-		confirmPricing = false;
+		const stored = Object.fromEntries(
+			editableFields.map((field) => [field.key, fieldValue(field)])
+		);
+		const pricingSaved = [...RAND_CONFIG_KEYS].some((key) => previousStored[key] !== stored[key]);
+		drafts = mergeConfigDrafts(
+			previousStored,
+			stored,
+			untrack(() => drafts)
+		);
+		previousStored = stored;
+		if (pricingSaved) confirmPricing = false;
 	});
 
 	const pendingChanges = $derived(
@@ -64,14 +85,57 @@
 		return Object.keys(CONFIG_SECTION_LABELS) as ConfigSectionId[];
 	}
 
-	function formatLexiconMapsTo(entry: (typeof data.lexicon)[number]): string {
-		return JSON.stringify(entry.mapsTo);
-	}
-
 	function activeServiceTags() {
 		return data.serviceTags.filter((tag) => tag.isActive);
 	}
+
+	const tagNames = $derived(new Map(data.serviceTags.map((tag) => [tag.id, tag.name])));
+
+	const visibleLexicon = $derived(
+		data.lexicon.filter((entry) => {
+			const needle = lexiconQuery.trim().toLowerCase();
+			if (!needle) return true;
+			const label = lexiconTargetLabel(entry.entryType, entry.term, entry.mapsTo, tagNames);
+			return `${entry.term} ${label}`.toLowerCase().includes(needle);
+		})
+	);
+
+	function discardDrafts() {
+		drafts = Object.fromEntries(editableFields.map((field) => [field.key, fieldValue(field)]));
+		confirmPricing = false;
+	}
+
+	function changed(key: string): boolean {
+		return pendingChanges.some((change) => change.key === key);
+	}
+
+	async function copyKey(key: string) {
+		try {
+			await navigator.clipboard.writeText(key);
+			showAdminToast('Setting key copied.');
+		} catch {
+			showAdminToast('Could not copy that key.');
+		}
+	}
+
+	beforeNavigate((navigation) => {
+		if (pendingChanges.length === 0 || navigation.type === 'form') return;
+		if (!confirm('You have unsaved settings. Leave without saving?')) navigation.cancel();
+	});
+
+	onMount(() => {
+		const onLeave = (event: BeforeUnloadEvent) => {
+			if (pendingChanges.length === 0) return;
+			event.preventDefault();
+		};
+		window.addEventListener('beforeunload', onLeave);
+		return () => window.removeEventListener('beforeunload', onLeave);
+	});
 </script>
+
+<svelte:head>
+	<title>{adminDocumentTitle('Platform config')}</title>
+</svelte:head>
 
 <main class="admin-panel admin-panel--top admin-config-page" data-testid="admin-platform-config">
 	<h1 class="headline">Platform config</h1>
@@ -96,8 +160,17 @@
 	{#if form?.tagRetired}
 		<p class="form-message form-message--success" role="status">Service tag retired.</p>
 	{/if}
+	{#if form?.tagReactivated}
+		<p class="form-message form-message--success" role="status">Service tag reactivated.</p>
+	{/if}
 	{#if form?.lexiconCreated}
 		<p class="form-message form-message--success" role="status">Lexicon entry added.</p>
+	{/if}
+	{#if form?.lexiconUpdated}
+		<p class="form-message form-message--success" role="status">Lexicon entry updated.</p>
+	{/if}
+	{#if form?.lexiconRetired}
+		<p class="form-message form-message--success" role="status">Lexicon entry retired.</p>
 	{/if}
 
 	<form
@@ -119,7 +192,12 @@
 				<div class="config-grid">
 					{#each fieldsForSection(section) as field (field.key)}
 						{@const error = form?.fieldErrors?.[field.key] ?? ''}
-						<div class="config-card" data-testid={`config-field-${field.key}`}>
+						<div
+							class="config-card"
+							class:config-card--changed={changed(field.key)}
+							data-testid={`config-field-${field.key}`}
+						>
+							{#if changed(field.key)}<StatusChip>Changed</StatusChip>{/if}
 							{#if field.readOnly}
 								<div class="config-card__header">
 									<p class="config-card__label">{field.label}</p>
@@ -165,7 +243,15 @@
 							{#if field.help}
 								<p class="config-card__help" id={`help-${field.key}`}>{field.help}</p>
 							{/if}
-							<p class="config-card__key">{field.key}</p>
+							<button
+								type="button"
+								class="config-card__key"
+								title={field.key}
+								aria-label={`Copy setting key ${field.key}`}
+								onclick={() => copyKey(field.key)}
+							>
+								key
+							</button>
 						</div>
 					{/each}
 				</div>
@@ -197,11 +283,20 @@
 				</label>
 			{/if}
 			<Button
+				type="button"
+				variant="ghost"
+				disabled={pendingChanges.length === 0}
+				onclick={discardDrafts}
+			>
+				Discard
+			</Button>
+			<Button
 				type="submit"
 				variant="primary"
-				disabled={saving || pendingChanges.length === 0 || (pricingChanged && !confirmPricing)}
+				loading={saving}
+				disabled={pendingChanges.length === 0 || (pricingChanged && !confirmPricing)}
 			>
-				{saving ? 'Saving…' : 'Save changes'}
+				Save changes
 			</Button>
 		</div>
 	</form>
@@ -246,18 +341,53 @@
 						<span class="tag-row__name">{tag.name}</span>
 						<span class="tag-row__slug"> · {tag.slug}</span>
 					</div>
+					<span class="tag-row__usage">
+						{tag.providerCount} provider{tag.providerCount === 1 ? '' : 's'}
+					</span>
 					{#if tag.isActive}
-						<form
-							method="POST"
-							action="?/retireServiceTag"
-							use:enhance
-							data-testid="service-tag-retire"
-						>
-							<input type="hidden" name="tagId" value={tag.id} />
-							<Button type="submit" variant="ghost" ariaLabel={`Retire ${tag.name}`}>Retire</Button>
-						</form>
+						{#if confirmTagId === tag.id}
+							<form
+								method="POST"
+								action="?/retireServiceTag"
+								use:enhance={() => {
+									retiringTag = true;
+									return async ({ update }) => {
+										await update();
+										retiringTag = false;
+										confirmTagId = null;
+									};
+								}}
+								data-testid="service-tag-retire"
+							>
+								<input type="hidden" name="tagId" value={tag.id} />
+								<p class="confirm-copy">
+									Retire {tag.name}? {tag.providerCount} provider{tag.providerCount === 1
+										? ''
+										: 's'} use it. They keep it, but new providers can't select it.
+								</p>
+								<Button type="submit" variant="danger" loading={retiringTag}>Confirm retire</Button>
+								<Button type="button" variant="ghost" onclick={() => (confirmTagId = null)}>
+									Back
+								</Button>
+							</form>
+						{:else}
+							<Button
+								type="button"
+								variant="ghost"
+								ariaLabel={`Retire ${tag.name}`}
+								onclick={() => (confirmTagId = tag.id)}
+							>
+								Retire
+							</Button>
+						{/if}
 					{:else}
-						<span class="status-chip">Retired</span>
+						<StatusChip>Retired</StatusChip>
+						<form method="POST" action="?/reactivateServiceTag" use:enhance>
+							<input type="hidden" name="tagId" value={tag.id} />
+							<Button type="submit" variant="secondary" ariaLabel={`Reactivate ${tag.name}`}>
+								Reactivate
+							</Button>
+						</form>
 					{/if}
 				</li>
 			{/each}
@@ -344,16 +474,107 @@
 			</div>
 		</form>
 
+		<label class="label" for="lexicon-filter">Filter lexicon</label>
+		<input
+			id="lexicon-filter"
+			class="select"
+			type="search"
+			placeholder="Term or target"
+			bind:value={lexiconQuery}
+		/>
+
 		<ul class="lexicon-list" data-testid="lexicon-list">
-			{#each data.lexicon.filter((entry) => entry.isActive) as entry (entry.id)}
+			{#each visibleLexicon as entry (entry.id)}
 				<li class="lexicon-row" data-testid="lexicon-item" data-entry-id={entry.id}>
 					<div>
 						<span class="lexicon-row__term">{entry.term}</span>
 						<span class="lexicon-row__meta">
 							· {LEXICON_ENTRY_TYPE_LABELS[entry.entryType] ?? entry.entryType} ·
-							{formatLexiconMapsTo(entry)}
+							{lexiconTargetLabel(entry.entryType, entry.term, entry.mapsTo, tagNames)}
 						</span>
+						{#if !entry.isActive}<StatusChip>Retired</StatusChip>{/if}
 					</div>
+					{#if editingLexiconId === entry.id}
+						<form
+							class="lexicon-form"
+							method="POST"
+							action="?/updateLexicon"
+							use:enhance={() => {
+								return async ({ result, update }) => {
+									await update();
+									if (result.type === 'success') editingLexiconId = null;
+								};
+							}}
+						>
+							<input type="hidden" name="lexiconId" value={entry.id} />
+							<input type="hidden" name="entryType" value={entry.entryType} />
+							<Input
+								id={`edit-term-${entry.id}`}
+								name="term"
+								label="Surface term"
+								value={entry.term}
+							/>
+							{#if entry.entryType === 'synonym'}
+								<Input
+									id={`edit-synonym-${entry.id}`}
+									name="synonymOf"
+									label="Canonical term"
+									value={String((entry.mapsTo as { of?: string })?.of ?? '')}
+								/>
+							{:else if entry.entryType === 'language'}
+								<Input
+									id={`edit-language-${entry.id}`}
+									name="languageCode"
+									label="Language code"
+									value={String((entry.mapsTo as { language?: string })?.language ?? '')}
+								/>
+							{:else if entry.entryType === 'service_term'}
+								<div class="field">
+									<label class="label" for={`edit-tag-${entry.id}`}>Maps to service tag</label>
+									<select id={`edit-tag-${entry.id}`} class="select" name="serviceTagId">
+										{#each data.serviceTags as tag (tag.id)}
+											<option
+												value={tag.id}
+												selected={tag.id ===
+													String((entry.mapsTo as { serviceTagId?: string })?.serviceTagId ?? '')}
+											>
+												{tag.name}
+											</option>
+										{/each}
+									</select>
+								</div>
+							{/if}
+							<div class="inline-form__actions">
+								<Button type="submit" variant="secondary">Save entry</Button>
+								<Button type="button" variant="ghost" onclick={() => (editingLexiconId = null)}>
+									Cancel
+								</Button>
+							</div>
+						</form>
+					{:else}
+						<div class="inline-form__actions">
+							<Button type="button" variant="ghost" onclick={() => (editingLexiconId = entry.id)}>
+								Edit
+							</Button>
+							{#if entry.isActive}
+								<form method="POST" action="?/retireLexicon" use:enhance>
+									<input type="hidden" name="lexiconId" value={entry.id} />
+									<Button
+										type="submit"
+										variant="ghost"
+										ariaLabel={`Retire ${entry.term}`}
+										onclick={(event) => {
+											if (!confirm(`Retire “${entry.term}”? Search will stop using it.`)) {
+												event.preventDefault();
+											}
+										}}
+									>
+										Retire
+									</Button>
+								</form>
+							{/if}
+						</div>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -548,11 +769,25 @@
 		font-weight: 700;
 	}
 
+	.config-card--changed {
+		box-shadow: inset 3px 0 0 var(--color-peach-deep);
+	}
+
 	.config-card__key {
 		margin: 0;
+		padding: 0;
+		border: 0;
+		background: none;
 		font-size: 0.75rem;
 		color: var(--color-stone);
-		font-family: monospace;
+		cursor: pointer;
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+
+	.config-card__key:focus-visible {
+		outline: 2px solid var(--color-peach-deep);
+		outline-offset: 2px;
 	}
 
 	.config-card__help {

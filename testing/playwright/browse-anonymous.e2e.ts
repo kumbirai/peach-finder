@@ -35,8 +35,8 @@ test.describe('US-ACC-01 anonymous browse', () => {
 			firstProfileLink.click()
 		]);
 		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-		await expect(page.getByText('About')).toBeVisible();
-		await expect(page.getByText('Services')).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'About', exact: true })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Services', exact: true })).toBeVisible();
 	});
 
 	test('TC-ACC-01b: gated actions visible and route to sign-in', async ({ page }) => {
@@ -88,7 +88,9 @@ test.describe('US-ACC-01 anonymous browse', () => {
 				.click();
 			// First-time visitors land on sign-up, with a switch for those who have an account (H-09).
 			await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
-			await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
+			await expect(
+				page.getByRole('main').getByRole('link', { name: 'Sign in', exact: true })
+			).toBeVisible();
 			const url = new URL(page.url());
 			expect(url.searchParams.get('action')).toBe('message');
 			expect(url.searchParams.get('providerProfileId')).toBe(SEED_CORE_PRIMARY_PROFILE_ID);

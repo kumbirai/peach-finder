@@ -1,65 +1,96 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
-	type Variant = 'primary' | 'secondary' | 'ghost';
+	type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 	let {
 		variant = 'primary',
 		type = 'button',
 		disabled = false,
+		loading = false,
 		href,
 		form,
 		onclick,
 		messageDraftKey,
 		ariaLabel,
+		ariaExpanded,
 		testId,
 		children
 	}: {
 		variant?: Variant;
 		type?: 'button' | 'submit';
 		disabled?: boolean;
+		/** Spinner, aria-busy, and no second submit while the action is in flight. */
+		loading?: boolean;
 		href?: string;
 		form?: string;
 		onclick?: (event: MouseEvent) => void;
 		messageDraftKey?: string | undefined;
 		ariaLabel?: string;
+		ariaExpanded?: boolean;
 		testId?: string;
 		children: Snippet;
 	} = $props();
+
+	const unavailable = $derived(disabled || loading);
+
+	function guardLink(event: MouseEvent) {
+		if (unavailable) {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			return;
+		}
+		onclick?.(event);
+	}
 </script>
 
 {#if href && messageDraftKey}
 	<a
 		class="btn btn-{variant}"
+		class:btn-loading={loading}
 		{href}
-		aria-disabled={disabled}
+		aria-disabled={unavailable}
+		aria-busy={loading ? 'true' : undefined}
 		aria-label={ariaLabel}
+		aria-expanded={ariaExpanded}
+		tabindex={unavailable ? -1 : undefined}
+		onclick={guardLink}
 		data-message-draft-key={messageDraftKey}
 		data-testid={testId}
 	>
+		{#if loading}<span class="spinner" aria-hidden="true"></span>{/if}
 		{@render children()}
 	</a>
 {:else if href}
 	<a
 		class="btn btn-{variant}"
+		class:btn-loading={loading}
 		{href}
-		aria-disabled={disabled}
+		aria-disabled={unavailable}
+		aria-busy={loading ? 'true' : undefined}
 		aria-label={ariaLabel}
-		{onclick}
+		aria-expanded={ariaExpanded}
+		tabindex={unavailable ? -1 : undefined}
+		onclick={guardLink}
 		data-testid={testId}
 	>
+		{#if loading}<span class="spinner" aria-hidden="true"></span>{/if}
 		{@render children()}
 	</a>
 {:else}
 	<button
 		class="btn btn-{variant}"
+		class:btn-loading={loading}
 		{type}
-		{disabled}
+		disabled={unavailable}
 		{form}
 		{onclick}
 		aria-label={ariaLabel}
+		aria-expanded={ariaExpanded}
+		aria-busy={loading ? 'true' : undefined}
 		data-testid={testId}
 	>
+		{#if loading}<span class="spinner" aria-hidden="true"></span>{/if}
 		{@render children()}
 	</button>
 {/if}
@@ -119,6 +150,36 @@
 	.btn-ghost:hover:not(:disabled) {
 		text-decoration: underline;
 		text-underline-offset: 0.2em;
+	}
+	.btn-danger {
+		background: var(--color-error);
+		color: var(--color-paper);
+	}
+	.btn-danger:hover:not(:disabled) {
+		background: var(--color-error-hover);
+		box-shadow: var(--shadow-lift-hover);
+	}
+	.btn-danger:focus-visible {
+		outline-color: var(--color-error);
+	}
+	.spinner {
+		width: 1rem;
+		height: 1rem;
+		margin-right: 0.5rem;
+		border: 2px solid currentColor;
+		border-right-color: transparent;
+		border-radius: 50%;
+		animation: btn-spin 0.6s linear infinite;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.spinner {
+			animation: none;
+		}
+	}
+	@keyframes btn-spin {
+		to {
+			transform: rotate(360deg);
+		}
 	}
 	/* Disabled reads as unavailable in every variant: stone, outlined, no fill (P-04). */
 	.btn:disabled,

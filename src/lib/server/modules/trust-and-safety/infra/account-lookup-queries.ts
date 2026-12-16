@@ -1,6 +1,8 @@
 import { and, desc, eq, or, sql } from 'drizzle-orm';
 import type { Database } from '../../../db';
 import type { ProviderProfileId, UserId } from '../../../shared/ids';
+import { formatAdminDate } from '../../../../admin/admin-datetime';
+import { formatQueueAge } from '../domain/queue-age';
 import { REPORT_REASON_LABELS, type ReportReason } from '../domain/report-taxonomy';
 import { MODERATION_ACTION_KINDS, type ModerationActionKind } from '../domain/moderation-actions';
 import { moderationActions, reports } from './schema';
@@ -11,6 +13,7 @@ export type AccountReportHistoryItem = {
 	reasonLabel: string;
 	status: 'open' | 'dismissed' | 'acted';
 	createdAt: string;
+	ageLabel: string;
 };
 
 export type AccountModerationHistoryItem = {
@@ -65,7 +68,7 @@ function moderationTargets(userId: UserId, providerProfileId: ProviderProfileId 
 	if (providerProfileId) {
 		targets.push(
 			and(
-				eq(moderationActions.targetType, 'profile'),
+				eq(moderationActions.targetType, 'provider_profile'),
 				eq(moderationActions.targetId, providerProfileId)
 			)
 		);
@@ -99,7 +102,8 @@ export async function getAccountTrustSummary(
 			role,
 			reasonLabel: REPORT_REASON_LABELS[row.reason as ReportReason],
 			status: row.status as AccountReportHistoryItem['status'],
-			createdAt: row.createdAt.toISOString()
+			createdAt: row.createdAt.toISOString(),
+			ageLabel: formatQueueAge(row.createdAt, new Date())
 		});
 	}
 
@@ -126,9 +130,7 @@ export async function getAccountTrustSummary(
 	const lastModerationLabel =
 		moderationHistory.length === 0
 			? 'none'
-			: `${moderationHistory[0]!.actionLabel} · ${new Date(
-					moderationHistory[0]!.createdAt
-				).toLocaleDateString('en-ZA')}`;
+			: `${moderationHistory[0]!.actionLabel} · ${formatAdminDate(moderationHistory[0]!.createdAt)}`;
 
 	return {
 		openReportsCount,

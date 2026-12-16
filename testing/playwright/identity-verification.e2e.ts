@@ -8,6 +8,7 @@ import {
 	SEED_DUAL_ROLE_PASSWORD,
 	SEED_DUAL_ROLE_PROFILE_ID
 } from '../../scripts/seed-core';
+import { waitForAppReady } from './app-ready';
 import { signInAdminViaLoginForm } from './admin-session';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import {
@@ -87,6 +88,7 @@ test.describe('US-ADMIN-02 work the identity queue', () => {
 	test('TC-ADMIN-02a: oldest pending case first with profile and documents', async ({ page }) => {
 		await signInAdmin(page);
 		await page.goto('/admin/identity');
+		await waitForAppReady(page);
 		await expect(page.getByTestId('admin-identity-queue')).toBeVisible();
 
 		const cases = page.getByTestId('identity-queue-case');
@@ -145,9 +147,15 @@ test.describe('US-ADMIN-02 work the identity queue', () => {
 
 		await signInAdmin(page);
 		await page.goto('/admin/identity');
+		await waitForAppReady(page);
 		const approveRow = page.locator(`[data-case-id="${SEED_VERIF_PENDING_OLD_CASE_ID}"]`);
 		await expect(approveRow).toBeVisible();
-		await approveRow.getByRole('button', { name: 'Approve' }).click();
+		await approveRow.getByRole('button', { name: /View submitted documents/ }).click();
+		await approveRow.getByRole('checkbox', { name: 'Name matches the document' }).check();
+		await approveRow.getByRole('checkbox', { name: 'Photo matches the selfie' }).check();
+		await approveRow.getByRole('checkbox', { name: 'Document is not expired' }).check();
+		await approveRow.getByRole('button', { name: 'Approve', exact: true }).click();
+		await approveRow.getByRole('button', { name: 'Confirm approval' }).click();
 		await expect(approveRow).toHaveCount(0, { timeout: 15_000 });
 
 		const after = await request.get(`/api/provider/profile/${SEED_VERIF_PENDING_OLD_PROFILE_ID}`);
@@ -166,6 +174,7 @@ test.describe('US-ADMIN-02 work the identity queue', () => {
 		test.setTimeout(60_000);
 		await signInAdmin(page);
 		await page.goto('/admin/identity');
+		await waitForAppReady(page);
 		const rejectRow = page.locator(`[data-case-id="${SEED_VERIF_PENDING_NEW_CASE_ID}"]`);
 		await expect(rejectRow).toBeVisible();
 		await rejectRow.getByTestId('identity-reject-open').click();
@@ -198,6 +207,7 @@ test.describe('US-ADMIN-02 work the identity queue', () => {
 	test('has no critical or serious axe violations on identity queue', async ({ page }) => {
 		await signInAdmin(page);
 		await page.goto('/admin/identity');
+		await waitForAppReady(page);
 		await assertPrimaryListingLive(page.request);
 		const results = await new AxeBuilder({ page }).analyze();
 		const serious = results.violations.filter(

@@ -15,7 +15,7 @@ test.describe('US-REV-04 ratings I can search by, fairly', () => {
 		await expect(page).toHaveURL(/minReviews=3/);
 		await expect(page.getByText(/Showing \d+ of \d+ therapists?/i)).toBeVisible();
 		const highlyRatedChip = page.getByRole('link', {
-			name: 'Remove Highly rated (4.5+, 3 reviews) filter'
+			name: /Highly rated \(4\.5\+, 3 reviews\).*remove filter/i
 		});
 		await expect(highlyRatedChip).toBeVisible();
 		await expect(highlyRatedChip).toContainText('Highly rated (4.5+, 3 reviews)');

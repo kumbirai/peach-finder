@@ -1,14 +1,14 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { randomUUID } from 'node:crypto';
+import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '$lib/server/db';
 import {
 	actOnReport,
 	actionsForReportTarget,
 	dismissReport,
-	findOpenReport,
-	getReportContext,
+	findOpenReportCaseByMember,
 	getReportsQueueStats,
-	listReportsQueuePage
+	listOpenReportCases
 } from '$lib/server/modules/trust-and-safety';
 import {
 	isReportReason,
@@ -16,41 +16,59 @@ import {
 	REPORT_REASONS
 } from '$lib/server/modules/trust-and-safety/domain/report-taxonomy';
 import type { Role } from '$lib/server/shared/auth-context';
-import { asId } from '$lib/server/shared/ids';
+import { asId, InvalidIdError } from '$lib/server/shared/ids';
 import {
 	MODERATION_ACTION_KINDS,
 	type ModerationActionKind
 } from '$lib/server/modules/trust-and-safety/domain/moderation-actions';
+import { moderationActionTitle } from '$lib/admin/moderation-copy';
 
 export const _requiredRole: Role = 'admin';
+
+function sortParam(raw: string | null): 'oldest' | 'newest' | 'severity' {
+	if (raw === 'newest' || raw === 'severity') return raw;
+	return 'oldest';
+}
 
 export const load: PageServerLoad = async ({ url }) => {
 	const db = getDb();
 	const now = new Date();
 	const rawReason = url.searchParams.get('reason') ?? '';
 	const reason = isReportReason(rawReason) ? rawReason : null;
-	const sort = url.searchParams.get('sort') === 'newest' ? 'newest' : 'oldest';
+	const sort = sortParam(url.searchParams.get('sort'));
+	const search = (url.searchParams.get('q') ?? '').trim();
 	const [queuePage, stats] = await Promise.all([
-		listReportsQueuePage(db, now, {
+		listOpenReportCases(db, now, {
 			page: Number(url.searchParams.get('page') ?? '1'),
 			reason,
-			sort
+			sort,
+			search
 		}),
 		getReportsQueueStats(db, now)
 	]);
-	// A deep link to act on a report shows that report even when it is on another page.
+
 	const actReportId = url.searchParams.get('act');
-	const pinned =
-		actReportId && !queuePage.items.some((item) => item.reportId === actReportId)
-			? await loadOpenReport(db, actReportId, now)
-			: null;
+	const visible = queuePage.cases.some(
+		(item) =>
+			item.primaryReportId === actReportId ||
+			item.members.some((member) => member.reportId === actReportId)
+	);
+	let pinned = null;
+	if (actReportId && !visible) {
+		try {
+			pinned = await findOpenReportCaseByMember(db, asId<'ReportId'>(actReportId), now);
+		} catch (error) {
+			if (!(error instanceof InvalidIdError)) throw error;
+		}
+	}
 
 	return {
-		queue: pinned ? [pinned, ...queuePage.items] : queuePage.items,
-		queueTotal: queuePage.total,
+		cases: pinned ? [pinned, ...queuePage.cases] : queuePage.cases,
+		totalCases: queuePage.totalCases,
+		totalReports: queuePage.totalReports,
 		page: queuePage.page,
 		pageCount: queuePage.pageCount,
-		filter: { reason, sort },
+		filter: { reason, sort, search },
 		reasonOptions: REPORT_REASONS.map((value) => ({ value, label: REPORT_REASON_LABELS[value] })),
 		stats,
 		moderationActions: MODERATION_ACTION_KINDS,
@@ -64,65 +82,146 @@ export const load: PageServerLoad = async ({ url }) => {
 	};
 };
 
-async function loadOpenReport(db: ReturnType<typeof getDb>, reportId: string, now: Date) {
-	let id;
+function parseReportId(raw: string) {
 	try {
-		id = asId<'ReportId'>(reportId);
-	} catch {
-		return null;
+		return { ok: true as const, id: asId<'ReportId'>(raw) };
+	} catch (error) {
+		if (error instanceof InvalidIdError) return { ok: false as const };
+		throw error;
 	}
-	if (!(await findOpenReport(db, id))) return null;
-	return getReportContext(db, id, now);
 }
 
 export const actions: Actions = {
 	dismiss: async ({ request, locals }) => {
 		const form = await request.formData();
-		const reportId = String(form.get('reportId') ?? '');
-		const note = String(form.get('note') ?? '').trim();
-		if (!reportId) return fail(422, { message: 'Missing report.' });
-		if (!note) return fail(422, { message: 'Enter a resolution note before dismissing.' });
-
-		const result = await dismissReport(getDb(), {
-			reportId: asId<'ReportId'>(reportId),
-			adminId: locals.auth.userId!,
-			note,
-			idempotencyKey: request.headers.get('Idempotency-Key'),
-			correlationId: locals.correlationId,
-			now: new Date()
-		});
-
-		if (!result.ok) {
-			return fail(422, { message: 'Could not dismiss this report.' });
+		const rawId = String(form.get('reportId') ?? '');
+		const note = String(form.get('note') ?? '');
+		const parsed = parseReportId(rawId);
+		const fieldErrors: Record<string, string> = {};
+		if (!parsed.ok) fieldErrors.reportId = 'That report is not open.';
+		if (!note.trim()) fieldErrors.note = 'Enter a resolution note before dismissing.';
+		if (!parsed.ok || Object.keys(fieldErrors).length > 0) {
+			return fail(422, {
+				message: fieldErrors.note ?? fieldErrors.reportId,
+				fieldErrors,
+				reportId: rawId,
+				note
+			});
 		}
 
-		return { dismissed: true, reportId };
+		const db = getDb();
+		const now = new Date();
+		const reportCase =
+			form.get('resolveSiblings') === 'on'
+				? await findOpenReportCaseByMember(db, parsed.id, now)
+				: null;
+		const ids = reportCase ? reportCase.members.map((member) => member.reportId) : [parsed.id];
+		const key = request.headers.get('Idempotency-Key') ?? randomUUID();
+		let dismissedCount = 0;
+		for (const reportId of ids) {
+			const result = await dismissReport(db, {
+				reportId,
+				adminId: locals.auth.userId!,
+				note: note.trim(),
+				idempotencyKey: key,
+				correlationId: locals.correlationId,
+				now
+			});
+			if (result.ok) {
+				dismissedCount += 1;
+			} else if (result.error.kind !== 'not_found') {
+				return fail(422, {
+					message: 'Could not dismiss this report.',
+					fieldErrors: {},
+					reportId: rawId,
+					note
+				});
+			}
+		}
+		if (dismissedCount === 0) {
+			return fail(409, {
+				message: 'That report is no longer open.',
+				fieldErrors: {},
+				reportId: rawId,
+				note
+			});
+		}
+		const who = reportCase?.reportedPartyDisplayName ?? 'this report';
+		return {
+			dismissed: true,
+			reportId: rawId,
+			message: `Dismissed the open report${dismissedCount === 1 ? '' : 's'} for ${who}.`
+		};
 	},
 	act: async ({ request, locals }) => {
 		const form = await request.formData();
-		const reportId = String(form.get('reportId') ?? '');
-		const action = String(form.get('action') ?? '') as ModerationActionKind;
-		const reason = String(form.get('reason') ?? '').trim();
-		if (!reportId) return fail(422, { message: 'Missing report.' });
-		if (!action || !MODERATION_ACTION_KINDS.includes(action) || action === 'reinstate') {
-			return fail(422, { message: 'Choose an action.' });
+		const rawId = String(form.get('reportId') ?? '');
+		const action = String(form.get('action') ?? '');
+		const reason = String(form.get('reason') ?? '');
+		const parsed = parseReportId(rawId);
+		const fieldErrors: Record<string, string> = {};
+		if (!parsed.ok) fieldErrors.reportId = 'That report is not open.';
+		if (
+			!action ||
+			!MODERATION_ACTION_KINDS.includes(action as ModerationActionKind) ||
+			action === 'reinstate'
+		) {
+			fieldErrors.action = 'Choose an action.';
 		}
-		if (!reason) return fail(422, { message: 'Enter a reason for this moderation action.' });
-
-		const result = await actOnReport(getDb(), {
-			reportId: asId<'ReportId'>(reportId),
-			adminId: locals.auth.userId!,
-			action,
-			reason,
-			idempotencyKey: request.headers.get('Idempotency-Key'),
-			correlationId: locals.correlationId,
-			now: new Date()
-		});
-
-		if (!result.ok) {
-			return fail(422, { message: 'Could not act on this report.' });
+		if (!reason.trim()) fieldErrors.reason = 'Enter a reason for this moderation action.';
+		if (!parsed.ok || Object.keys(fieldErrors).length > 0) {
+			return fail(422, {
+				message: fieldErrors.reason ?? fieldErrors.action ?? fieldErrors.reportId,
+				fieldErrors,
+				reportId: rawId,
+				action,
+				reason
+			});
 		}
 
-		redirect(303, '/admin/reports');
+		const db = getDb();
+		const now = new Date();
+		const reportCase = await findOpenReportCaseByMember(db, parsed.id, now);
+		if (!reportCase) {
+			return fail(422, {
+				message: 'That report is not open.',
+				fieldErrors: { reportId: 'That report is not open.' },
+				reportId: rawId,
+				action,
+				reason
+			});
+		}
+		const ids =
+			form.get('resolveSiblings') === 'on'
+				? reportCase.members.map((member) => member.reportId)
+				: [parsed.id];
+		const key = request.headers.get('Idempotency-Key') ?? randomUUID();
+		const kind = action as ModerationActionKind;
+		for (const reportId of ids) {
+			const result = await actOnReport(db, {
+				reportId,
+				adminId: locals.auth.userId!,
+				action: kind,
+				reason: reason.trim(),
+				idempotencyKey: key,
+				correlationId: locals.correlationId,
+				now
+			});
+			if (!result.ok && result.error.kind !== 'not_found') {
+				return fail(422, {
+					message: 'Could not act on this report.',
+					fieldErrors: {},
+					reportId: rawId,
+					action,
+					reason
+				});
+			}
+		}
+		return {
+			acted: true,
+			reportId: rawId,
+			action: kind,
+			message: `${moderationActionTitle(kind)} recorded for ${reportCase.reportedPartyDisplayName}.`
+		};
 	}
 };

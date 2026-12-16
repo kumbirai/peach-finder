@@ -8,6 +8,7 @@ import { reportMatchesThread } from '../../trust-and-safety';
 import { messages, threads } from './schema';
 
 export type ReportThreadMessage = {
+	senderId: string;
 	senderDisplayName: string;
 	body: string;
 	sentAt: string;
@@ -57,6 +58,7 @@ export async function listThreadMessagesForReport(
 			senderDisplayName = providerDisplayName;
 		}
 		result.push({
+			senderId,
 			senderDisplayName,
 			body: row.body,
 			sentAt: row.sentAt.toISOString()

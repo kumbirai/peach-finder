@@ -1,7 +1,12 @@
 import type { UserId } from '../../shared/ids';
 import { runSearch, runSuggest, type SearchInput, type SearchResult } from './app/search';
 
-export { parseMapsTo, LEXICON_ENTRY_TYPES, type LexiconEntryType } from './domain/maps-to';
+export {
+	parseMapsTo,
+	synonymPointsAtItself,
+	LEXICON_ENTRY_TYPES,
+	type LexiconEntryType
+} from './domain/maps-to';
 export {
 	parseQuery,
 	dedupeIntents,

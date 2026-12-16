@@ -21,7 +21,9 @@ export function profileNavigationBudgetMs(env: NodeJS.ProcessEnv = process.env):
 }
 
 export function suggestionRenderBudgetMs(env: NodeJS.ProcessEnv = process.env): number {
-	return env.E2E_CWV_STRICT === '1' ? CWV_SUGGESTION_MS : 2_000;
+	// A loaded Vite dev server can stall a warm suggest request for a few seconds.
+	// The SRS gate stays 200ms when E2E_CWV_STRICT=1.
+	return env.E2E_CWV_STRICT === '1' ? CWV_SUGGESTION_MS : 5_000;
 }
 
 export function filterApplyBudgetMs(env: NodeJS.ProcessEnv = process.env): number {

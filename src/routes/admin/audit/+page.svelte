@@ -1,6 +1,11 @@
 <script lang="ts">
+	import { AUDIT_ACTION_OPTIONS, auditActionLabel } from '$lib/admin/audit-action-label';
+	import { adminDocumentTitle } from '$lib/admin/admin-document-title';
+	import { formatAdminDateTime } from '$lib/admin/admin-datetime';
+	import AdminSelect from '$lib/components/AdminSelect.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Input from '$lib/components/Input.svelte';
+	import { SvelteURLSearchParams } from 'svelte/reactivity';
 
 	let { data } = $props();
 
@@ -10,29 +15,37 @@
 	let nextCursor = $state<string | null>(null);
 	let loadingMore = $state(false);
 	let loadError = $state<string | null>(null);
-	let targetType = $state('');
 
 	$effect(() => {
 		entries = [...data.entries];
 		nextCursor = data.nextCursor;
-		targetType = data.targetType || '';
 		loadError = null;
 		loadingMore = false;
 	});
 
-	function formatWhen(iso: string): string {
-		return new Date(iso).toLocaleString('en-ZA', {
-			dateStyle: 'medium',
-			timeStyle: 'short',
-			timeZone: 'UTC'
-		});
+	function filterQuery(): Record<string, string> {
+		const filters = data.filters;
+		const query: Record<string, string> = {};
+		if (filters.targetType) query.targetType = filters.targetType;
+		if (filters.targetId && !filters.invalidTargetId) query.targetId = filters.targetId;
+		if (filters.actorId && !filters.invalidActorId) query.actorId = filters.actorId;
+		if (filters.action) query.action = filters.action;
+		if (filters.from && !filters.invalidFrom) query.from = filters.from;
+		if (filters.to && !filters.invalidTo) query.to = filters.to;
+		return query;
 	}
 
-	function actorLine(entry: AuditEntry): string {
-		if (entry.actorId) {
-			return `${entry.actorDisplayName} (${entry.actorRole})`;
-		}
-		return entry.actorDisplayName;
+	const exportHref = $derived.by(() => {
+		const query = new SvelteURLSearchParams(filterQuery()).toString();
+		return query ? `/admin/api/audit/export?${query}` : '/admin/api/audit/export';
+	});
+
+	function targetOptions() {
+		return [{ value: '', label: 'Any target' }, ...data.targetTypeOptions];
+	}
+
+	function actionOptions() {
+		return [{ value: '', label: 'Any action' }, ...AUDIT_ACTION_OPTIONS];
 	}
 
 	async function loadOlder(): Promise<void> {
@@ -40,21 +53,15 @@
 		loadingMore = true;
 		loadError = null;
 		try {
-			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local request-builder, never stored in reactive state
-			const params = new URLSearchParams({
-				targetType: data.targetType,
-				targetId: data.targetId
-			});
+			const params = new SvelteURLSearchParams(filterQuery());
 			params.set('cursor', nextCursor);
-			const limit = new URL(window.location.href).searchParams.get('limit');
-			if (limit) params.set('limit', limit);
-
-			const response = await fetch(`/admin/api/audit?${params.toString()}`);
+			if (data.filters.limit) params.set('limit', String(data.filters.limit));
+			const path = data.mode === 'target' ? '/admin/api/audit' : '/admin/api/audit/recent';
+			const response = await fetch(`${path}?${params.toString()}`);
 			if (!response.ok) {
 				loadError = 'Could not load older entries. Try again.';
 				return;
 			}
-
 			const body = (await response.json()) as {
 				data: AuditEntry[];
 				meta?: { nextCursor?: string | null };
@@ -69,102 +76,119 @@
 	}
 </script>
 
+<svelte:head>
+	<title>{adminDocumentTitle('Audit log')}</title>
+</svelte:head>
+
 <main class="admin-panel admin-panel--top" data-testid="admin-audit-log">
 	<h1 class="headline">Audit log</h1>
-	<p class="body intro">
-		Read-only history of who did what, to whom, when, and why. Entries are append-only — no
-		application path can edit or delete them.
-	</p>
+	<p class="body intro">This log can't be edited.</p>
 
 	<form class="audit-filters" method="GET" action="/admin/audit" role="search">
-		<div class="filter-field">
-			<label class="filter-label" for="audit-target-type">Target type</label>
-			<select
-				id="audit-target-type"
-				name="targetType"
-				class="filter-select"
-				bind:value={targetType}
-				required
-			>
-				<option value="" disabled>Choose a target type</option>
-				{#each data.targetTypeOptions as option (option.value)}
-					<option value={option.value}>{option.label}</option>
-				{/each}
-			</select>
-		</div>
+		<AdminSelect
+			id="audit-target-type"
+			name="targetType"
+			label="Target type"
+			value={data.filters.targetType}
+			options={targetOptions()}
+		/>
 		<Input
 			id="audit-target-id"
 			name="targetId"
 			label="Target ID"
-			type="text"
-			placeholder="UUID of the target entity"
-			value={data.targetId}
-			autocomplete="off"
+			value={data.filters.targetId}
+			error={data.filters.invalidTargetId ? 'Enter a valid target ID (UUID).' : ''}
+		/>
+		<Input
+			id="audit-actor-id"
+			name="actorId"
+			label="Actor ID"
+			value={data.filters.actorId}
+			error={data.filters.invalidActorId ? 'Enter a valid actor ID (UUID).' : ''}
+		/>
+		<AdminSelect
+			id="audit-action"
+			name="action"
+			label="Action"
+			value={data.filters.action}
+			options={actionOptions()}
+		/>
+		<Input
+			id="audit-from"
+			name="from"
+			type="date"
+			label="From"
+			value={data.filters.from}
+			error={data.filters.invalidFrom ? 'Enter a valid start date.' : ''}
+		/>
+		<Input
+			id="audit-to"
+			name="to"
+			type="date"
+			label="To"
+			value={data.filters.to}
+			error={data.filters.invalidTo ? 'Enter a valid end date.' : ''}
 		/>
 		<div class="filter-actions">
-			<Button type="submit" variant="secondary">View audit trail</Button>
+			<Button type="submit" variant="secondary">Apply</Button>
+			<a class="export-link" href={exportHref}>Download CSV</a>
 		</div>
 	</form>
 
-	{#if data.needsFilters}
-		<p class="body admin-empty">Enter a target type and ID to load the audit trail.</p>
-	{:else if data.invalidFilters}
-		<p class="body admin-empty" data-testid="audit-log-invalid-filters" role="alert">
-			Enter a valid target ID (UUID) to load the audit trail.
-		</p>
-	{:else if entries.length === 0}
-		<p class="body admin-empty" data-testid="audit-log-empty">
-			No audit entries for {data.targetType} · {data.targetId}.
-		</p>
-	{:else}
-		<div class="audit-list" data-testid="audit-log-results">
-			{#each entries as entry (entry.id)}
-				<article class="audit-row" data-testid="audit-log-entry" data-audit-id={entry.id}>
-					<div class="audit-row__top">
-						<div>
-							<div class="audit-row__action">{entry.action}</div>
-							<div class="audit-row__when">{formatWhen(entry.occurredAt)} UTC</div>
-						</div>
-						<span class="status-chip">{entry.actorRole}</span>
-					</div>
-					<dl class="audit-facts">
-						<dt>Who</dt>
-						<dd data-testid="audit-actor">{actorLine(entry)}</dd>
-						<dt>What</dt>
-						<dd>{entry.action}</dd>
-						<dt>Whom</dt>
-						<dd>{entry.targetType} · {entry.targetId}</dd>
-						<dt>When</dt>
-						<dd>{formatWhen(entry.occurredAt)} UTC</dd>
-						<dt>Reason</dt>
-						<dd data-testid="audit-reason">{entry.reason ?? '—'}</dd>
-					</dl>
-				</article>
-			{/each}
-		</div>
-
-		{#if nextCursor}
-			<div class="load-more">
-				<button
-					type="button"
-					class="load-more__link"
-					data-testid="audit-log-load-more"
-					disabled={loadingMore}
-					onclick={loadOlder}
-				>
-					{loadingMore ? 'Loading older entries…' : 'Load older entries'}
-				</button>
-			</div>
-		{/if}
-		{#if loadError}
-			<p class="body admin-empty" role="alert">{loadError}</p>
-		{/if}
+	{#if loadError}
+		<p class="form-message" role="alert">{loadError}</p>
 	{/if}
 
-	<p class="verify-copy verify-copy--spaced">
-		Audit entries are written by the owning module in the same transaction as each admin action.
-		This viewer cannot modify history.
-	</p>
+	{#if entries.length === 0}
+		<p class="body admin-empty">No audit entries match this view.</p>
+	{:else}
+		<div class="table-wrap">
+			<table>
+				<caption class="visually-hidden">Audit entries</caption>
+				<thead>
+					<tr>
+						<th scope="col">Time</th>
+						<th scope="col">Actor</th>
+						<th scope="col">Action</th>
+						<th scope="col">Target</th>
+						<th scope="col">Reason</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each entries as entry (entry.id)}
+						<tr data-testid="audit-log-entry" data-audit-id={entry.id}>
+							<td>
+								<time datetime={entry.occurredAt} title={entry.occurredAt}>
+									{formatAdminDateTime(entry.occurredAt)}
+								</time>
+							</td>
+							<td data-testid="audit-actor">{entry.actorDisplayName}</td>
+							<td>
+								{auditActionLabel(entry.action)}
+								<span class="visually-hidden">{entry.action}</span>
+							</td>
+							<td title={entry.targetId}>{entry.targetType}</td>
+							<td data-testid="audit-reason">{entry.reason ?? '—'}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	{/if}
+
+	{#if nextCursor}
+		<div class="load-more">
+			<Button
+				type="button"
+				variant="secondary"
+				testId="audit-log-load-more"
+				loading={loadingMore}
+				onclick={() => void loadOlder()}
+			>
+				Load older entries
+			</Button>
+		</div>
+	{/if}
 </main>
 
 <style>
@@ -192,149 +216,68 @@
 
 	.audit-filters {
 		margin-top: var(--space-md);
-		display: flex;
-		flex-direction: column;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
 		gap: var(--space-sm);
-		max-width: 28rem;
-	}
-
-	.filter-field {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-xs);
-	}
-
-	.filter-label {
-		font-size: 0.875rem;
-		font-weight: 600;
-		color: var(--color-ink);
-	}
-
-	.filter-select {
-		min-height: 44px;
-		padding: 12px 16px;
-		border-radius: 14px;
-		border: 1px solid var(--color-divider);
-		background: var(--color-paper);
-		font-family: var(--font-body-family);
-		font-size: 1rem;
-		color: var(--color-ink);
-	}
-
-	.filter-select:focus-visible {
-		outline: 2px solid var(--color-peach-deep);
-		outline-offset: 2px;
+		align-items: end;
 	}
 
 	.filter-actions {
 		display: flex;
+		flex-wrap: wrap;
 		gap: var(--space-sm);
+		align-items: center;
+	}
+
+	.export-link {
+		color: var(--color-pine);
+		font-weight: 600;
 	}
 
 	.admin-empty {
 		margin-top: var(--space-md);
 	}
 
-	.audit-list {
+	.table-wrap {
 		margin-top: var(--space-lg);
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-md);
+		overflow-x: auto;
 	}
 
-	.audit-row {
-		background: var(--color-paper);
-		border-radius: var(--radius-md);
-		padding: var(--space-md);
-		box-shadow: var(--shadow-ambient-rest);
-	}
-
-	.audit-row__top {
-		display: flex;
-		justify-content: space-between;
-		gap: var(--space-md);
-		align-items: flex-start;
-	}
-
-	.audit-row__action {
-		font-weight: 700;
-	}
-
-	.audit-row__when {
-		margin-top: var(--space-xs);
+	table {
+		width: 100%;
+		border-collapse: collapse;
 		font-size: 0.875rem;
-		color: var(--color-stone);
 	}
 
-	.status-chip {
-		flex-shrink: 0;
-		border-radius: 999px;
-		padding: 6px 12px;
+	th,
+	td {
+		text-align: left;
+		padding: 8px 10px;
+		border-bottom: 1px solid var(--color-divider);
+		vertical-align: top;
+	}
+
+	th {
 		font-size: 0.75rem;
-		font-weight: 700;
-		background: var(--color-divider);
-		color: var(--color-ink);
-		white-space: nowrap;
-	}
-
-	.audit-facts {
-		margin: var(--space-md) 0 0;
-		display: grid;
-		grid-template-columns: auto 1fr;
-		gap: var(--space-xs) var(--space-md);
-		font-size: 0.875rem;
-	}
-
-	.audit-facts dt {
-		font-weight: 700;
 		color: var(--color-stone);
+		font-weight: 700;
 	}
 
-	.audit-facts dd {
-		margin: 0;
+	td {
 		color: var(--color-ink);
-		word-break: break-word;
+	}
+
+	time {
+		white-space: nowrap;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.form-message {
+		color: var(--color-error);
+		margin: var(--space-sm) 0;
 	}
 
 	.load-more {
 		margin-top: var(--space-md);
-	}
-
-	.load-more__link {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-height: 44px;
-		padding: 13px 27px;
-		border-radius: var(--radius-pill);
-		border: 1px solid var(--color-stone);
-		background: var(--color-paper);
-		color: var(--color-pine);
-		font-family: var(--font-title-family);
-		font-size: var(--font-title-size);
-		font-weight: var(--font-title-weight);
-		text-decoration: none;
-		cursor: pointer;
-	}
-
-	.load-more__link:disabled {
-		opacity: 0.7;
-		cursor: wait;
-	}
-
-	.load-more__link:focus-visible {
-		outline: 2px solid var(--color-peach-deep);
-		outline-offset: 2px;
-	}
-
-	.verify-copy {
-		margin-top: var(--space-lg);
-		font-size: 0.875rem;
-		color: var(--color-stone);
-		max-width: 40rem;
-	}
-
-	.verify-copy--spaced {
-		margin-top: var(--space-xl);
 	}
 </style>

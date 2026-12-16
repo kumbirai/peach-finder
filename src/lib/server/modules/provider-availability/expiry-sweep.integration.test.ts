@@ -27,6 +27,7 @@ import {
 } from '../provider-availability';
 import {
 	handleAvailabilityExpiryWarned,
+	handleAvailabilityWindowChanged,
 	listUnreadInAppNotifications,
 	dispatchUndispatchedAvailabilityExpiryWarnings
 } from '../user-notifications';
@@ -40,16 +41,17 @@ import { asInstant } from '../../shared/clock';
 async function registerVerifiedProvider(
 	db: Parameters<typeof withTestDatabase>[0] extends (db: infer D) => unknown ? D : never,
 	areaId: AreaId,
-	label: string
+	label: string,
+	phoneSuffix = String(Date.now()).slice(-7)
 ): Promise<UserId> {
 	const now = new Date();
 	const reg = await registerProvider(
 		db,
 		{
-			email: `${label}-${Date.now()}@example.com`,
+			email: `${label}-${phoneSuffix}@example.com`,
 			password: 'password123',
 			displayName: `Avail ${label}`,
-			phone: `+2786${String(Date.now()).slice(-7)}`,
+			phone: `+2786${phoneSuffix}`,
 			acceptedTerms: true
 		},
 		now,
@@ -131,6 +133,53 @@ describe('US-AVAIL-03 the signal cannot go stale', () => {
 				anonymousAuth('127.0.0.1')
 			);
 			expect(search.cards.find((c) => c.providerProfileId === profile.profileId)).toBeUndefined();
+		});
+	});
+
+	it('a scoped sweep expires only the named profile', async () => {
+		await withTestDatabase(async (db) => {
+			process.env.ALLOW_DEV_HELPERS = '1';
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedCore(db);
+			const areas = await listAreas(db);
+			const areaId = areas.find((a) => a.slug === 'rosebank')!.id as AreaId;
+
+			const ownerA = await registerVerifiedProvider(db, areaId, 'avail-scope-a', '6110001');
+			const ownerB = await registerVerifiedProvider(db, areaId, 'avail-scope-b', '6220002');
+			const profileA = await publishMinimalProfile(db, ownerA, areaId);
+			const profileB = await publishMinimalProfile(db, ownerB, areaId);
+			const setAt = new Date('2026-09-05T08:00:00Z');
+			const expiresAt = new Date('2026-09-05T12:00:00Z');
+			const sweepAt = new Date('2026-09-05T12:00:01Z');
+
+			for (const [ownerId, profile] of [
+				[ownerA, profileA],
+				[ownerB, profileB]
+			] as const) {
+				await setAvailabilityForOwner(db, ownerId, 'corr-scope-set', setAt);
+				await db.execute(sql`
+					update provider_availability.availability_status
+					set set_at = ${setAt.toISOString()}::timestamptz,
+					    expires_at = ${expiresAt.toISOString()}::timestamptz,
+					    updated_at = ${setAt.toISOString()}::timestamptz
+					where provider_profile_id = ${profile.profileId}::uuid
+				`);
+			}
+
+			const expired = await runAvailabilityExpirySweep(
+				db,
+				sweepAt,
+				'corr-scope',
+				profileA.profileId as never
+			);
+			expect(expired).toEqual([profileA.profileId]);
+			expect((await loadAvailabilityStatus(db, profileA.profileId as never)).kind).toBe(
+				'NotAvailable'
+			);
+			expect((await loadAvailabilityStatus(db, profileB.profileId as never)).kind).toBe(
+				'Available'
+			);
 		});
 	});
 
@@ -280,6 +329,52 @@ describe('US-AVAIL-03 the signal cannot go stale', () => {
 					? (notifications.find((n) => n.category === 'availability_expiry_warning') ?? null)
 					: null;
 			expect(renewalNotification).toBeNull();
+		});
+	});
+
+	it('a late window-change event leaves a newer window warning unread', async () => {
+		await withTestDatabase(async (db) => {
+			process.env.ALLOW_DEV_HELPERS = '1';
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedCore(db);
+			const areas = await listAreas(db);
+			const areaId = areas.find((a) => a.slug === 'rosebank')!.id as AreaId;
+
+			const ownerId = await registerVerifiedProvider(db, areaId, 'avail-late', '6330003');
+			const profile = await publishMinimalProfile(db, ownerId, areaId);
+			const oldWarnAt = new Date('2026-09-05T11:45:00Z');
+			const renewedAt = new Date('2026-09-05T11:50:00Z');
+			const newWarnAt = new Date('2026-09-05T15:35:00Z');
+
+			for (const [warnAt, expiresAt] of [
+				[oldWarnAt, '2026-09-05T12:00:00Z'],
+				[newWarnAt, '2026-09-05T15:50:00Z']
+			] as const) {
+				await handleAvailabilityExpiryWarned(db, {
+					eventId: crypto.randomUUID() as never,
+					eventName: 'AvailabilityExpiryWarned',
+					version: 1,
+					occurredAt: asInstant(warnAt.toISOString()),
+					correlationId: `corr-warn-${warnAt.getTime()}`,
+					payload: { providerProfileId: profile.profileId, expiresAt }
+				});
+			}
+
+			await handleAvailabilityWindowChanged(db, {
+				eventId: crypto.randomUUID() as never,
+				eventName: 'AvailabilitySet',
+				version: 1,
+				occurredAt: asInstant(renewedAt.toISOString()),
+				correlationId: 'corr-late-renew',
+				payload: { providerProfileId: profile.profileId }
+			});
+
+			const warnings = (await listUnreadInAppNotifications(db, ownerId, 10)).filter(
+				(n) => n.category === 'availability_expiry_warning'
+			);
+			expect(warnings).toHaveLength(1);
+			expect(new Date(warnings[0]!.createdAt).getTime()).toBe(newWarnAt.getTime());
 		});
 	});
 

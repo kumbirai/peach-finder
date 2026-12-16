@@ -204,6 +204,10 @@
 		padding: 10px 18px;
 		min-height: 44px;
 	}
+	/* Peach-deep on blush is 4.45:1. The hover token clears 4.5:1 on this panel. */
+	.thread-safety :global(.btn-ghost) {
+		color: var(--color-peach-deep-hover);
+	}
 	.thread-safety-status {
 		margin: var(--space-sm) 0 0;
 		color: var(--color-stone);

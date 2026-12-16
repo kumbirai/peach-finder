@@ -21,6 +21,7 @@ import {
 	type OnboardingStep,
 	type OwnerProfileDto
 } from '$lib/server/modules/provider-profile';
+import { serviceSaveFailure } from './service-save-failure';
 
 export const _requiredRole: Role = 'provider';
 
@@ -130,9 +131,9 @@ export const actions: Actions = {
 			{ ...(serviceId ? { serviceId } : {}), tagIds, requireTag: true }
 		);
 		if (!result.ok) {
-			const issues = result.error.kind === 'validation_failed' ? result.error.issues : [];
-			return fail(422, {
-				message: issues[0]?.message ?? 'Could not save service and tags.',
+			const failure = serviceSaveFailure(result.error);
+			return fail(failure.status, {
+				message: failure.message,
 				serviceDraft: { name, duration, price, tagIds }
 			});
 		}

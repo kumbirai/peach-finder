@@ -17,6 +17,11 @@ describe('token pipeline', () => {
 		expect(generated.colors.cream).toBe('#FBF7F2');
 	});
 
+	it('emits the danger-button hover token', () => {
+		const css = readFileSync(path.join(root, 'src/lib/styles/tokens.css'), 'utf8');
+		expect(css).toContain('--color-error-hover: #8C3824;');
+	});
+
 	it('keeps hex values out of component sources', () => {
 		const files = [
 			'Button.svelte',
@@ -27,6 +32,11 @@ describe('token pipeline', () => {
 			'Badge.svelte',
 			'Navigation.svelte',
 			'AdminInkStrip.svelte',
+			'AdminSelect.svelte',
+			'AdminReasonField.svelte',
+			'StatusChip.svelte',
+			'OverdueChip.svelte',
+			'Textarea.svelte',
 			'Skeleton.svelte'
 		];
 		const hex = /#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})(?![0-9A-Fa-f])/;

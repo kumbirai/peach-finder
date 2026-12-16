@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { signInAdminViaLoginForm } from './admin-session';
+import { waitForAppReady } from './app-ready';
 import { assertPrimaryListingLive } from './live-backend-assert';
 
 const ADMIN_EMAIL = 'admin@example.com';
@@ -75,9 +76,36 @@ test.describe('US-ADMIN-01 hardened admin console', () => {
 		await expect(page).toHaveURL('/admin');
 	});
 
+	test('a wrong backup code stays on the authenticator step', async ({ page }) => {
+		await page.goto('/admin/login');
+		await waitForAppReady(page);
+		await page.getByLabel('Email').fill(ADMIN_EMAIL);
+		await page.getByLabel('Password').fill(ADMIN_PASSWORD);
+		await page.getByRole('button', { name: 'Continue' }).click();
+		await expect(page.locator('input[name="totpCode"]')).toBeVisible({ timeout: 15_000 });
+		await waitForAppReady(page);
+		await page.getByRole('button', { name: 'Use a backup code instead' }).click();
+		await page.getByLabel('Backup code').fill('not-a-real-code');
+		await page.getByRole('button', { name: 'Verify and sign in' }).click();
+		await expect(page.getByRole('alert')).toContainText(/invalid authenticator or backup code/i);
+		await expect(page.getByLabel('Backup code')).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Admin sign in' })).toBeVisible();
+	});
+
+	test('signing out keeps the previous admin page out of Back', async ({ page }) => {
+		await signInAdmin(page);
+		await page.goto('/admin/accounts');
+		await expect(page.getByTestId('admin-account-lookup')).toBeVisible();
+		await page.getByRole('button', { name: 'Sign out' }).click();
+		await expect(page.getByRole('heading', { name: 'Admin sign in' })).toBeVisible();
+		await page.goBack();
+		await expect(page.getByRole('heading', { name: 'Admin sign in' })).toBeVisible();
+	});
+
 	test('has no critical or serious axe violations on admin login', async ({ page }) => {
 		await page.goto('/admin/login');
 		await expect(page.getByRole('heading', { name: /admin/i })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
 		await assertPrimaryListingLive(page.request);
 		const results = await new AxeBuilder({ page }).analyze();
 		const serious = results.violations.filter(

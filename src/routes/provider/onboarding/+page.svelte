@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { formatRand } from '$lib/format-rand';
 	import { matchServiceTag } from '$lib/service-tag-match';
 	import { ONBOARDING_STEP_LABELS, type OnboardingStep } from '$lib/onboarding-steps';
@@ -13,6 +13,7 @@
 	import PhotoUploader from '$lib/components/onboarding/PhotoUploader.svelte';
 	import StepTip from '$lib/components/onboarding/StepTip.svelte';
 	import { RESPONSE_TIME_DISCLOSURE_ONBOARDING } from '$lib/messaging/response-time-disclosure';
+	import { draftNumber, nextServiceStepFields } from './service-step-fields';
 
 	const INTRO_LIMIT = 600;
 
@@ -104,10 +105,34 @@
 		if (activeStep === 'services') {
 			const service = data.selectedService;
 			const draft = form?.serviceDraft;
-			serviceName = draft?.name ?? service?.name ?? '';
-			durationMinutes = draft ? Number(draft.duration) : (service?.durationMinutes ?? 60);
-			priceRands = draft ? Number(draft.price) : service ? service.priceCents / 100 : undefined;
-			selectedTags = [...(draft?.tagIds ?? data.profile.selectedTagIds)];
+			const next = nextServiceStepFields({
+				proposalOnly: !draft && Boolean(data.proposalFlash || form?.proposalMessage),
+				current: untrack(() => ({
+					name: serviceName,
+					durationMinutes,
+					priceRands,
+					tagIds: selectedTags
+				})),
+				loaded: {
+					name: draft?.name ?? service?.name ?? '',
+					durationMinutes: draft ? draftNumber(draft.duration) : (service?.durationMinutes ?? 60),
+					priceRands: draft
+						? draftNumber(draft.price)
+						: service
+							? service.priceCents / 100
+							: undefined,
+					tagIds: [...(draft?.tagIds ?? data.profile.selectedTagIds)]
+				},
+				tagChoiceSent: Boolean(draft),
+				matchedTagId: matchServiceTag(draft?.name ?? service?.name ?? '', {
+					tags: data.serviceTags,
+					synonyms: []
+				})
+			});
+			serviceName = next.name;
+			durationMinutes = next.durationMinutes;
+			priceRands = next.priceRands;
+			selectedTags = next.tagIds;
 		}
 	});
 
@@ -200,6 +225,7 @@
 	<h1 class="display">{heading}</h1>
 	{#if isLive}
 		<p class="body intro">Seekers can find and message you. Edit any part of it at any time.</p>
+		<p class="body">{RESPONSE_TIME_DISCLOSURE_ONBOARDING}</p>
 	{:else if data.editing}
 		<p class="body intro">Save your changes to update your listing.</p>
 	{:else}

@@ -54,18 +54,20 @@ test.describe('US-NOTIF-01 baseline notification dispatch (live stack)', () => {
 		});
 		expect(reportRes.status()).toBe(201);
 
-		let found = false;
-		for (let attempt = 0; attempt < 5 && !found; attempt++) {
-			const dispatchRes = await page.request.post('/api/dev/notification-dispatch');
-			expect(dispatchRes.ok()).toBeTruthy();
-
-			const notifRes = await page.request.get('/api/notifications/in-app');
-			expect(notifRes.ok()).toBeTruthy();
-			const notifBody = (await notifRes.json()) as {
-				data: Array<{ category: string; title: string }>;
-			};
-			found = notifBody.data.some((n) => n.category === 'report_receipt');
-		}
-		expect(found).toBeTruthy();
+		await expect
+			.poll(
+				async () => {
+					const dispatchRes = await page.request.post('/api/dev/notification-dispatch');
+					if (!dispatchRes.ok()) return false;
+					const notifRes = await page.request.get('/api/notifications/in-app');
+					if (!notifRes.ok()) return false;
+					const notifBody = (await notifRes.json()) as {
+						data: Array<{ category: string; title: string }>;
+					};
+					return notifBody.data.some((n) => n.category === 'report_receipt');
+				},
+				{ timeout: 20_000 }
+			)
+			.toBe(true);
 	});
 });

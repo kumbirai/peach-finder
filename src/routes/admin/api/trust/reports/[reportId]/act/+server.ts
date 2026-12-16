@@ -1,5 +1,6 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { z } from 'zod';
+import { adminRecordId } from '$lib/admin/target-id';
 import { getDb } from '$lib/server/db';
 import { actOnReport } from '$lib/server/modules/trust-and-safety';
 import { MODERATION_ACTION_KINDS } from '$lib/server/modules/trust-and-safety/domain/moderation-actions';
@@ -15,6 +16,10 @@ const bodySchema = z.object({
 });
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
+	const reportId = adminRecordId(params.reportId);
+	if (!reportId) {
+		return json({ error: { code: 'NOT_FOUND', message: 'Report not found.' } }, { status: 404 });
+	}
 	const parsed = bodySchema.safeParse(await request.json().catch(() => ({})));
 	if (!parsed.success) {
 		return json(
@@ -32,9 +37,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		);
 	}
 
-	const reportId = asId<'ReportId'>(params.reportId!);
 	const result = await actOnReport(getDb(), {
-		reportId,
+		reportId: asId<'ReportId'>(reportId),
 		adminId: locals.auth.userId!,
 		action: parsed.data.action,
 		reason: parsed.data.reason,

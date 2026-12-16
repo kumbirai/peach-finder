@@ -25,3 +25,10 @@ export const mapsToSchemaByType: Record<LexiconEntryType, z.ZodType> = {
 export function parseMapsTo(entryType: LexiconEntryType, value: unknown) {
 	return mapsToSchemaByType[entryType].safeParse(value);
 }
+
+/** A synonym that points at the same words blocks the term. It is not a useful mapping. */
+export function synonymPointsAtItself(term: string, mapsTo: unknown): boolean {
+	if (!mapsTo || typeof mapsTo !== 'object' || !('of' in mapsTo)) return false;
+	const of = String((mapsTo as { of: unknown }).of ?? '');
+	return term.trim().toLowerCase() === of.trim().toLowerCase();
+}

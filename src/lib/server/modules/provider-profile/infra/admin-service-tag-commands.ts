@@ -1,8 +1,8 @@
-import { eq } from 'drizzle-orm';
+import { count, eq } from 'drizzle-orm';
 import type { Database } from '../../../db';
 import { newId, type ServiceTagId } from '../../../shared/ids';
 import { Err, Ok, type Result, type UseCaseError } from '../../../shared/result';
-import { serviceTags } from './schema';
+import { providerServiceTags, serviceTags } from './schema';
 
 const MAX_TAG_NAME = 60;
 
@@ -16,15 +16,29 @@ function toServiceTagSlug(name: string): string {
 }
 
 export async function listServiceTagsForAdmin(db: Database) {
-	return db
-		.select({
-			id: serviceTags.id,
-			name: serviceTags.name,
-			slug: serviceTags.slug,
-			isActive: serviceTags.isActive
-		})
-		.from(serviceTags)
-		.orderBy(serviceTags.name);
+	const [tags, usage] = await Promise.all([
+		db
+			.select({
+				id: serviceTags.id,
+				name: serviceTags.name,
+				slug: serviceTags.slug,
+				isActive: serviceTags.isActive
+			})
+			.from(serviceTags)
+			.orderBy(serviceTags.name),
+		db
+			.select({
+				serviceTagId: providerServiceTags.serviceTagId,
+				providerCount: count(providerServiceTags.providerProfileId)
+			})
+			.from(providerServiceTags)
+			.groupBy(providerServiceTags.serviceTagId)
+	]);
+	const counts = new Map(usage.map((row) => [row.serviceTagId, Number(row.providerCount)]));
+	return tags.map((tag) => ({
+		...tag,
+		providerCount: counts.get(tag.id) ?? 0
+	}));
 }
 
 export async function adminCreateServiceTag(
@@ -106,5 +120,21 @@ export async function adminRetireServiceTag(
 		return Err({ kind: 'not_found', resource: 'service_tag' });
 	}
 	await db.update(serviceTags).set({ isActive: false }).where(eq(serviceTags.id, input.id));
+	return Ok({ id: input.id });
+}
+
+export async function adminReactivateServiceTag(
+	db: Database,
+	input: { id: string }
+): Promise<Result<{ id: string }, UseCaseError>> {
+	const rows = await db
+		.select({ id: serviceTags.id })
+		.from(serviceTags)
+		.where(eq(serviceTags.id, input.id))
+		.limit(1);
+	if (!rows[0]) {
+		return Err({ kind: 'not_found', resource: 'service_tag' });
+	}
+	await db.update(serviceTags).set({ isActive: true }).where(eq(serviceTags.id, input.id));
 	return Ok({ id: input.id });
 }

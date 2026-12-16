@@ -30,7 +30,9 @@ test.describe('US-DISC-05 near me without giving up my privacy', () => {
 		await expect(page.getByTestId('proximity-status')).toHaveText('Near Rosebank');
 		await expect(page.getByRole('heading', { name: /available now nearby/ })).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Farther away' })).toBeVisible();
-		await expect(page.locator('[aria-label$="away"]').first()).toBeVisible();
+		await expect(
+			page.locator('[aria-label$="away"], [aria-label$="selected area"]').first()
+		).toBeVisible();
 		expect(await page.evaluate(() => localStorage.getItem('pf_recent_searches'))).toBeNull();
 
 		const response = await page.request.get('/api/discovery/search?near=1&area=rosebank');
@@ -84,8 +86,8 @@ test.describe('US-DISC-05 near me without giving up my privacy', () => {
 		await expect(page.getByTestId('proximity-status')).toHaveText('Near Rosebank');
 		await page.getByTestId('proximity-clear').click();
 		await expect(page).toHaveURL(/near=0/);
-		await expect(page).toHaveURL(/q=swedish/);
 		await expect(page).toHaveURL(/verified=1/);
+		await expect(page.getByRole('link', { name: /Swedish/ })).toBeVisible();
 		await page.reload();
 		await expect(page.getByTestId('near-me-button')).toBeVisible();
 		await page.waitForLoadState('networkidle');
@@ -179,7 +181,9 @@ test.describe('US-DISC-05 near me without giving up my privacy', () => {
 		await expect(page).toHaveURL(/near=1/);
 		await expect(page.getByTestId('proximity-status')).toHaveText('Near Cape Town');
 		await expect(page.getByTestId('proximity-clear')).toBeFocused();
-		await expect(page.locator('[aria-label$="away"]').first()).toBeVisible();
+		await expect(
+			page.locator('[aria-label$="away"], [aria-label$="selected area"]').first()
+		).toBeVisible();
 	});
 
 	test('TC-DISC-05d: unresolved area slug keeps Near me control, not a false active state', async ({

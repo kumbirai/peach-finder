@@ -30,15 +30,17 @@
 </svelte:head>
 
 <main class="page">
-	<PublicProfileView
-		profile={data.profile}
-		primaryHeading
-		shareUrl={data.shareUrl}
-		actions={data.actions}
-		showMessage={data.showMessage}
-		reviewEligibility={data.reviewEligibility}
-		messageDraftKey={`pf_message_draft_${data.providerProfileId}`}
-	/>
+	{#key data.profile.id}
+		<PublicProfileView
+			profile={data.profile}
+			primaryHeading
+			shareUrl={data.shareUrl}
+			actions={data.actions}
+			showMessage={data.showMessage}
+			reviewEligibility={data.reviewEligibility}
+			messageDraftKey={`pf_message_draft_${data.providerProfileId}`}
+		/>
+	{/key}
 </main>
 
 <style>

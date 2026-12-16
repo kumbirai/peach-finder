@@ -4,6 +4,7 @@
 	import { formatExpiryCountdown } from '$lib/active-this-week-transparency';
 	import { remainingSeconds } from '$lib/availability-expiry-countdown';
 	import { formatClockTime } from '$lib/format-datetime';
+	import { settleAvailabilityToggle } from './settle-availability-toggle';
 
 	export type AvailabilityUiState = {
 		state: 'not_available' | 'available' | 'expiry_warned';
@@ -99,10 +100,12 @@
 	class:availability-control--compact={variant === 'compact'}
 	method="POST"
 	action={formAction}
-	use:enhance={() => {
-		if (saving) return;
+	use:enhance={({ cancel }) => {
+		if (saving) {
+			cancel();
+			return;
+		}
 
-		const previous = live;
 		const next = !live;
 		saving = true;
 		errorMessage = null;
@@ -110,13 +113,12 @@
 
 		return async ({ result, update }) => {
 			try {
-				if (result.type === 'failure') {
-					userOverride = previous;
-					errorMessage = 'Could not update your availability. Please try again.';
-					return;
-				}
-				userOverride = null;
-				await update();
+				const settled = await settleAvailabilityToggle({
+					resultType: result.type,
+					applyResult: () => update()
+				});
+				userOverride = settled.override;
+				errorMessage = settled.errorMessage;
 			} finally {
 				saving = false;
 			}

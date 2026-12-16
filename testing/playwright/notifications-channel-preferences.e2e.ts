@@ -47,7 +47,9 @@ test.describe('US-NOTIF-02 channel preferences (live stack)', () => {
 
 		const preferences = page.getByRole('region', { name: 'Notifications', exact: true });
 		await expect(preferences.getByRole('heading', { name: 'Notifications' })).toBeVisible();
-		await expect(preferences).toContainText('essential account, billing and safety notices');
+		await expect(preferences.getByTestId('notif-always-on')).toContainText(
+			"We'll always send account, safety and billing notices"
+		);
 
 		const disablePush = await page.request.put('/api/notifications/preferences', {
 			data: {
@@ -153,18 +155,20 @@ test.describe('US-NOTIF-02 channel preferences (live stack)', () => {
 		expect((await reportPost).ok()).toBeTruthy();
 		await expect(page.getByText(/Report submitted/i)).toBeVisible();
 
-		let found = false;
-		for (let attempt = 0; attempt < 5 && !found; attempt++) {
-			const dispatchRes = await page.request.post('/api/dev/notification-dispatch');
-			expect(dispatchRes.ok()).toBeTruthy();
-
-			const notifRes = await page.request.get('/api/notifications/in-app');
-			expect(notifRes.ok()).toBeTruthy();
-			const notifBody = (await notifRes.json()) as {
-				data: Array<{ category: string }>;
-			};
-			found = notifBody.data.some((n) => n.category === 'report_receipt');
-		}
-		expect(found).toBeTruthy();
+		await expect
+			.poll(
+				async () => {
+					const dispatchRes = await page.request.post('/api/dev/notification-dispatch');
+					if (!dispatchRes.ok()) return false;
+					const notifRes = await page.request.get('/api/notifications/in-app');
+					if (!notifRes.ok()) return false;
+					const notifBody = (await notifRes.json()) as {
+						data: Array<{ category: string }>;
+					};
+					return notifBody.data.some((n) => n.category === 'report_receipt');
+				},
+				{ timeout: 20_000 }
+			)
+			.toBe(true);
 	});
 });

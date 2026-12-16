@@ -1,7 +1,15 @@
+import { eq } from 'drizzle-orm';
 import postgres from 'postgres';
 import { describe, expect, it } from 'vitest';
 import { withTestDatabase } from '../../db/test-harness';
-import { loadConfigCache, readAuditLog, seedPlatform, updateConfig } from './index';
+import { auditLog } from '../../shared/schema';
+import {
+	listRecentAuditEntries,
+	loadConfigCache,
+	readAuditLog,
+	seedPlatform,
+	updateConfig
+} from './index';
 import { resetConfigCacheForTests } from './infra/config-cache';
 import { asId } from '../../shared/ids';
 import { SystemClock } from '../../shared/clock';
@@ -118,12 +126,116 @@ describe('US-ADMIN-07 audit log integration', () => {
 		});
 	}, 90_000);
 
+	it('lists recent entries by action, actor, and date without a target id', async () => {
+		await withTestDatabase(async (db) => {
+			const targetId = '01900000-0000-7000-8000-0000000000ab';
+			const ids: string[] = [];
+			for (const action of ['recent.feed.keep', 'recent.feed.old', 'recent.feed.keep'] as const) {
+				await db.transaction(async (tx) => {
+					ids.push(
+						await writeAudit(tx, {
+							actorId: ADMIN_ID,
+							actorRole: 'admin',
+							action,
+							targetType: 'user',
+							targetId,
+							reason: action,
+							correlationId: action
+						})
+					);
+				});
+			}
+			await db.transaction(async (tx) => {
+				ids.push(
+					await writeAudit(tx, {
+						actorId: null,
+						actorRole: 'system',
+						action: 'recent.feed.keep',
+						targetType: 'user',
+						targetId,
+						correlationId: 'recent.feed.system'
+					})
+				);
+			});
+			await db
+				.update(auditLog)
+				.set({ occurredAt: new Date('2020-01-01T00:00:00.000Z') })
+				.where(eq(auditLog.id, ids[1]!));
+
+			const byActor = await listRecentAuditEntries(db, {
+				action: 'recent.feed.keep',
+				actorId: ADMIN_ID,
+				limit: 10
+			});
+			expect(byActor.entries.map((row) => row.id).sort()).toEqual([ids[0]!, ids[2]!].sort());
+			expect(byActor.entries.every((row) => row.actorId === ADMIN_ID)).toBe(true);
+
+			const oldOnly = await listRecentAuditEntries(db, {
+				action: 'recent.feed.old',
+				from: new Date('2019-01-01T00:00:00.000Z'),
+				to: new Date('2020-06-01T00:00:00.000Z'),
+				limit: 10
+			});
+			expect(oldOnly.entries.map((row) => row.id)).toEqual([ids[1]!]);
+
+			const afterBackdate = await listRecentAuditEntries(db, {
+				action: 'recent.feed.old',
+				from: new Date('2025-01-01T00:00:00.000Z'),
+				limit: 10
+			});
+			expect(afterBackdate.entries.some((row) => row.id === ids[1])).toBe(false);
+
+			const firstPage = await listRecentAuditEntries(db, { action: 'recent.feed.keep', limit: 1 });
+			expect(firstPage.entries).toHaveLength(1);
+			expect(firstPage.nextCursor).toBeTruthy();
+			const secondPage = await listRecentAuditEntries(db, {
+				action: 'recent.feed.keep',
+				limit: 1,
+				cursor: firstPage.nextCursor!
+			});
+			expect(secondPage.entries[0]?.id).not.toBe(firstPage.entries[0]?.id);
+
+			const otherTargetId = '01900000-0000-7000-8000-0000000000ac';
+			await db.transaction(async (tx) => {
+				await writeAudit(tx, {
+					actorId: ADMIN_ID,
+					actorRole: 'admin',
+					action: 'recent.feed.keep',
+					targetType: 'user',
+					targetId: otherTargetId,
+					correlationId: 'recent.feed.other-target'
+				});
+			});
+			const byTargetAndActor = await listRecentAuditEntries(db, {
+				targetId,
+				actorId: ADMIN_ID,
+				action: 'recent.feed.keep',
+				limit: 10
+			});
+			expect(byTargetAndActor.entries.map((row) => row.id).sort()).toEqual(
+				[ids[0]!, ids[2]!].sort()
+			);
+			expect(byTargetAndActor.entries.every((row) => row.targetId === targetId)).toBe(true);
+		});
+	}, 90_000);
+
 	it('isValidAuditCursor rejects malformed tokens', () => {
 		expect(isValidAuditCursor('not-a-cursor')).toBe(false);
 		expect(
 			isValidAuditCursor(
 				Buffer.from(
 					JSON.stringify({ occurredAt: '2026-09-06T12:00:00.000Z', id: 'x' }),
+					'utf8'
+				).toString('base64url')
+			)
+		).toBe(false);
+		expect(
+			isValidAuditCursor(
+				Buffer.from(
+					JSON.stringify({
+						occurredAt: '2026-09-06T12:00:00.000Z',
+						id: '11111111-1111-4111-8111-111111111111'
+					}),
 					'utf8'
 				).toString('base64url')
 			)

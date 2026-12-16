@@ -7,6 +7,7 @@ import {
 	SEED_DUAL_ROLE_EMAIL,
 	SEED_DUAL_ROLE_PASSWORD
 } from '../../scripts/seed-core';
+import { waitForAppReady } from './app-ready';
 import { restorePrimaryListing } from './restore-primary-listing';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import {
@@ -80,30 +81,27 @@ test.describe('US-ADMIN-03 work the reports queue to human resolution', () => {
 		await page.context().addCookies(storage.cookies);
 
 		await page.goto('/admin/reports');
+		await waitForAppReady(page);
 		await expect(page.getByTestId('admin-reports-queue')).toBeVisible();
 
 		const items = page.getByTestId('reports-queue-item');
 		await expect(items.first()).toHaveAttribute('data-report-id', SEED_REPORT_OLD_OPEN_ID);
 		// Rows are collapsed to one line until opened (A-01).
 		await expect(page.getByTestId('report-context').first()).toBeHidden();
-		for (const row of await items.all()) {
-			await row.locator('summary.queue-row__summary').click();
+		const rowCount = await items.count();
+		for (let index = 0; index < rowCount; index += 1) {
+			const details = items.nth(index).locator('details.queue-row__details');
+			if ((await details.getAttribute('open')) === null) {
+				await details.locator('summary.queue-row__summary').click();
+			}
 		}
 		await expect(page.getByTestId('report-context').first()).toBeVisible();
 		const threadEvidence = page
 			.locator('details')
 			.filter({ has: page.getByTestId('report-thread-context') })
 			.first();
-		await threadEvidence.getByText('Review evidence', { exact: true }).click();
 		await expect(threadEvidence.getByTestId('report-thread-context')).toBeVisible();
-		const history = items
-			.first()
-			.locator('details')
-			.filter({ has: page.getByTestId('report-history') });
-		if ((await history.getAttribute('open')) === null) {
-			await history.getByText('Review evidence', { exact: true }).click();
-		}
-		await expect(history.getByTestId('report-history')).toBeVisible();
+		await expect(items.first().getByTestId('report-history')).toBeVisible();
 	});
 
 	test('TC-ADMIN-03c: unrelated thread messages are unreachable without a filed report', async ({
@@ -164,6 +162,28 @@ test.describe('US-ADMIN-03 work the reports queue to human resolution', () => {
 			await seekerContext.close();
 			await restorePrimaryListing(browser);
 		}
+	});
+
+	test('dismissing a report that is no longer open is refused, not reported as success', async ({
+		request,
+		baseURL
+	}) => {
+		await signInAdmin(request);
+		const dismissClosed = () =>
+			request.post('/admin/reports?/dismiss', {
+				headers: {
+					Accept: 'application/json',
+					'x-sveltekit-action': 'true',
+					Origin: new URL(baseURL!).origin
+				},
+				form: { reportId: SEED_REPORT_NEW_OPEN_ID, note: 'Second look — already handled.' }
+			});
+		await dismissClosed();
+		const again = await dismissClosed();
+		const body = (await again.json()) as { type: string; status: number; data: string };
+		expect(body.type).toBe('failure');
+		expect(body.status).toBe(409);
+		expect(body.data).toContain('That report is no longer open.');
 	});
 
 	test('reports queue page has no critical or serious axe violations', async ({

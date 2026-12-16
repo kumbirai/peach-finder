@@ -115,6 +115,53 @@ test.describe('US-ADMIN-07 everything I do is on the record', () => {
 		expect(response.status()).toBe(422);
 	});
 
+	test('a well-formed cursor with a non-UUID id is rejected, not a server error', async ({
+		request
+	}) => {
+		await signInAdmin(request);
+		const cursor = Buffer.from(
+			JSON.stringify({ occurredAt: '2026-09-06T12:00:00.000Z', id: 'x' }),
+			'utf8'
+		).toString('base64url');
+
+		const target = await request.get(
+			`/admin/api/audit?targetType=provider_profile&targetId=${SEED_CORE_PRIMARY_PROFILE_ID}&cursor=${cursor}`
+		);
+		expect(target.status()).toBe(422);
+		const recent = await request.get(`/admin/api/audit/recent?cursor=${cursor}`);
+		expect(recent.status()).toBe(422);
+	});
+
+	test('target filters combine with action and date filters on the page and the CSV', async ({
+		page,
+		request
+	}) => {
+		await signInAdmin(request);
+		const update = await request.put(
+			'/admin/api/platform/config/listing-billing.trial_period_days',
+			{ data: { value: 21 } }
+		);
+		expect(update.ok(), await update.text()).toBeTruthy();
+
+		const storage = await request.storageState();
+		await page.context().addCookies(storage.cookies);
+		await page.goto(`/admin/audit?targetId=${PLATFORM_CONFIG_TARGET_ID}&action=config.change`);
+		const rows = page.getByTestId('audit-log-entry');
+		await expect(rows.first()).toBeVisible();
+		for (const cell of await rows.locator('td[title]').all()) {
+			await expect(cell).toHaveAttribute('title', PLATFORM_CONFIG_TARGET_ID);
+		}
+
+		const csv = await request.get(
+			`/admin/api/audit/export?targetType=platform_config&targetId=${PLATFORM_CONFIG_TARGET_ID}&action=moderation.unpublish`
+		);
+		expect(csv.ok(), await csv.text()).toBeTruthy();
+		expect((await csv.text()).trim().split('\n')).toHaveLength(1);
+
+		await page.goto('/admin/audit?from=2026-02-31');
+		await expect(page.getByText('Enter a valid start date.')).toBeVisible();
+	});
+
 	test('load older entries keeps the first page visible', async ({ page, request }) => {
 		await signInAdmin(request);
 

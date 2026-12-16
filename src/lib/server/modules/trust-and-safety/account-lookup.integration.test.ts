@@ -5,7 +5,7 @@ import { seedReports } from '../../../../../scripts/seed-reports';
 import { seedPlatform, loadConfigCache } from '../platform-configuration';
 import { getOwnedProfileIdDb } from '../provider-profile';
 import { getAccountTrustSummary } from './infra/account-lookup-queries';
-import { reports } from './infra/schema';
+import { moderationActions, reports } from './infra/schema';
 import { asId, newId } from '../../shared/ids';
 
 describe('US-ADMIN-05 account trust summary integration', () => {
@@ -22,6 +22,8 @@ describe('US-ADMIN-05 account trust summary integration', () => {
 			const trust = await getAccountTrustSummary(db, amaraUserId, profileId);
 			expect(trust.openReportsCount).toBeGreaterThan(0);
 			expect(trust.reportHistory.some((row) => row.role === 'received')).toBe(true);
+			expect(trust.reportHistory.every((row) => row.ageLabel.length > 0)).toBe(true);
+			expect(trust.reportHistory.every((row) => row.createdAt.length > 0)).toBe(true);
 		});
 	});
 
@@ -69,6 +71,31 @@ describe('US-ADMIN-05 account trust summary integration', () => {
 			const trust = await getAccountTrustSummary(db, amaraUserId, profileId);
 			expect(trust.openReportsCount).toBe(baseline.openReportsCount + 1);
 			expect(trust.reportHistory.length).toBeLessThanOrEqual(50);
+		});
+	});
+
+	it('AD-H09: last moderation includes actions recorded against the provider profile', async () => {
+		await withTestDatabase(async (db) => {
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedReports(db);
+
+			const amaraUserId = asId<'UserId'>('01900000-0000-7000-8000-000000000001');
+			const profileId = await getOwnedProfileIdDb(db, amaraUserId);
+			expect(profileId).toBeTruthy();
+			await db.insert(moderationActions).values({
+				id: newId<'ModerationActionId'>(),
+				adminId: asId<'UserId'>(SEED_ADMIN_USER_ID),
+				action: 'unpublish',
+				targetType: 'provider_profile',
+				targetId: profileId!,
+				reason: 'Hidden after review',
+				createdAt: new Date('2026-09-04T11:00:00.000Z')
+			});
+
+			const trust = await getAccountTrustSummary(db, amaraUserId, profileId);
+			expect(trust.lastModerationLabel).toMatch(/Unpublish profile/);
+			expect(trust.moderationHistory[0]?.action).toBe('unpublish');
 		});
 	});
 });

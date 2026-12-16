@@ -1,5 +1,7 @@
 import type { Actions, PageServerLoad } from './$types';
 import { fail } from '@sveltejs/kit';
+import { randomUUID } from 'node:crypto';
+import { formatAdminDate, formatAdminDateTime } from '$lib/admin/admin-datetime';
 import {
 	exportPayloadHasForbiddenMaterial,
 	exportUserData
@@ -37,6 +39,7 @@ export type AdminAccountLookupItem = {
 		reasonLabel: string;
 		status: string;
 		createdAt: string;
+		ageLabel: string;
 	}>;
 	moderationHistory: Array<{
 		moderationActionId: string;
@@ -95,7 +98,7 @@ export const load: PageServerLoad = async ({ url }) => {
 			phone: summary.phone,
 			roleLabel: roleLabel(summary),
 			verificationLabel: verificationLabel(summary),
-			joinedLabel: new Date(summary.createdAt).toLocaleDateString('en-ZA'),
+			joinedLabel: formatAdminDate(summary.createdAt),
 			listingLabel: billing?.listingLabel ?? null,
 			openReportsCount: trust.openReportsCount,
 			lastModerationLabel: trust.lastModerationLabel,
@@ -122,19 +125,29 @@ export const actions: Actions = {
 	exportUser: async ({ request, locals }) => {
 		const form = await request.formData();
 		const rawUserId = String(form.get('userId') ?? '');
+		const rawNonce = String(form.get('exportNonce') ?? '').trim();
+		const idempotencyKey = /^[0-9a-f-]{36}$/i.test(rawNonce) ? rawNonce : randomUUID();
 		try {
 			const userId = asId<'UserId'>(rawUserId);
+			const db = getDb();
 			const payload = await exportUserData(
 				userId,
 				locals.auth,
-				getDb(),
+				db,
 				locals.correlationId,
-				`form-export-${userId}`
+				idempotencyKey
 			);
 			if (exportPayloadHasForbiddenMaterial(payload)) {
 				return fail(500, { exportError: 'Export contained forbidden material.' });
 			}
-			return { exportedUserId: userId, generatedAt: payload.generatedAt };
+			const summary = await getAccountSummary(db, userId);
+			const displayName = summary?.displayName ?? 'this account';
+			return {
+				exportedUserId: userId,
+				generatedAt: payload.generatedAt,
+				exportMessage: `Export for ${displayName} generated ${formatAdminDateTime(payload.generatedAt)}.`,
+				exportJson: JSON.stringify(payload, null, 2)
+			};
 		} catch {
 			return fail(422, { exportError: 'Could not export that account.' });
 		}

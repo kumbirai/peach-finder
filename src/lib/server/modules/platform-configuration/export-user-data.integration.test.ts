@@ -31,6 +31,11 @@ describe('SR-DATA-07 exportUserData', () => {
 			expect(JSON.stringify(first)).not.toMatch(/passwordHash|pspCustomerRef|identity-docs/);
 			expect(second.generatedAt).toBe(first.generatedAt);
 			expect(await countExportAudits(db, userId, 'export-same-key')).toBe(1);
+
+			await new Promise((resolve) => setTimeout(resolve, 25));
+			const third = await exportUserData(userId, actor, db, 'export-3', 'export-other-key');
+			expect(third.generatedAt).not.toBe(first.generatedAt);
+			expect(await countExportAudits(db, userId, 'export-other-key')).toBe(1);
 		});
 	}, 90_000);
 });

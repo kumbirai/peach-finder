@@ -80,7 +80,7 @@ export async function listThreadMessages(
 		const beforeRows = await db
 			.select({ sentAt: messages.sentAt })
 			.from(messages)
-			.where(eq(messages.id, beforeId))
+			.where(and(eq(messages.id, beforeId), eq(messages.threadId, threadId)))
 			.limit(1);
 		const beforeSentAt = beforeRows[0]?.sentAt ?? null;
 		if (!beforeSentAt) {
@@ -113,7 +113,7 @@ export async function listThreadMessages(
 		const cursorRows = await db
 			.select({ sentAt: messages.sentAt })
 			.from(messages)
-			.where(eq(messages.id, afterId))
+			.where(and(eq(messages.id, afterId), eq(messages.threadId, threadId)))
 			.limit(1);
 		cursorSentAt = cursorRows[0]?.sentAt ?? null;
 	}

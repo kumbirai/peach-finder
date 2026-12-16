@@ -8,10 +8,13 @@
 
 	let {
 		kind = 'verified',
-		label
+		label,
+		plain = false
 	}: {
 		kind?: 'verified' | 'available' | 'active-week';
 		label?: string;
+		/** Plain text, for admin previews where a public safety link would be a dead control. */
+		plain?: boolean;
 	} = $props();
 
 	let expanded = $state(false);
@@ -26,7 +29,7 @@
 					: 'Identity verified')
 	);
 	const explanation = $derived(isTrustBadgeKind(kind) ? BADGE_EXPLANATIONS[kind] : null);
-	const interactive = $derived(isTrustBadgeKind(kind));
+	const interactive = $derived(isTrustBadgeKind(kind) && !plain);
 
 	function onBadgePointerDown(event: PointerEvent) {
 		if (!expanded) {
@@ -89,7 +92,12 @@
 		<span id={tipId} class="explanation" role="tooltip">{explanation}</span>
 	</a>
 {:else}
-	<span class="badge badge-{kind}" data-component="badge" data-kind={kind}>
+	<span
+		class="badge badge-{kind}"
+		data-component="badge"
+		data-kind={kind}
+		data-testid={isTrustBadgeKind(kind) ? `trust-badge-${kind}` : undefined}
+	>
 		<span class="dot" aria-hidden="true"></span>
 		<span class="text">{text}</span>
 	</span>

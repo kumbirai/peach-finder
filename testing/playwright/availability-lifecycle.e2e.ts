@@ -12,7 +12,7 @@ function homepageProviderCard(page: import('@playwright/test').Page, profileId: 
 async function registerAndPublishProvider(page: import('@playwright/test').Page) {
 	const stamp = Date.now();
 	const input = {
-		name: 'Lifecycle E2E',
+		name: `Window${stamp}`,
 		email: `e2e-lifecycle-${stamp}@example.com`,
 		phone: `083${String(stamp).slice(-7)}`,
 		password: 'password123'
@@ -40,7 +40,7 @@ test.describe('US-AVAIL-03 availability lifecycle', () => {
 		const warnAt = new Date(expiresAt.getTime() - 15 * 60_000);
 
 		const warnTick = await page.request.post('/api/dev/availability-tick', {
-			data: { now: warnAt.toISOString() }
+			data: { now: warnAt.toISOString(), providerProfileId: profileId }
 		});
 		expect(warnTick.ok(), await warnTick.text()).toBeTruthy();
 
@@ -94,7 +94,7 @@ test.describe('US-AVAIL-03 availability lifecycle', () => {
 		const sweepAt = new Date(expiresAt.getTime() + 1_000);
 
 		const warnTick = await page.request.post('/api/dev/availability-tick', {
-			data: { now: warnAt.toISOString() }
+			data: { now: warnAt.toISOString(), providerProfileId: profileId }
 		});
 		expect(warnTick.ok(), await warnTick.text()).toBeTruthy();
 
@@ -113,7 +113,7 @@ test.describe('US-AVAIL-03 availability lifecycle', () => {
 		await anonBefore.close();
 
 		const sweepTick = await page.request.post('/api/dev/availability-tick', {
-			data: { now: sweepAt.toISOString() }
+			data: { now: sweepAt.toISOString(), providerProfileId: profileId }
 		});
 		expect(sweepTick.ok(), await sweepTick.text()).toBeTruthy();
 		const sweepBody = (await sweepTick.json()) as { data: { expired: number } };

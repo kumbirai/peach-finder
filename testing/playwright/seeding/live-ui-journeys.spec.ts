@@ -40,7 +40,7 @@ test('UI-seeded seeker finds UI-seeded provider and sends a live message', async
 	const draft = draftBody();
 	await page
 		.getByRole('group', { name: 'Contact actions' })
-		.getByRole('link', { name: /^Message / })
+		.getByRole('link', { name: /^Message(?:\s+\S+)?$/ })
 		.click();
 	await expect(page).toHaveURL(
 		new RegExp(`/messages/compose/${profileId}|/messages/[0-9a-f-]{36}`),

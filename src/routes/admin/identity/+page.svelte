@@ -2,11 +2,18 @@
 	import { enhance } from '$app/forms';
 	import { tick } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
-	import Input from '$lib/components/Input.svelte';
+	import AdminReasonField from '$lib/components/AdminReasonField.svelte';
+	import OverdueChip from '$lib/components/OverdueChip.svelte';
 	import PublicProfileView from '$lib/components/PublicProfileView.svelte';
+	import { fieldError, formMessage } from '$lib/admin/action-result';
+	import { adminDocumentTitle } from '$lib/admin/admin-document-title';
+	import { focusFirstInvalid } from '$lib/admin/focus-invalid';
+	import { IDENTITY_REJECT_PRESETS } from '$lib/admin/reason-presets';
+	import { showAdminToast } from '$lib/admin/admin-toast';
 	import type { PublicProfile } from '$lib/types/profile';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import Disclosure from '$lib/components/Disclosure.svelte';
+	import { documentReviewClick } from './document-review';
 
 	let { data, form } = $props();
 
@@ -23,6 +30,28 @@
 		void tick().then(() => document.getElementById(`reject-${caseId}`)?.focus());
 	});
 	let docsNoteFor = $state<string | null>(null);
+	let viewedCases = $state<Record<string, boolean>>({});
+	let checks = $state<Record<string, { name: boolean; photo: boolean; expiry: boolean }>>({});
+	let confirmCaseId = $state<string | null>(null);
+	let lightbox = $state<{ src: string; alt: string } | null>(null);
+	let dialogEl = $state<HTMLDialogElement | null>(null);
+
+	$effect(() => {
+		if (!lightbox || !dialogEl || dialogEl.open) return;
+		dialogEl.showModal();
+	});
+	let approving = $state(false);
+	let rejecting = $state(false);
+
+	function checklistReady(caseId: string): boolean {
+		const row = checks[caseId];
+		return Boolean(viewedCases[caseId] && row?.name && row?.photo && row?.expiry);
+	}
+
+	function setCheck(caseId: string, key: 'name' | 'photo' | 'expiry', checked: boolean) {
+		const current = checks[caseId] ?? { name: false, photo: false, expiry: false };
+		checks = { ...checks, [caseId]: { ...current, [key]: checked } };
+	}
 	let docPreviewUrls = $state<Record<string, string>>({});
 	let docLoading = $state<string | null>(null);
 	let docError = $state<string | null>(null);
@@ -37,7 +66,16 @@
 	}
 
 	async function openDocuments(caseId: string, photoIds: string[]) {
-		docsNoteFor = docsNoteFor === caseId ? null : caseId;
+		if (
+			documentReviewClick({
+				openCaseId: docsNoteFor,
+				loadingCaseId: docLoading,
+				caseId
+			}) === 'ignore'
+		) {
+			return;
+		}
+		docsNoteFor = caseId;
 		docError = null;
 		if (!photoIds.length) {
 			docError = 'No documents attached to this case.';
@@ -49,6 +87,7 @@
 			for (const photoId of photoIds) {
 				await fetchDocUrl(photoId, true);
 			}
+			viewedCases = { ...viewedCases, [caseId]: true };
 		} catch {
 			docError = 'Could not open documents. Try again in a moment.';
 		} finally {
@@ -71,6 +110,10 @@
 		}
 	}
 
+	function onLightboxKey(event: KeyboardEvent) {
+		if (event.key === 'Escape') lightbox = null;
+	}
+
 	function statsLabel(hours: number | null): string {
 		if (hours === null) return 'no pending cases';
 		if (hours < 24) return `avg age ${Math.round(hours)} hours`;
@@ -79,16 +122,18 @@
 	}
 </script>
 
+<svelte:head>
+	<title>{adminDocumentTitle('Identity queue', data.stats.pendingCount)}</title>
+</svelte:head>
+
+<svelte:window onkeydown={onLightboxKey} />
+
 <main class="admin-panel admin-panel--top" data-testid="admin-identity-queue">
 	<h1 class="headline">Identity review queue</h1>
-
-	<div class="kpi-row" aria-label="Queue summary">
-		<div class="kpi-tile">
-			<div class="kpi-label">Identity queue</div>
-			<div class="kpi-value">{data.stats.pendingCount}</div>
-			<div class="kpi-sub">pending · {statsLabel(data.stats.avgAgeHours)}</div>
-		</div>
-	</div>
+	<p class="statline">
+		{data.stats.pendingCount} pending · {statsLabel(data.stats.avgAgeHours)} ·
+		{data.stats.overdueCount} overdue
+	</p>
 
 	{#if form?.message && !rejectOpenFor}
 		<p class="form-message" role="alert">{form.message}</p>
@@ -110,6 +155,7 @@
 							<div class="queue-row__meta">ID photo + selfie submitted</div>
 						</div>
 						<span class="queue-row__age" class:overdue={item.overdue} data-testid="queue-age">
+							{#if item.overdue}<OverdueChip />{/if}
 							{item.queueAgeLabel}
 						</span>
 					</div>
@@ -118,6 +164,7 @@
 						<Button
 							type="button"
 							variant="ghost"
+							ariaExpanded={docsNoteFor === item.caseId}
 							onclick={() => openDocuments(item.caseId, item.docPhotoIds)}
 							ariaLabel={`View submitted documents for ${item.displayName}`}
 						>
@@ -125,24 +172,91 @@
 						</Button>
 						{#if docsNoteFor === item.caseId}
 							<p class="verify-copy admin-inline-note">
-								Opens via a short-lived, admin-session-only link (≤ 5 min TTL, issuance
-								audit-logged).
+								These links expire after 5 minutes. Opening them is recorded in the audit log.
+								<button
+									type="button"
+									class="hide-docs"
+									onclick={() => {
+										if (docsNoteFor === item.caseId) docsNoteFor = null;
+									}}
+								>
+									Hide documents
+								</button>
 							</p>
 							{#if item.docPhotoIds.length > 0}
 								<div class="doc-grid" data-testid="identity-doc-preview">
 									{#each item.docPhotoIds as photoId, index (photoId)}
 										{#if docPreviewUrls[photoId]}
 											<figure class="doc-frame">
-												<img
-													src={docPreviewUrls[photoId]}
-													alt={index === 0 ? 'Government ID' : 'Selfie'}
-													onerror={() => void refreshDocPreview(photoId)}
-												/>
+												<button
+													type="button"
+													class="zoom"
+													onclick={() =>
+														(lightbox = {
+															src: docPreviewUrls[photoId] ?? '',
+															alt: index === 0 ? 'Government ID' : 'Selfie'
+														})}
+												>
+													<img
+														src={docPreviewUrls[photoId]}
+														alt={index === 0 ? 'Government ID' : 'Selfie'}
+														onerror={() => void refreshDocPreview(photoId)}
+													/>
+												</button>
 												<figcaption>{index === 0 ? 'ID photo' : 'Selfie'}</figcaption>
 											</figure>
 										{/if}
 									{/each}
+									<figure class="doc-frame">
+										<button
+											type="button"
+											class="zoom"
+											onclick={() =>
+												(lightbox = {
+													src:
+														profile.photos.find((photo) => photo.isPrimary)?.url ??
+														profile.photos[0]?.url ??
+														'',
+													alt: `Profile photo of ${item.displayName}`
+												})}
+										>
+											<img
+												src={profile.photos.find((photo) => photo.isPrimary)?.url ??
+													profile.photos[0]?.url ??
+													''}
+												alt={`Profile photo of ${item.displayName}`}
+											/>
+										</button>
+										<figcaption>Profile photo</figcaption>
+									</figure>
 								</div>
+								<fieldset class="checklist">
+									<legend>Reviewer checklist</legend>
+									<label>
+										<input
+											type="checkbox"
+											checked={checks[item.caseId]?.name ?? false}
+											onchange={(event) =>
+												setCheck(item.caseId, 'name', event.currentTarget.checked)}
+										/> Name matches the document
+									</label>
+									<label>
+										<input
+											type="checkbox"
+											checked={checks[item.caseId]?.photo ?? false}
+											onchange={(event) =>
+												setCheck(item.caseId, 'photo', event.currentTarget.checked)}
+										/> Photo matches the selfie
+									</label>
+									<label>
+										<input
+											type="checkbox"
+											checked={checks[item.caseId]?.expiry ?? false}
+											onchange={(event) =>
+												setCheck(item.caseId, 'expiry', event.currentTarget.checked)}
+										/> Document is not expired
+									</label>
+								</fieldset>
 							{/if}
 						{/if}
 					</div>
@@ -157,7 +271,6 @@
 								size={56}
 							/>
 							<div>
-								<p class="profile-summary__name">{profile.displayName}</p>
 								<p class="profile-summary__meta">
 									{profile.area?.name ?? 'No area set'} ·
 									{profile.services.length
@@ -167,7 +280,7 @@
 							</div>
 						</div>
 						<Disclosure summary="Show full profile">
-							<PublicProfileView {profile} previewMode={true} />
+							<PublicProfileView {profile} previewMode={true} readOnly />
 						</Disclosure>
 					</div>
 
@@ -177,26 +290,40 @@
 							method="POST"
 							action="?/reject"
 							use:enhance={() => {
+								rejecting = true;
+								const name = item.displayName;
 								return async ({ result, update }) => {
 									await update();
+									rejecting = false;
+									await tick();
+									focusFirstInvalid();
 									if (result.type === 'success') {
 										dismissedRejectCaseId = item.caseId;
 										rejectReason = '';
+										showAdminToast(`${name} was not approved.`, {
+											href: `/admin/audit?targetType=verification_case&targetId=${item.caseId}`,
+											label: 'View audit'
+										});
 									}
 								};
 							}}
 						>
 							<input type="hidden" name="caseId" value={item.caseId} />
-							<Input
+							<AdminReasonField
 								id={`reject-${item.caseId}`}
 								name="reason"
 								label="Rejection reason"
-								placeholder="Reason (required, shown to the provider)"
 								bind:value={rejectReason}
-								error={form?.message ?? ''}
+								error={fieldError(form, 'reason') || formMessage(form)}
+								presets={IDENTITY_REJECT_PRESETS}
 							/>
 							<div class="queue-row__actions">
-								<Button type="submit" variant="secondary" testId="identity-reject-confirm">
+								<Button
+									type="submit"
+									variant="danger"
+									loading={rejecting}
+									testId="identity-reject-confirm"
+								>
 									Confirm rejection
 								</Button>
 								<Button
@@ -210,10 +337,51 @@
 						</form>
 					{:else}
 						<div class="queue-row__actions">
-							<form method="POST" action="?/approve" use:enhance>
-								<input type="hidden" name="caseId" value={item.caseId} />
-								<Button type="submit" variant="primary">Approve</Button>
-							</form>
+							{#if confirmCaseId === item.caseId}
+								<form
+									method="POST"
+									action="?/approve"
+									use:enhance={() => {
+										approving = true;
+										const name = item.displayName;
+										return async ({ result, update }) => {
+											await update();
+											approving = false;
+											if (result.type === 'success') {
+												confirmCaseId = null;
+												showAdminToast(`${name} approved.`);
+											}
+										};
+									}}
+								>
+									<input type="hidden" name="caseId" value={item.caseId} />
+									<input type="hidden" name="documentsViewed" value="yes" />
+									<input type="hidden" name="checklistComplete" value="yes" />
+									<p class="confirm-copy">
+										Approve {item.displayName}? They'll get the Identity verified badge.
+									</p>
+									<Button type="submit" variant="primary" loading={approving}>
+										Confirm approval
+									</Button>
+									<Button type="button" variant="ghost" onclick={() => (confirmCaseId = null)}>
+										Back
+									</Button>
+								</form>
+							{:else}
+								<div>
+									<Button
+										type="button"
+										variant="primary"
+										disabled={!checklistReady(item.caseId)}
+										onclick={() => (confirmCaseId = item.caseId)}
+									>
+										Approve
+									</Button>
+									{#if !viewedCases[item.caseId]}
+										<p class="hint">Open the documents to approve.</p>
+									{/if}
+								</div>
+							{/if}
 							<Button
 								variant="secondary"
 								href={`/admin/identity?reject=${item.caseId}`}
@@ -233,6 +401,18 @@
 	</div>
 </main>
 
+{#if lightbox}
+	<dialog
+		class="lightbox"
+		bind:this={dialogEl}
+		aria-label={lightbox.alt}
+		onclose={() => (lightbox = null)}
+	>
+		<button type="button" class="lightbox-close" onclick={() => dialogEl?.close()}>Close</button>
+		<img src={lightbox.src} alt={lightbox.alt} />
+	</dialog>
+{/if}
+
 <style>
 	.admin-panel {
 		padding: 0 var(--space-lg) var(--space-xl);
@@ -241,11 +421,6 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-md);
-	}
-	.profile-summary__name {
-		margin: 0;
-		font-weight: 600;
-		color: var(--color-ink);
 	}
 	.profile-summary__meta {
 		margin: 2px 0 0;
@@ -269,38 +444,6 @@
 
 	.admin-empty {
 		margin-top: var(--space-md);
-	}
-
-	.kpi-row {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-		gap: var(--space-md);
-		margin: var(--space-lg) 0;
-	}
-
-	.kpi-tile {
-		background: var(--color-paper);
-		border-radius: var(--radius-md);
-		padding: var(--space-md);
-		box-shadow: var(--shadow-ambient-rest);
-	}
-
-	.kpi-label {
-		font-size: 0.8125rem;
-		color: var(--color-stone);
-	}
-
-	.kpi-value {
-		font-size: 1.75rem;
-		font-weight: 700;
-		font-variant-numeric: tabular-nums;
-		margin-top: var(--space-xs);
-	}
-
-	.kpi-sub {
-		font-size: 0.8125rem;
-		color: var(--color-stone);
-		margin-top: 2px;
 	}
 
 	.queue-list {
@@ -372,6 +515,19 @@
 		margin: 0;
 	}
 
+	.hide-docs {
+		margin-left: var(--space-sm);
+		padding: 0;
+		border: none;
+		background: transparent;
+		color: var(--color-peach-deep);
+		font: inherit;
+		font-weight: 600;
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+		cursor: pointer;
+	}
+
 	.profile-context {
 		margin-top: var(--space-md);
 		padding-top: var(--space-md);
@@ -405,5 +561,72 @@
 	.form-message {
 		color: var(--color-error);
 		margin: var(--space-sm) 0;
+	}
+
+	.statline {
+		margin-top: var(--space-xs);
+		color: var(--color-stone);
+	}
+
+	.checklist {
+		margin: var(--space-sm) 0 0;
+		padding: var(--space-sm);
+		border: 1px solid var(--color-divider);
+		border-radius: var(--radius-md);
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.checklist label {
+		display: flex;
+		gap: 8px;
+		align-items: center;
+		min-height: 44px;
+	}
+
+	.zoom {
+		display: block;
+		width: 100%;
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: zoom-in;
+	}
+
+	.zoom:focus-visible {
+		outline: 2px solid var(--color-peach-deep);
+		outline-offset: 2px;
+	}
+
+	.hint,
+	.confirm-copy {
+		margin: var(--space-xs) 0 0;
+		font-size: 0.875rem;
+		color: var(--color-stone);
+	}
+
+	.lightbox {
+		max-width: min(72rem, calc(100vw - 2rem));
+		border: 0;
+		border-radius: var(--radius-md);
+		padding: var(--space-md);
+		background: var(--color-paper);
+	}
+
+	.lightbox img {
+		display: block;
+		max-width: 100%;
+		max-height: 80vh;
+		margin: 0 auto;
+	}
+
+	.lightbox::backdrop {
+		background: color-mix(in srgb, var(--color-ink) 72%, transparent);
+	}
+
+	.lightbox-close {
+		margin-bottom: var(--space-sm);
+		min-height: 44px;
 	}
 </style>

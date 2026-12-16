@@ -6,6 +6,8 @@ import { asInstant } from '../../../shared/clock';
 import type { DomainEvent } from '../../../shared/events';
 import { markProcessed, publish } from '../../../shared/outbox';
 import { updateSearchBadgeFlag } from '../../discovery-search';
+import { projectedBadgeFlag } from '../domain/projected-badge-flag';
+import { loadBadgeDisplayState } from './badge-read';
 import { badgeState, verificationCases } from './schema';
 
 export const BADGE_SUPPRESSION_REASON =
@@ -160,11 +162,18 @@ export async function handleBadgeFlagEvent(
 		const firstTime = await markProcessed(tx, event.eventId, subscriber);
 		if (!firstTime) return;
 
+		const profileId = event.payload.providerProfileId as ProviderProfileId;
+		const visible = projectedBadgeFlag(
+			event.payload.badge,
+			await loadBadgeDisplayState(tx, profileId)
+		);
+		if (visible === null) return;
+
 		await updateSearchBadgeFlag(
 			tx,
-			event.payload.providerProfileId as ProviderProfileId,
+			profileId,
 			event.payload.badge,
-			event.eventName === 'BadgeGranted',
+			visible,
 			new Date(event.occurredAt)
 		);
 	});

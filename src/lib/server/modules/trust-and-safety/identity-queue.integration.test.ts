@@ -16,6 +16,7 @@ import { unpublishProfileForOwnerDb } from '../provider-profile';
 import {
 	approveVerification,
 	getIdentityQueueStats,
+	listIdentityAttention,
 	listIdentityQueue,
 	rejectVerification,
 	verificationCaseReferencesPhoto
@@ -49,6 +50,10 @@ describe('US-ADMIN-02 identity queue integration', () => {
 
 			const stats = await getIdentityQueueStats(db, now);
 			expect(stats.pendingCount).toBeGreaterThanOrEqual(2);
+			expect(stats.overdueCount).toBeGreaterThanOrEqual(1);
+			const attention = await listIdentityAttention(db, now, 5);
+			expect(attention[0]?.caseId).toBe(SEED_VERIF_PENDING_OLD_CASE_ID);
+			expect(attention[0]?.displayName.length).toBeGreaterThan(0);
 		});
 	});
 

@@ -3,6 +3,7 @@ import {
 	appendMessageDraftToUrl,
 	appendServiceContextToUrl,
 	buildServiceMessageHref,
+	serviceMessageLabel,
 	messageButtonLabel,
 	resolveCallHref
 } from './contact-actions';
@@ -39,6 +40,10 @@ describe('contact-actions', () => {
 		expect(appendMessageDraftToUrl(href, 'Hi there')).toBe(href);
 		const compose = 'https://example.com/messages/compose/01900000-0000-7000-8000-000000000101';
 		expect(appendMessageDraftToUrl(compose, 'Hi there')).toBe(compose);
+	});
+
+	it('serviceMessageLabel names the action without dropping the visible service text', () => {
+		expect(serviceMessageLabel('60 minute session')).toBe('Message about 60 minute session');
 	});
 
 	it('buildServiceMessageHref adds context query for service prefill', () => {

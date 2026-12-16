@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNull, lte } from 'drizzle-orm';
 import type { Database, Transaction } from '../../../db';
 import { getProfileOwnerIdDb } from '../../provider-profile';
 import type { DomainEvent } from '../../../shared/events';
@@ -220,7 +220,8 @@ export async function markAvailabilityRenewalReadForOwner(
 				eq(notificationLog.userId, userId),
 				eq(notificationLog.channel, 'in_app'),
 				eq(notificationLog.category, 'availability_expiry_warning'),
-				isNull(notificationLog.readAt)
+				isNull(notificationLog.readAt),
+				lte(notificationLog.createdAt, now)
 			)
 		);
 }

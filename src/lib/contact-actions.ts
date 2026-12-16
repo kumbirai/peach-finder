@@ -37,3 +37,8 @@ export function appendServiceContextToUrl(href: string, serviceName: string): st
 export function buildServiceMessageHref(providerProfileId: string, serviceName: string): string {
 	return appendServiceContextToUrl(`/messages/compose/${providerProfileId}`, serviceName);
 }
+
+/** Prefix for a service row so the control is a message action without replacing its visible text. */
+export function serviceMessageLabel(serviceName: string): string {
+	return `Message about ${serviceName}`;
+}

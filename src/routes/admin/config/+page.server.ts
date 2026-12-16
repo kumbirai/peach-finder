@@ -8,10 +8,12 @@ import {
 	listConfig,
 	listLexicon,
 	updateConfig,
+	updateLexiconEntry,
 	type ConfigKey
 } from '$lib/server/modules/platform-configuration';
 import {
 	adminCreateServiceTag,
+	adminReactivateServiceTag,
 	adminRetireServiceTag,
 	listServiceTagsForAdmin
 } from '$lib/server/modules/provider-profile';
@@ -23,9 +25,32 @@ import {
 	parseConfigFormValue,
 	RAND_CONFIG_KEYS
 } from '$lib/admin/platform-config-fields';
+import { isAdminTargetId } from '$lib/admin/target-id';
 
 /** Form field name for a setting in the single settings form. */
 const fieldName = (key: ConfigKey) => `value:${key}`;
+
+function lexiconMapsFromForm(
+	form: FormData,
+	entryType: string
+): { ok: true; mapsTo: unknown } | { ok: false; message: string } {
+	const serviceTagId = String(form.get('serviceTagId') ?? '').trim();
+	const languageCode = String(form.get('languageCode') ?? '').trim();
+	const synonymOf = String(form.get('synonymOf') ?? '').trim();
+	if (entryType === 'language') {
+		return { ok: true, mapsTo: { language: languageCode || 'en' } };
+	}
+	if (entryType === 'synonym') {
+		if (!synonymOf) {
+			return { ok: false, message: 'Enter the canonical term this synonym maps to.' };
+		}
+		return { ok: true, mapsTo: { of: synonymOf } };
+	}
+	if (entryType === 'service_term' && !serviceTagId) {
+		return { ok: false, message: 'Choose a service tag for this term.' };
+	}
+	return { ok: true, mapsTo: defaultMapsToForLexiconType(entryType, serviceTagId || undefined) };
+}
 
 export const _requiredRole: Role = 'admin';
 
@@ -126,38 +151,36 @@ export const actions: Actions = {
 	},
 	retireServiceTag: async ({ request }) => {
 		const form = await request.formData();
-		const tagId = String(form.get('tagId') ?? '');
+		const tagId = String(form.get('tagId') ?? '').trim();
+		if (!isAdminTargetId(tagId)) return fail(422, { message: 'Could not retire that tag.' });
 		const result = await adminRetireServiceTag(getDb(), { id: tagId });
 		if (!result.ok) {
 			return fail(422, { message: 'Could not retire that tag.' });
 		}
 		return { tagRetired: true, tagId };
 	},
+	reactivateServiceTag: async ({ request }) => {
+		const form = await request.formData();
+		const tagId = String(form.get('tagId') ?? '').trim();
+		if (!isAdminTargetId(tagId)) return fail(422, { message: 'Could not reactivate that tag.' });
+		const result = await adminReactivateServiceTag(getDb(), { id: tagId });
+		if (!result.ok) {
+			return fail(422, { message: 'Could not reactivate that tag.' });
+		}
+		return { tagReactivated: true, tagId };
+	},
 	createLexicon: async ({ request, locals }) => {
 		const form = await request.formData();
 		const term = String(form.get('term') ?? '').trim();
 		const entryType = String(form.get('entryType') ?? '');
-		const serviceTagId = String(form.get('serviceTagId') ?? '').trim();
-		const languageCode = String(form.get('languageCode') ?? '').trim();
-		const synonymOf = String(form.get('synonymOf') ?? '').trim();
 
 		if (!term) {
 			return fail(422, { message: 'Enter a lexicon term.' });
 		}
 
-		let mapsTo = defaultMapsToForLexiconType(entryType, serviceTagId || undefined);
-		if (entryType === 'language') {
-			mapsTo = { language: languageCode || 'en' };
-		}
-		if (entryType === 'synonym') {
-			if (!synonymOf) {
-				return fail(422, { message: 'Enter the canonical term this synonym maps to.' });
-			}
-			mapsTo = { of: synonymOf };
-		}
-		if (entryType === 'service_term' && !serviceTagId) {
-			return fail(422, { message: 'Choose a service tag for this term.' });
-		}
+		const mapped = lexiconMapsFromForm(form, entryType);
+		if (!mapped.ok) return fail(422, { message: mapped.message });
+		const mapsTo = mapped.mapsTo;
 
 		const result = await createLexiconEntry(getDb(), {
 			term,
@@ -175,5 +198,49 @@ export const actions: Actions = {
 			return fail(422, { message: 'Could not add that lexicon entry.' });
 		}
 		return { lexiconCreated: true, lexiconId: result.value.id };
+	},
+	updateLexicon: async ({ request, locals }) => {
+		const form = await request.formData();
+		const id = String(form.get('lexiconId') ?? '').trim();
+		const term = String(form.get('term') ?? '').trim();
+		const entryType = String(form.get('entryType') ?? '');
+		if (!isAdminTargetId(id)) {
+			return fail(422, { message: 'Could not update that lexicon entry.' });
+		}
+		if (!term) {
+			return fail(422, { message: 'Enter a lexicon term.' });
+		}
+		const mapped = lexiconMapsFromForm(form, entryType);
+		if (!mapped.ok) return fail(422, { message: mapped.message });
+		const result = await updateLexiconEntry(getDb(), {
+			id,
+			term,
+			entryType,
+			mapsTo: mapped.mapsTo,
+			actor: locals.auth,
+			correlationId: locals.correlationId
+		});
+		if (!result.ok) {
+			if (result.error.kind === 'validation_failed') {
+				return fail(422, {
+					message: result.error.issues[0]?.message ?? 'Could not update that lexicon entry.'
+				});
+			}
+			return fail(422, { message: 'Could not update that lexicon entry.' });
+		}
+		return { lexiconUpdated: true, lexiconId: id };
+	},
+	retireLexicon: async ({ request, locals }) => {
+		const form = await request.formData();
+		const id = String(form.get('lexiconId') ?? '').trim();
+		if (!isAdminTargetId(id)) return fail(422, { message: 'Could not retire that lexicon entry.' });
+		const result = await updateLexiconEntry(getDb(), {
+			id,
+			isActive: false,
+			actor: locals.auth,
+			correlationId: locals.correlationId
+		});
+		if (!result.ok) return fail(422, { message: 'Could not retire that lexicon entry.' });
+		return { lexiconRetired: true, lexiconId: id };
 	}
 };

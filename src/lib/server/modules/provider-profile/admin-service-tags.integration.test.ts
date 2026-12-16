@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { withTestDatabase } from '../../db/test-harness';
 import {
 	adminCreateServiceTag,
+	adminReactivateServiceTag,
 	adminRetireServiceTag,
 	listServiceTagsForAdmin
 } from './infra/admin-service-tag-commands';
@@ -20,6 +21,7 @@ describe('US-ADMIN-06 admin service tag commands integration', () => {
 			expect(row?.name).toBe('Prenatal massage');
 			expect(row?.slug).toBe('prenatal-massage');
 			expect(row?.isActive).toBe(true);
+			expect(row?.providerCount).toBe(0);
 
 			const retired = await adminRetireServiceTag(db, { id: created.value.id });
 			expect(retired.ok).toBe(true);
@@ -30,6 +32,11 @@ describe('US-ADMIN-06 admin service tag commands integration', () => {
 				.where(eq(serviceTags.id, created.value.id))
 				.limit(1);
 			expect(after[0]?.isActive).toBe(false);
+
+			const restored = await adminReactivateServiceTag(db, { id: created.value.id });
+			expect(restored.ok).toBe(true);
+			const active = await listServiceTagsForAdmin(db);
+			expect(active.find((tag) => tag.id === created.value.id)?.isActive).toBe(true);
 		});
 	}, 90_000);
 });

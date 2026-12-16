@@ -1,614 +1,704 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
-	import { formatBillingDate } from '$lib/format-datetime';
-	import Input from '$lib/components/Input.svelte';
+	import AdminReasonField from '$lib/components/AdminReasonField.svelte';
+	import OverdueChip from '$lib/components/OverdueChip.svelte';
 	import PublicProfileView from '$lib/components/PublicProfileView.svelte';
+	import { actionResultMessage, bannerFormMessage, fieldError } from '$lib/admin/action-result';
+	import { openDetailsInitially } from '$lib/admin/open-details-initially';
+	import { adminDocumentTitle } from '$lib/admin/admin-document-title';
+	import { formatAdminDateTime } from '$lib/admin/admin-datetime';
+	import { focusFirstInvalid } from '$lib/admin/focus-invalid';
+	import {
+		moderationActionTitle,
+		moderationConsequence,
+		reportActionOptionLabel,
+		siblingOpenReportsLabel,
+		type ModerationActionKind
+	} from '$lib/admin/moderation-copy';
+	import { REPORT_REASON_PRESETS } from '$lib/admin/reason-presets';
+	import { visibleThreadMessages } from '$lib/admin/thread-evidence';
+	import { showAdminToast } from '$lib/admin/admin-toast';
 	import type { PublicProfile } from '$lib/types/profile';
+	import { reportsQueueClearHref, reportsQueuePageHref } from './queue-href';
 
 	let { data, form } = $props();
 
-	let dismissOpenFor = $state<string | null>(null);
-	let dismissNote = $state('');
-	let dismissOpener = $state<HTMLElement | null>(null);
-	let actReason = $state('');
-	let actAction = $state('');
-
-	function actionsFor(targetType: string): string[] {
-		if (
-			targetType === 'photo' ||
-			targetType === 'review' ||
-			targetType === 'profile' ||
-			targetType === 'thread'
-		) {
-			return data.actionsByTarget[targetType];
-		}
-		return [];
-	}
-
-	$effect(() => {
-		const reportId = dismissOpenFor;
-		if (!reportId) return;
-		void tick().then(() => document.getElementById(`dismiss-${reportId}`)?.focus());
-	});
-
-	$effect(() => {
-		const reportId = data.actReportId;
-		if (!reportId) return;
-		void tick().then(() => document.getElementById(`action-${reportId}`)?.focus());
-	});
-
-	const actionLabels: Record<string, string> = {
-		remove_photo: 'Remove photo',
-		remove_review: 'Remove review',
-		unpublish: 'Unpublish profile',
-		suspend: 'Suspend account',
-		reinstate: 'Reinstate account',
-		revoke_badge: 'Revoke identity badge'
+	type ThreadMessage = {
+		senderDisplayName: string;
+		body: string;
+		sentAt: string;
+		isReporter: boolean;
+	};
+	type Evidence = {
+		targetType: string;
+		freeText: string | null;
+		reviewRemoved?: boolean;
+		threadMessages?: ThreadMessage[];
+		profile?: PublicProfile;
+		review?: {
+			rating: number;
+			body: string | null;
+			replyBody: string | null;
+			providerDisplayName: string;
+		};
+		photo?: { ownerDisplayName: string };
 	};
 
-	function pageHref(page: number): string {
-		const query = [
-			data.filter.reason ? `reason=${encodeURIComponent(data.filter.reason)}` : null,
-			data.filter.sort === 'oldest' ? null : `sort=${data.filter.sort}`,
-			page > 1 ? `page=${page}` : null
-		]
-			.filter(Boolean)
-			.join('&');
-		return query ? `/admin/reports?${query}` : '/admin/reports';
+	let evidence = $state<Record<string, Evidence>>({});
+	let evidenceError = $state<Record<string, string>>({});
+	let expandedThreads = $state<Record<string, boolean>>({});
+	let chosenAction = $state<Record<string, string>>({});
+	let acting = $state(false);
+	let narrow = $state(false);
+	let filtersOpen = $state(true);
+
+	onMount(() => {
+		const media = window.matchMedia('(max-width: 719px)');
+		const apply = () => {
+			narrow = media.matches;
+			if (media.matches) filtersOpen = false;
+		};
+		apply();
+		media.addEventListener('change', apply);
+		return () => media.removeEventListener('change', apply);
+	});
+	let dismissing = $state(false);
+
+	const title = $derived(adminDocumentTitle('Reports queue', data.stats.openCount));
+	const queueBanner = $derived(bannerFormMessage(form, ['note', 'reason', 'action']));
+	const filterCount = $derived(
+		(data.filter.reason ? 1 : 0) +
+			(data.filter.search ? 1 : 0) +
+			(data.filter.sort !== 'oldest' ? 1 : 0)
+	);
+
+	async function loadEvidence(reportId: string) {
+		if (evidence[reportId] || evidenceError[reportId] === 'loading') return;
+		evidenceError = { ...evidenceError, [reportId]: 'loading' };
+		try {
+			const response = await fetch(`/admin/api/trust/reports/${reportId}`);
+			if (!response.ok) {
+				evidenceError = { ...evidenceError, [reportId]: 'Could not load this evidence.' };
+				return;
+			}
+			const body = (await response.json()) as { data: Evidence };
+			evidence = { ...evidence, [reportId]: body.data };
+			const nextErrors = { ...evidenceError };
+			delete nextErrors[reportId];
+			evidenceError = nextErrors;
+		} catch {
+			evidenceError = { ...evidenceError, [reportId]: 'Could not load this evidence.' };
+		}
 	}
 
-	function statsLabel(hours: number | null): string {
-		if (hours === null) return 'no open reports';
-		if (hours < 24) return `avg age ${Math.round(hours)} hours`;
-		const days = Math.round(hours / 24);
-		return `avg age ${days} day${days === 1 ? '' : 's'}`;
+	function onToggle(event: Event, reportId: string) {
+		const details = event.currentTarget;
+		if (details instanceof HTMLDetailsElement && details.open) void loadEvidence(reportId);
+	}
+
+	$effect(() => {
+		const actId = data.actReportId;
+		if (!actId) return;
+		const match = data.cases.find(
+			(item) =>
+				item.primaryReportId === actId || item.members.some((member) => member.reportId === actId)
+		);
+		if (match) void loadEvidence(match.primaryReportId);
+	});
+
+	function actionFor(reportId: string, fallback: string): ModerationActionKind {
+		return (chosenAction[reportId] ?? fallback) as ModerationActionKind;
+	}
+
+	async function afterAction(
+		update: (opts?: { reset?: boolean }) => Promise<void>,
+		resultType: string,
+		message: string | undefined,
+		auditHref: string
+	) {
+		await update({ reset: false });
+		acting = false;
+		dismissing = false;
+		await tick();
+		focusFirstInvalid();
+		if (resultType === 'success' && message) {
+			showAdminToast(message, { href: auditHref, label: 'View audit' });
+		}
 	}
 </script>
 
-<main class="admin-panel admin-panel--top" data-testid="admin-reports-queue">
+<svelte:head>
+	<title>{title}</title>
+</svelte:head>
+
+<main class="admin-panel admin-panel--top admin-panel--wide" data-testid="admin-reports-queue">
 	<h1 class="headline">Reports queue</h1>
+	<p class="statline">
+		{data.totalReports} of {data.stats.openCount} open reports
+		{#if data.filter.reason || data.filter.search}
+			· <a href={reportsQueueClearHref(data.filter.sort)}>Clear filter</a>
+		{/if}
+	</p>
 
-	<div class="kpi-row" aria-label="Queue summary">
-		<div class="kpi-tile">
-			<div class="kpi-label">Reports queue</div>
-			<div class="kpi-value">{data.stats.openCount}</div>
-			<div class="kpi-sub">open · {statsLabel(data.stats.avgAgeHours)}</div>
-		</div>
-	</div>
-
-	{#if form?.message && !dismissOpenFor && !data.actReportId}
-		<p class="form-message" role="alert">{form.message}</p>
+	{#if narrow}
+		<button
+			type="button"
+			class="filter-toggle"
+			aria-expanded={filtersOpen}
+			onclick={() => (filtersOpen = !filtersOpen)}
+		>
+			Filter{filterCount ? ` (${filterCount})` : ''}
+		</button>
 	{/if}
-
-	<form class="queue-filters" method="GET" data-testid="reports-queue-filters">
-		<label class="field-label" for="queue-reason">Reason</label>
-		<select id="queue-reason" name="reason" class="field-select" value={data.filter.reason ?? ''}>
-			<option value="">All reasons</option>
-			{#each data.reasonOptions as option (option.value)}
-				<option value={option.value}>{option.label}</option>
-			{/each}
-		</select>
-		<label class="field-label" for="queue-sort">Order</label>
-		<select id="queue-sort" name="sort" class="field-select" value={data.filter.sort}>
-			<option value="oldest">Oldest first</option>
-			<option value="newest">Newest first</option>
-		</select>
-		<Button type="submit" variant="secondary">Apply</Button>
+	<form
+		class="toolbar"
+		class:toolbar--hidden={narrow && !filtersOpen}
+		method="GET"
+		action="/admin/reports"
+	>
+		<label>
+			Reason
+			<select name="reason" onchange={(event) => event.currentTarget.form?.requestSubmit()}>
+				<option value="">All reasons</option>
+				{#each data.reasonOptions as option (option.value)}
+					<option value={option.value} selected={data.filter.reason === option.value}>
+						{option.label}
+					</option>
+				{/each}
+			</select>
+		</label>
+		<label>
+			Order
+			<select name="sort" onchange={(event) => event.currentTarget.form?.requestSubmit()}>
+				<option value="oldest" selected={data.filter.sort === 'oldest'}>Oldest first</option>
+				<option value="newest" selected={data.filter.sort === 'newest'}>Newest first</option>
+				<option value="severity" selected={data.filter.sort === 'severity'}>
+					Highest severity
+				</option>
+			</select>
+		</label>
+		<label>
+			Search
+			<input
+				type="search"
+				name="q"
+				value={data.filter.search}
+				placeholder="Name or report ID"
+				onchange={(event) => event.currentTarget.form?.requestSubmit()}
+			/>
+		</label>
+		<noscript><button type="submit">Apply</button></noscript>
 	</form>
 
-	<div class="queue-list">
-		{#if data.queue.length === 0}
-			<p class="body admin-empty">
-				{data.filter.reason
-					? 'No open reports for this reason.'
-					: 'Reports queue is empty. Nothing open.'}
-			</p>
-		{:else}
-			{#each data.queue as item (item.reportId)}
-				<article class="queue-row" data-testid="reports-queue-item" data-report-id={item.reportId}>
-					<details
-						class="queue-row__details"
-						open={dismissOpenFor === item.reportId || data.actReportId === item.reportId}
-					>
-						<summary class="queue-row__summary">
-							<span class="queue-row__who">{item.reasonLabel}</span>
-							<span class="queue-row__meta">{item.targetLabel} · {item.historySummary}</span>
-							<span class="queue-row__age" class:overdue={item.overdue} data-testid="queue-age">
-								{item.queueAgeLabel}
-							</span>
-						</summary>
+	{#if queueBanner}
+		<p class="form-message" role="alert">{queueBanner}</p>
+	{/if}
 
-						<div class="report-context" data-testid="report-context">
-							<dl class="report-context__facts">
-								<dt>Reporter</dt>
-								<dd>{item.reporterDisplayName}</dd>
-								<dt>Reported party</dt>
-								<dd>{item.reportedPartyDisplayName}</dd>
-								<dt>Reason</dt>
-								<dd>{item.reasonLabel}</dd>
-							</dl>
+	<div class="queue-list">
+		{#if data.cases.length === 0}
+			<p class="empty">No open reports match this view.</p>
+		{/if}
+		{#each data.cases as reportCase (reportCase.primaryReportId)}
+			{@const loaded = evidence[reportCase.primaryReportId]}
+			{@const allowed = data.actionsByTarget[reportCase.targetType] ?? []}
+			<article
+				class="queue-row"
+				data-testid="reports-queue-item"
+				data-report-id={reportCase.primaryReportId}
+			>
+				<details
+					class="queue-row__details"
+					use:openDetailsInitially={Boolean(
+						data.actReportId &&
+						(data.actReportId === reportCase.primaryReportId ||
+							reportCase.members.some((member) => member.reportId === data.actReportId))
+					)}
+					ontoggle={(event) => onToggle(event, reportCase.primaryReportId)}
+				>
+					<summary class="queue-row__summary">
+						<span class="summary-copy">
+							<span class="who">{reportCase.targetLabel}</span>
+							<span class="meta">
+								{reportCase.openCount} open · {reportCase.reasonLabels.join(', ')} ·
+								{reportCase.historySummary}
+							</span>
+						</span>
+						<span class="age">
+							{#if reportCase.overdue}<OverdueChip />{/if}
+							{reportCase.queueAgeLabel}
+						</span>
+					</summary>
+
+					<div class="case-body">
+						<div data-testid="report-context">
+							{#each reportCase.members as member (member.reportId)}
+								{#if member.freeText}
+									<blockquote>
+										<p>{member.freeText}</p>
+										<footer>{member.reporterDisplayName} · {member.queueAgeLabel}</footer>
+									</blockquote>
+								{/if}
+							{/each}
+
+							<div data-testid="report-history">
+								<h2>Earlier reports</h2>
+								<p>{reportCase.historySummary}</p>
+								{#if reportCase.priorReports.length === 0}
+									<p>No earlier reports.</p>
+								{:else}
+									<ul>
+										{#each reportCase.priorReports as prior (prior.reportId)}
+											<li>
+												{formatAdminDateTime(prior.createdAt)} · {prior.reasonLabel} · {prior.status}
+											</li>
+										{/each}
+									</ul>
+								{/if}
+							</div>
+
+							{#if evidenceError[reportCase.primaryReportId] && evidenceError[reportCase.primaryReportId] !== 'loading'}
+								<p role="alert">{evidenceError[reportCase.primaryReportId]}</p>
+							{:else if !loaded}
+								<p>Loading the reported content…</p>
+							{:else}
+								{#if loaded.threadMessages?.length}
+									{@const reportedBodies = reportCase.members
+										.map((member) => member.freeText)
+										.filter((text): text is string => Boolean(text))}
+									<div data-testid="report-thread-context" class="thread">
+										<h2>Reported thread</h2>
+										{#if !expandedThreads[reportCase.primaryReportId] && loaded.threadMessages.length > 10}
+											<button
+												type="button"
+												class="text-button"
+												onclick={() =>
+													(expandedThreads = {
+														...expandedThreads,
+														[reportCase.primaryReportId]: true
+													})}
+											>
+												Show earlier messages
+											</button>
+										{/if}
+										<ul>
+											{#each visibleThreadMessages(loaded.threadMessages, reportedBodies, Boolean(expandedThreads[reportCase.primaryReportId])) as message, index (`${message.sentAt}-${index}`)}
+												<li
+													class:reporter={message.isReporter}
+													class:reported={!message.isReporter}
+													class:highlight={reportedBodies.includes(message.body)}
+												>
+													<span class="role">{message.isReporter ? 'Reporter' : 'Reported'}</span>
+													<strong>{message.senderDisplayName}</strong>
+													<p>{message.body}</p>
+													<time datetime={message.sentAt}>
+														{formatAdminDateTime(message.sentAt)}
+													</time>
+												</li>
+											{/each}
+										</ul>
+									</div>
+								{/if}
+								{#if loaded.reviewRemoved}
+									<p>This review was removed, so the original text is gone.</p>
+								{:else if loaded.review}
+									<div data-testid="report-review-context">
+										<h2>Reported review</h2>
+										<p>{loaded.review.rating} stars</p>
+										{#if loaded.review.body}<p>{loaded.review.body}</p>{/if}
+										{#if loaded.review.replyBody}<p>Reply: {loaded.review.replyBody}</p>{/if}
+									</div>
+								{/if}
+								{#if loaded.profile}
+									<div data-testid="report-profile-context">
+										<PublicProfileView profile={loaded.profile} previewMode={true} readOnly />
+									</div>
+								{/if}
+								{#if loaded.photo}
+									<p>Photo belonging to {loaded.photo.ownerDisplayName}.</p>
+								{/if}
+							{/if}
 						</div>
 
-						{#if dismissOpenFor === item.reportId}
-							<form
-								class="dismiss-note admin-inline-field"
-								method="POST"
-								action="?/dismiss"
-								use:enhance={() => {
-									return async ({ result, update }) => {
-										await update();
-										if (result.type === 'success') {
-											dismissOpenFor = null;
-											dismissNote = '';
-										}
-									};
-								}}
-							>
-								<input type="hidden" name="reportId" value={item.reportId} />
-								<Input
-									id={`dismiss-${item.reportId}`}
-									name="note"
-									label="Dismissal note"
-									placeholder="Resolution note (required)"
-									bind:value={dismissNote}
-									error={form?.message ?? ''}
-								/>
-								<div class="queue-row__actions">
-									<Button type="submit" variant="secondary">Confirm dismissal</Button>
-									<Button
-										type="button"
-										variant="ghost"
-										onclick={() => {
-											dismissOpenFor = null;
-											dismissNote = '';
-											dismissOpener?.focus();
-										}}
-									>
-										Cancel
-									</Button>
-								</div>
-							</form>
-						{:else if data.actReportId === item.reportId}
-							<p class="verify-copy admin-inline-note" data-testid="moderation-action-note">
-								Choose an action in the moderation-action picker. The choices match this report.
-							</p>
-							{#if form?.message}
-								<p class="form-message" role="alert">{form.message}</p>
-							{/if}
-							<form class="act-reason admin-inline-field" method="POST" action="?/act">
-								<input type="hidden" name="reportId" value={item.reportId} />
-								<label class="field-label" for={`action-${item.reportId}`}>Action</label>
-								<select
-									id={`action-${item.reportId}`}
-									name="action"
-									class="field-select"
-									required
-									bind:value={actAction}
-									data-testid="moderation-action-picker"
-								>
-									<option value="">Choose an action</option>
-									{#each actionsFor(item.targetType) as moderationAction (moderationAction)}
-										<option value={moderationAction}>{actionLabels[moderationAction]}</option>
-									{/each}
-								</select>
-								<Input
-									id={`act-${item.reportId}`}
-									name="reason"
-									label="Action reason"
-									placeholder="Reason (required, shared with affected party)"
-									bind:value={actReason}
-								/>
-								<div class="queue-row__actions">
-									<Button type="submit" variant="primary">
-										Confirm {actionLabels[actAction] ?? 'action'}
-									</Button>
-									<Button variant="ghost" href="/admin/reports">Cancel</Button>
-								</div>
-							</form>
-						{:else}
-							<div class="queue-row__actions">
-								<Button variant="primary" href={`/admin/reports?act=${item.reportId}`}>
-									Take action
-								</Button>
-								<Button
-									variant="secondary"
-									onclick={(event) => {
-										dismissOpener =
-											event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-										dismissOpenFor = item.reportId;
-										dismissNote = '';
-									}}
-								>
-									Dismiss
-								</Button>
-							</div>
-						{/if}
-						<details class="report-evidence">
-							<summary>
-								{#if item.profile?.photos[0]}
-									<img
-										class="evidence-thumb"
-										src={item.profile.photos[0].url}
-										alt=""
-										loading="lazy"
-									/>
-								{/if}
-								Review evidence
-							</summary>
-							{#if item.freeText}
-								<p class="report-context__note">{item.freeText}</p>
-							{/if}
-
-							{#if item.threadMessages?.length}
-								<div class="thread-context" data-testid="report-thread-context">
-									<h2 class="context-title">Reported thread</h2>
-									<ul class="thread-messages">
-										{#each item.threadMessages as message (message.sentAt + message.body)}
-											<li>
-												<span class="thread-messages__who">{message.senderDisplayName}</span>
-												<span class="thread-messages__body">{message.body}</span>
-											</li>
-										{/each}
-									</ul>
-								</div>
-							{/if}
-
-							{#if item.profile}
-								<div class="profile-context" data-testid="report-profile-context">
-									<h2 class="context-title">Reported profile</h2>
-									<PublicProfileView profile={item.profile as PublicProfile} previewMode readOnly />
-								</div>
-							{/if}
-
-							{#if item.review}
-								<div class="review-context" data-testid="report-review-context">
-									<h2 class="context-title">Reported review</h2>
-									<p class="review-snippet">
-										{item.review.rating} stars on {item.review.providerDisplayName}'s profile
+						<div class="decision">
+							{#snippet decision(item: (typeof reportCase.members)[number])}
+								<div data-testid="moderation-action-picker">
+									<p data-testid="moderation-action-note">
+										Choose what happens to the reported party. They'll see your reason.
 									</p>
-									{#if item.review.body}
-										<p class="review-snippet">{item.review.body}</p>
-									{/if}
-									{#if item.review.replyBody}
-										<p class="review-snippet review-snippet--reply">
-											Reply: {item.review.replyBody}
+									{#if allowed.length}
+										<p class="consequence">
+											{moderationConsequence(actionFor(item.reportId, allowed[0] ?? 'suspend'))}
 										</p>
 									{/if}
+									<form
+										method="POST"
+										action="?/act"
+										use:enhance={() => {
+											acting = true;
+											return async ({ result, update }) =>
+												afterAction(
+													update,
+													result.type,
+													result.type === 'success' ? actionResultMessage(result.data) : undefined,
+													`/admin/audit?targetType=report&targetId=${item.reportId}`
+												);
+										}}
+									>
+										<input type="hidden" name="reportId" value={item.reportId} />
+										<label for={`action-${item.reportId}`}>Action</label>
+										<select
+											id={`action-${item.reportId}`}
+											name="action"
+											onchange={(event) => {
+												chosenAction = {
+													...chosenAction,
+													[item.reportId]: event.currentTarget.value
+												};
+											}}
+										>
+											{#each allowed as kind (kind)}
+												<option value={kind}>
+													{reportActionOptionLabel(kind, reportCase.reportedPartyDisplayName)}
+												</option>
+											{/each}
+										</select>
+										{#if fieldError(form, 'action', { key: 'reportId', value: item.reportId })}
+											<p role="alert">
+												{fieldError(form, 'action', { key: 'reportId', value: item.reportId })}
+											</p>
+										{/if}
+										<AdminReasonField
+											id={`reason-${item.reportId}`}
+											name="reason"
+											label="Action reason"
+											error={fieldError(form, 'reason', { key: 'reportId', value: item.reportId })}
+											presets={REPORT_REASON_PRESETS}
+										/>
+										{#if reportCase.members.length > 1}
+											<label class="check">
+												<input type="checkbox" name="resolveSiblings" value="on" />
+												{siblingOpenReportsLabel('mark', reportCase.members.length - 1)}
+											</label>
+										{/if}
+										<div class="decision-actions">
+											<Button type="submit" variant="danger" loading={acting}>
+												Confirm {moderationActionTitle(
+													actionFor(item.reportId, allowed[0] ?? 'suspend')
+												)}
+											</Button>
+											<a href={`/admin/reports?act=${item.reportId}`}>Cancel</a>
+										</div>
+									</form>
+									<form
+										method="POST"
+										action="?/dismiss"
+										use:enhance={() => {
+											dismissing = true;
+											return async ({ result, update }) =>
+												afterAction(
+													update,
+													result.type,
+													result.type === 'success' ? actionResultMessage(result.data) : undefined,
+													`/admin/audit?targetType=report&targetId=${item.reportId}`
+												);
+										}}
+									>
+										<input type="hidden" name="reportId" value={item.reportId} />
+										<AdminReasonField
+											id={`note-${item.reportId}`}
+											name="note"
+											label="Dismissal note"
+											error={fieldError(form, 'note', { key: 'reportId', value: item.reportId })}
+											presets={['No policy violation', 'Duplicate of another report']}
+											previewLead="The reporter will see:"
+										/>
+										{#if reportCase.members.length > 1}
+											<label class="check">
+												<input type="checkbox" name="resolveSiblings" value="on" />
+												{siblingOpenReportsLabel('dismiss', reportCase.members.length - 1)}
+											</label>
+										{/if}
+										<Button type="submit" variant="secondary" loading={dismissing}>
+											Dismiss report
+										</Button>
+									</form>
+									{#if reportCase.targetType === 'profile' || reportCase.targetType === 'photo' || reportCase.targetType === 'review'}
+										<a
+											href={`/admin/moderation?action=${allowed[0] ?? 'unpublish'}&targetId=${reportCase.targetId}`}
+										>
+											Moderate…
+										</a>
+									{/if}
 								</div>
-							{/if}
-
-							{#if item.photo}
-								<div class="photo-context" data-testid="report-photo-context">
-									<h2 class="context-title">Reported photo</h2>
-									<p class="review-snippet">
-										Photo on {item.photo.ownerDisplayName}'s profile
-									</p>
-								</div>
-							{/if}
-
-							{#if item.priorReports.length > 0}
-								<div class="history-context" data-testid="report-history">
-									<h2 class="context-title">Prior reports on this target</h2>
-									<ul class="history-list">
-										{#each item.priorReports as prior (prior.reportId)}
-											<li>
-												{prior.reasonLabel} · {prior.status} ·
-												{formatBillingDate(prior.createdAt)}
-											</li>
-										{/each}
-									</ul>
-								</div>
-							{/if}
-						</details>
-					</details>
-				</article>
-			{/each}
-		{/if}
+							{/snippet}
+							{#each reportCase.members as item (item.reportId)}
+								{#if item.reportId === reportCase.primaryReportId}
+									{#if data.actReportId === item.reportId || !data.actReportId}
+										<p class="reporters">
+											{item.reporterDisplayName} · {item.reasonLabel} · {item.queueAgeLabel}
+										</p>
+										{@render decision(item)}
+									{/if}
+								{:else}
+									<div data-report-id={item.reportId}>
+										<p class="reporters">
+											{item.reporterDisplayName} · {item.reasonLabel} · {item.queueAgeLabel}
+										</p>
+										{#if data.actReportId === item.reportId}
+											{@render decision(item)}
+										{:else}
+											<a href={`/admin/reports?act=${item.reportId}`}>Take action on this report</a>
+										{/if}
+									</div>
+								{/if}
+							{/each}
+						</div>
+					</div>
+				</details>
+			</article>
+		{/each}
 	</div>
 
 	{#if data.pageCount > 1}
-		<nav class="queue-pagination" aria-label="Reports queue pages">
-			{#if data.page > 1}
-				<a class="text-link" href={pageHref(data.page - 1)}>← Previous</a>
-			{/if}
-			<span class="label">Page {data.page} of {data.pageCount} · {data.queueTotal} open</span>
-			{#if data.page < data.pageCount}
-				<a class="text-link" href={pageHref(data.page + 1)}>Next →</a>
-			{/if}
+		<nav class="pager" aria-label="Reports pages">
+			{#each Array.from({ length: data.pageCount }, (_, index) => index + 1) as pageNumber (pageNumber)}
+				<a
+					href={reportsQueuePageHref(data.filter, pageNumber)}
+					aria-current={pageNumber === data.page ? 'page' : undefined}
+				>
+					{pageNumber}
+				</a>
+			{/each}
 		</nav>
 	{/if}
 </main>
 
 <style>
-	.queue-filters {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-sm) var(--space-md);
-		margin-bottom: var(--space-md);
-	}
-	.queue-row__summary {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		gap: 2px var(--space-md);
-		align-items: center;
-		min-height: 44px;
-		cursor: pointer;
-		list-style: none;
-	}
-	.queue-row__summary::-webkit-details-marker {
-		display: none;
-	}
-	.queue-row__summary .queue-row__meta {
-		grid-column: 1;
-	}
-	.queue-row__summary .queue-row__age {
-		grid-column: 2;
-		grid-row: 1 / span 2;
-	}
-	.queue-row__summary:focus-visible {
-		outline: 2px solid var(--color-peach-deep);
-		outline-offset: 2px;
-	}
-	.queue-row__details[open] > .queue-row__summary {
-		margin-bottom: var(--space-md);
-	}
-	.queue-pagination {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
-		align-items: center;
-		gap: var(--space-md);
-		margin-top: var(--space-lg);
-		color: var(--color-stone);
-	}
-	.report-evidence {
-		min-width: 0;
-		overflow-wrap: anywhere;
-	}
-	.report-evidence summary {
-		cursor: pointer;
-		min-height: 44px;
-		padding: var(--space-xs) 0;
-	}
-	.evidence-thumb {
-		width: 48px;
-		height: 48px;
-		object-fit: cover;
-		vertical-align: middle;
-		margin-inline-end: var(--space-xs);
-		border-radius: var(--radius-sm);
-	}
-	.profile-context {
-		max-width: 40rem;
-	}
 	.admin-panel {
 		padding: 0 var(--space-lg) var(--space-xl);
 	}
-
 	.admin-panel--top {
 		padding-top: var(--space-lg);
 	}
-
 	.headline {
 		font-family: var(--font-display-family);
 		font-size: var(--font-headline-size);
+		margin: 0;
 	}
-
-	.body {
-		margin-top: var(--space-sm);
+	.statline,
+	.empty,
+	.meta,
+	.age,
+	.consequence,
+	.reporters {
 		color: var(--color-stone);
 	}
-
-	.admin-empty {
-		margin-top: var(--space-md);
+	.toolbar {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-sm);
+		align-items: end;
+		margin: var(--space-md) 0;
 	}
-
-	.kpi-row {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-		gap: var(--space-md);
-		margin: var(--space-lg) 0;
-	}
-
-	.kpi-tile {
-		background: var(--color-paper);
-		border-radius: var(--radius-md);
-		padding: var(--space-md);
-		box-shadow: var(--shadow-ambient-rest);
-	}
-
-	.kpi-label {
+	.toolbar label {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
 		font-size: 0.8125rem;
-		color: var(--color-stone);
-	}
-
-	.kpi-value {
-		font-size: 1.75rem;
 		font-weight: 700;
-		font-variant-numeric: tabular-nums;
-		margin-top: var(--space-xs);
 	}
-
-	.kpi-sub {
-		font-size: 0.8125rem;
-		color: var(--color-stone);
-		margin-top: 2px;
+	.toolbar--hidden {
+		display: none;
 	}
-
+	.filter-toggle {
+		margin-top: var(--space-sm);
+		min-height: 44px;
+		padding: 8px 14px;
+		border-radius: var(--radius-md);
+		border: 1px solid var(--color-stone);
+		background: var(--color-paper);
+		font-weight: 700;
+		cursor: pointer;
+	}
+	.toolbar select,
+	.toolbar input,
+	.decision select {
+		min-height: 44px;
+		width: auto;
+		padding: 8px 12px;
+		border-radius: var(--radius-md);
+		border: 1px solid var(--color-stone);
+		background: var(--color-paper);
+		font: inherit;
+	}
 	.queue-list {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-md);
 	}
-
 	.queue-row {
 		background: var(--color-paper);
 		border-radius: var(--radius-md);
-		padding: var(--space-md);
 		box-shadow: var(--shadow-ambient-rest);
 	}
-
-	.queue-row__who {
-		font-weight: 600;
-	}
-
-	.queue-row__meta {
-		font-size: 0.8125rem;
-		color: var(--color-stone);
-		margin-top: 2px;
-	}
-
-	.queue-row__age {
-		font-size: 0.75rem;
-		font-weight: 600;
-		color: var(--color-stone);
-		white-space: nowrap;
-		font-variant-numeric: tabular-nums;
-	}
-
-	.queue-row__age.overdue {
-		color: var(--color-error);
-	}
-
-	.queue-row__actions {
+	.queue-row__summary {
 		display: flex;
-		gap: var(--space-sm);
-		margin-top: var(--space-md);
-		flex-wrap: wrap;
-	}
-
-	.report-context {
-		margin-top: var(--space-md);
-		padding-top: var(--space-md);
-		border-top: 1px solid var(--color-divider);
-	}
-
-	.report-context__facts {
-		display: grid;
-		grid-template-columns: auto 1fr;
-		gap: var(--space-xs) var(--space-md);
-		margin: 0;
-	}
-
-	.report-context__facts dt {
-		font-size: 0.75rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--color-stone);
-	}
-
-	.report-context__facts dd {
-		margin: 0;
-		font-size: 0.9375rem;
-	}
-
-	.report-context__note {
-		margin: var(--space-sm) 0 0;
-		font-size: 0.875rem;
-		color: var(--color-ink);
-	}
-
-	.context-title {
-		font-size: 0.875rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--color-stone);
-		margin: var(--space-md) 0 var(--space-sm);
-	}
-
-	.thread-messages {
+		justify-content: space-between;
+		gap: var(--space-md);
+		align-items: center;
+		padding: var(--space-md);
+		cursor: pointer;
 		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-xs);
-	}
-
-	.thread-messages li {
-		padding: var(--space-sm);
-		background: var(--color-blush);
-		border-radius: var(--radius-sm);
-	}
-
-	.thread-messages__who {
-		display: block;
-		font-size: 0.75rem;
-		font-weight: 700;
-		color: var(--color-stone);
-	}
-
-	.thread-messages__body {
-		display: block;
-		margin-top: 2px;
-		font-size: 0.9375rem;
-	}
-
-	.profile-context {
-		margin-top: var(--space-sm);
-	}
-
-	.review-snippet {
-		margin: 0 0 var(--space-xs);
-		font-size: 0.9375rem;
-	}
-
-	.review-snippet--reply {
-		color: var(--color-stone);
-	}
-
-	.history-list {
-		margin: 0;
-		padding-left: 1.25rem;
-		font-size: 0.875rem;
-		color: var(--color-stone);
-	}
-
-	.admin-inline-note {
-		margin-top: 6px;
-		font-size: 0.8125rem;
-		color: var(--color-stone);
-	}
-
-	.admin-inline-field {
-		margin-top: var(--space-sm);
-	}
-
-	.field-label {
-		display: block;
-		font-size: 0.8125rem;
-		font-weight: 700;
-		color: var(--color-stone);
-		margin-bottom: var(--space-xs);
-	}
-
-	.field-select {
-		width: 100%;
-		border-radius: 14px;
-		border: 1px solid var(--color-divider);
-		padding: 12px 16px;
 		min-height: 44px;
-		font: inherit;
-		background: var(--color-paper);
-		margin-bottom: var(--space-sm);
 	}
-
-	.field-select:focus-visible {
+	.queue-row__summary::-webkit-details-marker {
+		display: none;
+	}
+	.queue-row__summary::after {
+		content: '';
+		width: 0.5rem;
+		height: 0.5rem;
+		border-right: 2px solid currentColor;
+		border-bottom: 2px solid currentColor;
+		transform: rotate(45deg);
+		flex-shrink: 0;
+	}
+	.queue-row__details[open] .queue-row__summary::after {
+		transform: rotate(225deg);
+	}
+	.queue-row:hover .queue-row__summary {
+		background: var(--color-blush);
+	}
+	.queue-row__summary:focus-visible {
 		outline: 2px solid var(--color-peach-deep);
 		outline-offset: 2px;
 	}
-
-	.verify-copy {
+	.summary-copy {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		flex: 1;
+	}
+	.who {
+		font-weight: 700;
+	}
+	.age {
+		display: flex;
+		align-items: center;
+		gap: var(--space-xs);
+		white-space: nowrap;
+		font-size: 0.8125rem;
+	}
+	.case-body {
+		display: grid;
+		gap: var(--space-lg);
+		padding: 0 var(--space-md) var(--space-md);
+	}
+	@media (min-width: 960px) {
+		.case-body {
+			grid-template-columns: minmax(0, 1.4fr) minmax(16rem, 1fr);
+		}
+	}
+	blockquote {
+		margin: 0 0 var(--space-md);
+		padding: var(--space-md);
+		border-left: 4px solid var(--color-peach-deep);
+		background: var(--color-blush);
+	}
+	blockquote p,
+	blockquote footer {
 		margin: 0;
 	}
-
+	blockquote footer {
+		margin-top: var(--space-xs);
+		color: var(--color-stone);
+		font-size: 0.8125rem;
+	}
+	.thread ul {
+		list-style: none;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-sm);
+	}
+	.thread li {
+		max-width: 80%;
+		padding: var(--space-sm);
+		border-radius: var(--radius-md);
+		background: var(--color-blush);
+	}
+	.thread li.reporter {
+		align-self: flex-end;
+		background: var(--color-paper);
+		border: 1px solid var(--color-divider);
+	}
+	.thread li.highlight {
+		outline: 2px solid var(--color-peach-deep);
+		outline-offset: 2px;
+	}
+	.role {
+		display: block;
+		font-size: 0.75rem;
+		font-weight: 700;
+		color: var(--color-stone);
+	}
+	.decision {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-sm);
+	}
+	.decision form,
+	.decision-actions {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-sm);
+	}
+	.check {
+		display: flex;
+		gap: var(--space-sm);
+		align-items: flex-start;
+		min-height: 44px;
+	}
+	.text-button,
+	.decision a {
+		color: var(--color-peach-deep);
+		min-height: 44px;
+		display: inline-flex;
+		align-items: center;
+	}
+	.text-button {
+		border: none;
+		background: transparent;
+		font: inherit;
+		font-weight: 700;
+		cursor: pointer;
+		padding: 0;
+	}
+	.pager {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-xs);
+		margin-top: var(--space-lg);
+	}
+	.pager a {
+		min-width: 44px;
+		min-height: 44px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: var(--radius-pill);
+		text-decoration: none;
+		color: var(--color-ink);
+		border: 1px solid var(--color-divider);
+	}
+	.pager a[aria-current='page'] {
+		background: var(--color-peach-deep);
+		color: var(--color-paper);
+		border-color: var(--color-peach-deep);
+	}
 	.form-message {
 		color: var(--color-error);
-		margin: var(--space-sm) 0;
 	}
 </style>

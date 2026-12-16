@@ -33,7 +33,8 @@ export default defineConfig({
 				: `${buildDatabasePrepCommand()} && ${webServerCommand}`,
 		url: baseURL,
 		reuseExistingServer: !process.env.CI,
-		timeout: 120_000,
+		// Migrate plus five tsx seed processes plus reconcile is about 130s before Vite listens.
+		timeout: 240_000,
 		cwd: repoRoot,
 		env: e2eWebServerEnv(baseURL, { ...loadDotEnv(path.join(repoRoot, '.env')), ...process.env })
 	},

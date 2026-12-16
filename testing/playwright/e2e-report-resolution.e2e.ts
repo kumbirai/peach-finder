@@ -180,18 +180,21 @@ test.describe('US-SAFE-01 report from profiles and conversations', () => {
 		});
 		expect(reportRes.status()).toBe(201);
 
-		let found = false;
-		for (let attempt = 0; attempt < 5 && !found; attempt++) {
-			const dispatchRes = await page.request.post('/api/dev/notification-dispatch');
-			expect(dispatchRes.ok()).toBeTruthy();
-			const notifRes = await page.request.get('/api/notifications/in-app');
-			expect(notifRes.ok()).toBeTruthy();
-			const notifBody = (await notifRes.json()) as {
-				data: Array<{ category: string; title: string }>;
-			};
-			found = notifBody.data.some((n) => n.category === 'report_receipt');
-		}
-		expect(found).toBeTruthy();
+		await expect
+			.poll(
+				async () => {
+					const dispatchRes = await page.request.post('/api/dev/notification-dispatch');
+					if (!dispatchRes.ok()) return false;
+					const notifRes = await page.request.get('/api/notifications/in-app');
+					if (!notifRes.ok()) return false;
+					const notifBody = (await notifRes.json()) as {
+						data: Array<{ category: string; title: string }>;
+					};
+					return notifBody.data.some((n) => n.category === 'report_receipt');
+				},
+				{ timeout: 20_000 }
+			)
+			.toBe(true);
 
 		const after = await readProfileSnapshot(page, SEED_CORE_PRIMARY_PROFILE_ID);
 		expect(after.data.displayName).toBe(before.data.displayName);

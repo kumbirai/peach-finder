@@ -24,6 +24,7 @@ import {
 import {
 	BADGE_SUPPRESSION_REASON,
 	grantIdentityBadgeDev,
+	handleBadgeFlagEvent,
 	handleIdentityAttributesChanged,
 	loadBadgeDisplayState,
 	loadOwnerBadgeNotice
@@ -161,6 +162,56 @@ describe('US-VERIF-03 badge suppression on identity-relevant changes', () => {
 				  and status = 'pending'
 			`);
 			expect((pendingCase as unknown as Array<{ count: number }>)[0]?.count).toBe(1);
+		});
+	});
+
+	it('TC-VERIF-03a: a late BadgeGranted does not restore a suppressed identity badge on search', async () => {
+		await withTestDatabase(async (db) => {
+			process.env.ALLOW_DEV_HELPERS = '1';
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedCore(db);
+			const areas = await listAreas(db);
+			const areaId = areas.find((a) => a.slug === 'rosebank')!.id as AreaId;
+
+			const { ownerId, profileId } = await registerVerifiedProvider(db, areaId, 'verif-03a-late');
+			await grantIdentityBadgeDev(db, profileId, new Date());
+
+			const now = new Date();
+			const event = phoneChangeEvent(ownerId, 'corr-verif-03a-late', now);
+			await applyIdentityAttributesChangedSync(db, event, now);
+
+			await db.execute(sql`
+				update discovery_search.search_projection
+				set badge_identity_verified = true
+				where provider_profile_id = ${profileId}::uuid
+			`);
+
+			const lateGrant: DomainEvent<
+				'BadgeGranted',
+				{ providerProfileId: string; badge: string; reason?: string }
+			> = {
+				eventId: newId<'OutboxEventId'>(),
+				eventName: 'BadgeGranted',
+				version: 1,
+				occurredAt: asInstant(now.toISOString()),
+				correlationId: 'corr-verif-03a-late-grant',
+				payload: {
+					providerProfileId: profileId,
+					badge: 'identity_verified',
+					reason: 'admin_approve'
+				}
+			};
+			await handleBadgeFlagEvent(db, lateGrant);
+
+			const searchBadge = await db.execute<{ badge_identity_verified: boolean }>(sql`
+				select badge_identity_verified
+				from discovery_search.search_projection
+				where provider_profile_id = ${profileId}::uuid
+			`);
+			const row = (searchBadge as unknown as Array<{ badge_identity_verified: boolean }>)[0];
+			expect(row).toBeDefined();
+			expect(row?.badge_identity_verified).toBe(false);
 		});
 	});
 

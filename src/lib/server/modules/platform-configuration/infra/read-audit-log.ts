@@ -1,4 +1,4 @@
-import { and, desc, eq, lt, or } from 'drizzle-orm';
+import { and, desc, eq, gte, lt, lte, or, type SQL } from 'drizzle-orm';
 import type { Database } from '../../../db';
 import { getDisplayIdentity } from '../../identity-and-access';
 import { decodeCursor, encodeCursor } from '../../../shared/api';
@@ -7,6 +7,7 @@ import { asId } from '../../../shared/ids';
 
 const DEFAULT_LIMIT = 25;
 const MAX_LIMIT = 50;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type AuditLogFilters = {
 	targetType: string;
@@ -37,6 +38,17 @@ export type ReadAuditLogResult = {
 	nextCursor: string | null;
 };
 
+export type RecentAuditQuery = {
+	actorId?: string;
+	action?: string;
+	targetType?: string;
+	targetId?: string;
+	from?: Date;
+	to?: Date;
+	cursor?: string;
+	limit?: number;
+};
+
 function parseLimit(raw: number | undefined): number {
 	if (raw == null || Number.isNaN(raw)) return DEFAULT_LIMIT;
 	return Math.min(Math.max(1, Math.floor(raw)), MAX_LIMIT);
@@ -49,7 +61,7 @@ function parseAuditCursor(
 	const occurredAt = new Date(String(cursor.occurredAt));
 	if (Number.isNaN(occurredAt.getTime())) return null;
 	const id = String(cursor.id);
-	return id ? { occurredAt, id } : null;
+	return UUID_RE.test(id) ? { occurredAt, id } : null;
 }
 
 export function isValidAuditCursor(cursor: string): boolean {
@@ -79,13 +91,58 @@ export async function readAuditLog(
 		)!;
 	}
 
-	const rows = await db
-		.select()
-		.from(auditLog)
-		.where(whereClause)
-		.orderBy(desc(auditLog.occurredAt), desc(auditLog.id))
-		.limit(limit + 1);
+	return mapAuditRows(
+		db,
+		await db
+			.select()
+			.from(auditLog)
+			.where(whereClause)
+			.orderBy(desc(auditLog.occurredAt), desc(auditLog.id))
+			.limit(limit + 1),
+		limit
+	);
+}
 
+/** Latest audit entries, with optional filters. A bare target lookup stays on readAuditLog. */
+export async function listRecentAuditEntries(
+	db: Database,
+	query: RecentAuditQuery = {}
+): Promise<ReadAuditLogResult> {
+	const limit = parseLimit(query.limit ?? MAX_LIMIT);
+	const cursor = parseAuditCursor(query.cursor ? decodeCursor(query.cursor) : null);
+	const filters: SQL[] = [];
+	if (query.actorId) filters.push(eq(auditLog.actorId, query.actorId));
+	if (query.action) filters.push(eq(auditLog.action, query.action));
+	if (query.targetType) filters.push(eq(auditLog.targetType, query.targetType));
+	if (query.targetId) filters.push(eq(auditLog.targetId, query.targetId));
+	if (query.from) filters.push(gte(auditLog.occurredAt, query.from));
+	if (query.to) filters.push(lte(auditLog.occurredAt, query.to));
+	if (cursor) {
+		filters.push(
+			or(
+				lt(auditLog.occurredAt, cursor.occurredAt),
+				and(eq(auditLog.occurredAt, cursor.occurredAt), lt(auditLog.id, cursor.id))
+			)!
+		);
+	}
+	const whereClause = filters.length ? and(...filters) : undefined;
+	return mapAuditRows(
+		db,
+		await db
+			.select()
+			.from(auditLog)
+			.where(whereClause)
+			.orderBy(desc(auditLog.occurredAt), desc(auditLog.id))
+			.limit(limit + 1),
+		limit
+	);
+}
+
+async function mapAuditRows(
+	db: Database,
+	rows: Array<typeof auditLog.$inferSelect>,
+	limit: number
+): Promise<ReadAuditLogResult> {
 	const page = rows.slice(0, limit);
 	const hasMore = rows.length > limit;
 

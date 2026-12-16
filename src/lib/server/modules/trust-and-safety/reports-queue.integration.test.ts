@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { withTestDatabase } from '../../db/test-harness';
 import { seedPlatform, loadConfigCache } from '../platform-configuration';
-import { SEED_ADMIN_USER_ID } from '../../../../../scripts/seed-core';
+import { SEED_ADMIN_USER_ID, SEED_CORE_PRIMARY_PROFILE_ID } from '../../../../../scripts/seed-core';
 import { seedReports } from '../../../../../scripts/seed-reports';
 import {
 	SEED_REPORT_ACT_OPEN_ID,
@@ -13,7 +13,7 @@ import {
 	SEED_REPORT_THREAD_ID,
 	SEED_REPORT_THREAD_OPEN_ID
 } from '../../../../../scripts/seed-reports-constants';
-import { asId } from '../../shared/ids';
+import { asId, newId } from '../../shared/ids';
 import { auditLog, outbox } from '../../shared/schema';
 import {
 	actOnReport,
@@ -21,7 +21,9 @@ import {
 	getReportContext,
 	getReportsQueueStats,
 	listReportsQueue,
-	listReportsQueuePage
+	listReportsQueuePage,
+	listOpenReportCases,
+	findOpenReportCaseByMember
 } from './index';
 import { reports } from './infra/schema';
 import { handleReportResolved } from '../user-notifications';
@@ -45,7 +47,7 @@ describe('US-ADMIN-03 reports queue integration', () => {
 			expect(threadItem?.reporterDisplayName).toBeTruthy();
 			expect(threadItem?.reportedPartyDisplayName).toBeTruthy();
 			expect(threadItem?.threadMessages?.length).toBeGreaterThan(0);
-			expect(threadItem?.historySummary).toContain('prior report');
+			expect(threadItem?.historySummary).toMatch(/earlier reports/i);
 
 			const profileItem = queue.find((item) => item.reportId === SEED_REPORT_OLD_OPEN_ID);
 			expect(profileItem?.profile?.displayName).toBeTruthy();
@@ -175,6 +177,7 @@ describe('US-ADMIN-03 reports queue integration', () => {
 
 			const stats = await getReportsQueueStats(db, new Date());
 			expect(stats.openCount).toBeGreaterThanOrEqual(0);
+			expect(stats.overdueCount).toBeGreaterThanOrEqual(0);
 		});
 	});
 
@@ -333,6 +336,134 @@ describe('US-ADMIN-03 reports queue integration', () => {
 				sort: 'oldest'
 			});
 			expect(clamped.page).toBe(1);
+		});
+	});
+
+	it('groups open reports on one profile and names a removed review', async () => {
+		await withTestDatabase(async (db) => {
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedReports(db);
+			const now = new Date('2026-09-06T12:00:00.000Z');
+			const page = await listOpenReportCases(db, now, {
+				page: 1,
+				reason: null,
+				sort: 'oldest',
+				search: ''
+			});
+			expect(page.cases[0]?.primaryReportId).toBe(SEED_REPORT_OLD_OPEN_ID);
+			const profileCase = page.cases.find((item) => item.targetId === SEED_CORE_PRIMARY_PROFILE_ID);
+			expect(profileCase?.openCount).toBeGreaterThan(1);
+			expect(profileCase?.members.map((member) => member.reason)).toEqual(
+				expect.arrayContaining(['spam_scam', 'fake_profile_photos', 'safety_concern'])
+			);
+			expect(profileCase?.historySummary).toMatch(/acted on/);
+
+			const filtered = await listOpenReportCases(db, now, {
+				page: 1,
+				reason: 'spam_scam',
+				sort: 'oldest',
+				search: ''
+			});
+			const filteredProfile = filtered.cases.find(
+				(item) => item.targetId === SEED_CORE_PRIMARY_PROFILE_ID
+			);
+			expect(filteredProfile?.members.map((member) => member.reportId).sort()).toEqual(
+				profileCase?.members.map((member) => member.reportId).sort()
+			);
+			expect(filtered.cases.some((item) => item.targetType === 'thread')).toBe(false);
+			expect(profileCase?.members.every((member) => member.reporterDisplayName.length > 0)).toBe(
+				true
+			);
+
+			const removedId = newId<'ReportId'>();
+			await db.insert(reports).values({
+				id: removedId,
+				reporterId: asId<'UserId'>(SEED_ADMIN_USER_ID),
+				targetType: 'review',
+				targetId: newId<'ReviewId'>(),
+				reason: 'harassment',
+				status: 'open',
+				createdAt: new Date('2026-09-02T08:00:00.000Z')
+			});
+			const removed = await getReportContext(db, removedId, now);
+			expect(removed?.reviewRemoved).toBe(true);
+			expect(removed?.targetLabel).toBe('A review that was removed');
+			expect(removed?.reportedPartyDisplayName).not.toBe('Unknown provider');
+			expect(removed?.review).toBeUndefined();
+		});
+	});
+
+	it('keeps each reported party in its own case and counts only earlier reports as history', async () => {
+		await withTestDatabase(async (db) => {
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedReports(db);
+			const now = new Date('2026-09-06T12:00:00.000Z');
+
+			const [threadReport] = await db
+				.select()
+				.from(reports)
+				.where(eq(reports.id, SEED_REPORT_THREAD_OPEN_ID))
+				.limit(1);
+			const counterReportId = newId<'ReportId'>();
+			await db.insert(reports).values({
+				id: counterReportId,
+				reporterId: asId<'UserId'>(SEED_ADMIN_USER_ID),
+				targetType: 'thread',
+				targetId: threadReport!.targetId,
+				reason: 'harassment',
+				status: 'open',
+				createdAt: new Date('2026-09-05T09:00:00.000Z')
+			});
+
+			const reviewId = newId<'ReviewId'>();
+			const reviewReportId = newId<'ReportId'>();
+			const replyReportId = newId<'ReportId'>();
+			await db.insert(reports).values([
+				{
+					id: reviewReportId,
+					reporterId: asId<'UserId'>(SEED_ADMIN_USER_ID),
+					targetType: 'review',
+					targetId: reviewId,
+					reason: 'harassment',
+					status: 'open',
+					createdAt: new Date('2026-09-04T09:00:00.000Z')
+				},
+				{
+					id: replyReportId,
+					reporterId: threadReport!.reporterId,
+					targetType: 'review',
+					targetId: reviewId,
+					reason: 'harassment',
+					status: 'open',
+					metadata: { part: 'reply' },
+					createdAt: new Date('2026-09-04T10:00:00.000Z')
+				}
+			]);
+
+			const page = await listOpenReportCases(db, now, {
+				page: 1,
+				reason: null,
+				sort: 'oldest',
+				search: ''
+			});
+			const threadCases = page.cases.filter((item) => item.targetId === threadReport!.targetId);
+			expect(threadCases).toHaveLength(2);
+			for (const threadCase of threadCases) {
+				expect(new Set(threadCase.members.map((member) => member.reporterId)).size).toBe(1);
+			}
+			const reviewCases = page.cases.filter((item) => item.targetId === reviewId);
+			expect(reviewCases.map((item) => item.members.map((m) => m.reportId))).toEqual(
+				expect.arrayContaining([[reviewReportId], [replyReportId]])
+			);
+
+			const counterCase = await findOpenReportCaseByMember(db, counterReportId as never, now);
+			expect(counterCase?.members.map((member) => member.reportId)).toEqual([counterReportId]);
+
+			const oldest = await getReportContext(db, SEED_REPORT_OLD_OPEN_ID as never, now);
+			const oldestCreatedAt = oldest!.createdAt;
+			expect(oldest!.priorReports.every((prior) => prior.createdAt < oldestCreatedAt)).toBe(true);
 		});
 	});
 });

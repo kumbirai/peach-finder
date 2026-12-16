@@ -4,13 +4,11 @@
 	/** Styled show/hide section built on native details/summary (M-10). */
 	let {
 		summary,
-		open = $bindable(false),
 		testId,
 		framed = false,
 		children
 	}: {
 		summary: string;
-		open?: boolean;
 		testId?: string;
 		/** Draw a bordered panel around the disclosure, for standalone use on a page. */
 		framed?: boolean;
@@ -18,7 +16,8 @@
 	} = $props();
 </script>
 
-<details class="disclosure" class:disclosure--framed={framed} bind:open data-testid={testId}>
+<!-- Native details owns open state. bind:open fights the summary click and closes the panel. -->
+<details class="disclosure" class:disclosure--framed={framed} data-testid={testId}>
 	<summary class="disclosure__summary">
 		<span>{summary}</span>
 		<svg class="disclosure__chevron" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">

@@ -11,7 +11,13 @@ const config = {
 			mode: 'hash',
 			directives: {
 				'default-src': ['self'],
-				'script-src': ['self'],
+				// Svelte SSR captures img load/error with onload/onerror="this.__e=event".
+				// Hash-only CSP ignores event-handler hashes unless unsafe-hashes is set.
+				'script-src': [
+					'self',
+					'unsafe-hashes',
+					'sha256-7dQwUgLau1NFCCGjfn9FsYptB6ZtWxJin6VohGIu20I='
+				],
 				'style-src': ['self', 'unsafe-inline'],
 				'img-src': ['self', 'data:', 'blob:'],
 				'font-src': ['self'],

@@ -2,7 +2,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import type { Database } from '../../../db';
 import { anonymousAuth } from '../../../shared/auth-context';
 import type { ProviderProfileId, VerificationCaseId } from '../../../shared/ids';
-import { getPublicProfile } from '../../provider-profile';
+import { getProfileOwnerDisplayName, getPublicProfile } from '../../provider-profile';
 import type { PublicProfile } from '../../provider-profile';
 import { formatQueueAge, isQueueAgeOverdue, queueAgeHours } from '../domain/queue-age';
 import { verificationCases } from './schema';
@@ -23,6 +23,14 @@ export type IdentityQueueStats = {
 	pendingCount: number;
 	avgAgeHours: number | null;
 	maxAgeHours: number | null;
+	overdueCount: number;
+};
+
+export type IdentityAttentionItem = {
+	caseId: string;
+	displayName: string;
+	queueAgeLabel: string;
+	overdue: boolean;
 };
 
 export async function listIdentityQueue(db: Database, now: Date): Promise<IdentityQueueItem[]> {
@@ -65,7 +73,7 @@ export async function getIdentityQueueStats(db: Database, now: Date): Promise<Id
 		.where(eq(verificationCases.status, 'pending'));
 
 	if (rows.length === 0) {
-		return { pendingCount: 0, avgAgeHours: null, maxAgeHours: null };
+		return { pendingCount: 0, avgAgeHours: null, maxAgeHours: null, overdueCount: 0 };
 	}
 
 	const ages = rows.map((row) => queueAgeHours(row.submittedAt, now));
@@ -73,8 +81,38 @@ export async function getIdentityQueueStats(db: Database, now: Date): Promise<Id
 	return {
 		pendingCount: rows.length,
 		avgAgeHours: total / rows.length,
-		maxAgeHours: Math.max(...ages)
+		maxAgeHours: Math.max(...ages),
+		overdueCount: rows.filter((row) => isQueueAgeOverdue(row.submittedAt, now)).length
 	};
+}
+
+/** Oldest pending identity cases, without embedding each public profile. */
+export async function listIdentityAttention(
+	db: Database,
+	now: Date,
+	limit = 5
+): Promise<IdentityAttentionItem[]> {
+	const rows = await db
+		.select({
+			id: verificationCases.id,
+			providerProfileId: verificationCases.providerProfileId,
+			submittedAt: verificationCases.submittedAt
+		})
+		.from(verificationCases)
+		.where(eq(verificationCases.status, 'pending'))
+		.orderBy(asc(verificationCases.submittedAt))
+		.limit(limit);
+
+	const items: IdentityAttentionItem[] = [];
+	for (const row of rows) {
+		items.push({
+			caseId: row.id,
+			displayName: await getProfileOwnerDisplayName(db, row.providerProfileId as ProviderProfileId),
+			queueAgeLabel: formatQueueAge(row.submittedAt, now),
+			overdue: isQueueAgeOverdue(row.submittedAt, now)
+		});
+	}
+	return items;
 }
 
 export async function findPendingVerificationCase(

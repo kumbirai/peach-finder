@@ -79,7 +79,8 @@ export {
 export {
 	hasAdminTotpEnrollment,
 	loadAdminTotpSecret,
-	beginAdminTotpEnrollment
+	beginAdminTotpEnrollment,
+	pendingAdminTotpEnrollment
 } from './infra/admin-totp-commands';
 export {
 	issueAdminLoginChallenge,

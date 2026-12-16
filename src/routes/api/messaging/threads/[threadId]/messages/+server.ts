@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Role } from '$lib/server/shared/auth-context';
 import { getDb } from '$lib/server/db';
 import { success, useCaseErrorToHttp } from '$lib/server/shared/api';
-import { asId, type ThreadId } from '$lib/server/shared/ids';
+import { asId, type MessageId, type ThreadId } from '$lib/server/shared/ids';
 import { sendMessageInThread, validateMessageBody } from '$lib/server/modules/direct-messaging';
 import { consumeRateLimit, bucketSpec } from '$lib/server/shared/rate-limit';
 import { notifyMessageSent } from '$lib/server/ws/hub';
@@ -18,6 +18,14 @@ const SendMessageSchema = z.object({
 function parseThreadId(raw: string): ThreadId | null {
 	try {
 		return asId<'ThreadId'>(raw);
+	} catch {
+		return null;
+	}
+}
+
+function parseMessageId(raw: string): MessageId | null {
+	try {
+		return asId<'MessageId'>(raw);
 	} catch {
 		return null;
 	}
@@ -41,8 +49,24 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 
 	const limitParam = url.searchParams.get('limit');
 	const limit = limitParam ? Number(limitParam) : undefined;
-	const cursor = url.searchParams.get('cursor') ?? undefined;
-	const before = url.searchParams.get('before') ?? undefined;
+	const cursorParam = url.searchParams.get('cursor');
+	const beforeParam = url.searchParams.get('before');
+	const cursor = cursorParam ? parseMessageId(cursorParam) : undefined;
+	const before = beforeParam ? parseMessageId(beforeParam) : undefined;
+	if (cursor === null || before === null) {
+		return json(
+			{
+				error: {
+					code: 'VALIDATION_FAILED',
+					message: 'Please fix the highlighted fields.',
+					fields: [
+						{ path: cursor === null ? 'cursor' : 'before', message: 'Invalid message cursor.' }
+					]
+				}
+			},
+			{ status: 422 }
+		);
+	}
 	const anchorParam = url.searchParams.get('anchor');
 	const anchor =
 		anchorParam === 'before' || before

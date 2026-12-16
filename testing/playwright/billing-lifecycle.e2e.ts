@@ -5,6 +5,7 @@ import {
 	SEED_DUAL_ROLE_PASSWORD,
 	SEED_DUAL_ROLE_PROFILE_ID
 } from '../../scripts/seed-core';
+import { waitForAppReady } from './app-ready';
 import { assertPrimaryListingLive, assertSearchContainsProfile } from './live-backend-assert';
 
 async function resetJordanListing(page: import('@playwright/test').Page): Promise<void> {
@@ -91,17 +92,21 @@ test.describe('US-BILL-04 billing lifecycle (live stack)', () => {
 			.toBe(false);
 
 		await page.reload();
+		await waitForAppReady(page);
 		await expect(page.getByTestId('billing-pay-listing')).toBeVisible();
 		const payButton = page.getByTestId('billing-pay-listing').getByRole('button');
 		await expect(payButton).toBeEnabled();
 		await payButton.click();
 		await expect
-			.poll(async () => {
-				const status = await page.request.get('/api/billing/status');
-				if (!status.ok()) return '';
-				const body = (await status.json()) as { data: { state: string } };
-				return body.data.state;
-			})
+			.poll(
+				async () => {
+					const status = await page.request.get('/api/billing/status');
+					if (!status.ok()) return '';
+					const body = (await status.json()) as { data: { state: string } };
+					return body.data.state;
+				},
+				{ timeout: 20_000 }
+			)
 			.toBe('paid_listed');
 		await page.goto('/provider/billing?notice=republish');
 		await expect(page.getByTestId('billing-action-message')).toContainText(/republish/i, {

@@ -140,56 +140,50 @@
 				<div class="detail-row">
 					<dt class="detail-label">Services and prices</dt>
 					<dd class="detail-value">
-						{#if data.profile.services.length === 0}
-							<span class="muted">No services yet</span>
-						{:else}
-							<ul class="detail-list">
-								{#each data.profile.services as service (service.id)}
-									<li>
-										{service.name} · {service.durationMinutes} min · {formatRand(
-											service.priceCents
-										)}
-										{#if service.missingSearchTag}
-											<span class="tag-warning">not tagged for search</span>
-										{:else if data.serviceTagNames[service.id]}
-											<span class="muted">· tag: {data.serviceTagNames[service.id]}</span>
-										{/if}
-									</li>
-								{/each}
-							</ul>
-						{/if}
+						<div class="detail-copy">
+							{#if data.profile.services.length === 0}
+								<span class="muted">No services yet</span>
+							{:else}
+								<ul class="detail-list">
+									{#each data.profile.services as service (service.id)}
+										<li>
+											{service.name} · {service.durationMinutes} min · {formatRand(
+												service.priceCents
+											)}
+											{#if service.missingSearchTag}
+												<span class="tag-warning">not tagged for search</span>
+											{:else if data.serviceTagNames[service.id]}
+												<span class="muted">· tag: {data.serviceTagNames[service.id]}</span>
+											{/if}
+										</li>
+									{/each}
+								</ul>
+							{/if}
+						</div>
+						<a class="text-link detail-edit" href="/provider/onboarding?step=services&edit=1">
+							Edit services and prices
+						</a>
 					</dd>
-					<a
-						class="text-link detail-edit"
-						href="/provider/onboarding?step=services&edit=1"
-						aria-label="Edit services and prices"
-					>
-						Edit
-					</a>
 				</div>
 				<div class="detail-row">
 					<dt class="detail-label">Languages</dt>
 					<dd class="detail-value">
-						{data.languageNames.length ? data.languageNames.join(', ') : 'None chosen'}
+						<span class="detail-copy">
+							{data.languageNames.length ? data.languageNames.join(', ') : 'None chosen'}
+						</span>
+						<a class="text-link detail-edit" href="/provider/onboarding?step=languages&edit=1">
+							Edit languages
+						</a>
 					</dd>
-					<a
-						class="text-link detail-edit"
-						href="/provider/onboarding?step=languages&edit=1"
-						aria-label="Edit languages"
-					>
-						Edit
-					</a>
 				</div>
 				<div class="detail-row">
 					<dt class="detail-label">Area</dt>
-					<dd class="detail-value">{data.profile.areaName ?? 'Not set'}</dd>
-					<a
-						class="text-link detail-edit"
-						href="/provider/onboarding?step=area&edit=1"
-						aria-label="Edit area"
-					>
-						Edit
-					</a>
+					<dd class="detail-value">
+						<span class="detail-copy">{data.profile.areaName ?? 'Not set'}</span>
+						<a class="text-link detail-edit" href="/provider/onboarding?step=area&edit=1">
+							Edit area
+						</a>
+					</dd>
 				</div>
 			</dl>
 		</Card>
@@ -208,8 +202,7 @@
 	}
 	.detail-row {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		gap: var(--space-xs) var(--space-md);
+		gap: var(--space-xs);
 		padding: var(--space-md) 0;
 		border-bottom: 1px solid var(--color-divider);
 	}
@@ -221,19 +214,22 @@
 		padding-bottom: 0;
 	}
 	.detail-label {
-		grid-column: 1;
 		font-weight: 600;
 		color: var(--color-ink);
 	}
 	.detail-value {
-		grid-column: 1;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-md);
 		margin: 0;
 		color: var(--color-ink);
 	}
+	.detail-copy {
+		min-width: 0;
+	}
 	.detail-edit {
-		grid-column: 2;
-		grid-row: 1 / span 2;
-		align-self: center;
+		flex: none;
 		display: inline-flex;
 		align-items: center;
 		min-height: 44px;

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ne, lt } from 'drizzle-orm';
 import type { Database } from '../../../db';
 import { anonymousAuth } from '../../../shared/auth-context';
 import { getDisplayIdentity } from '../../identity-and-access';
@@ -18,6 +18,10 @@ import {
 	type ReportReason,
 	type ReportTargetType
 } from '../domain/report-taxonomy';
+import { reportCaseKey } from '../domain/report-case-key';
+import { historySummaryLabel } from '../domain/report-history-summary';
+import { keepReportCasesForReason } from '../domain/report-case-filter';
+import { reportCaseSeverity } from '../domain/report-case-severity';
 import { formatQueueAge, isQueueAgeOverdue, queueAgeHours } from '../domain/queue-age';
 import { moderationActions, reports } from './schema';
 
@@ -30,9 +34,11 @@ export type ReportHistoryItem = {
 };
 
 export type ThreadMessageContext = {
+	senderId: string;
 	senderDisplayName: string;
 	body: string;
 	sentAt: string;
+	isReporter: boolean;
 };
 
 export type ReviewReportContext = {
@@ -63,6 +69,8 @@ export type ReportQueueItem = {
 	overdue: boolean;
 	historySummary: string;
 	priorReports: ReportHistoryItem[];
+	/** The review row is gone, so the admin cannot read the text that was reported. */
+	reviewRemoved?: boolean;
 	threadMessages?: ThreadMessageContext[];
 	profile?: PublicProfile;
 	review?: ReviewReportContext;
@@ -73,6 +81,7 @@ export type ReportsQueueStats = {
 	openCount: number;
 	avgAgeHours: number | null;
 	maxAgeHours: number | null;
+	overdueCount: number;
 };
 
 export async function getReportReporterId(
@@ -107,24 +116,15 @@ export async function reportMatchesThread(
 }
 
 function historySummary(prior: ReportHistoryItem[]): string {
-	if (prior.length === 0) return 'No prior reports';
-	const dismissed = prior.filter((item) => item.status === 'dismissed').length;
-	const acted = prior.filter((item) => item.status === 'acted').length;
-	const parts: string[] = [];
-	if (dismissed > 0) {
-		parts.push(`${dismissed} prior report${dismissed === 1 ? '' : 's'}, dismissed`);
-	}
-	if (acted > 0) {
-		parts.push(`${acted} prior report${acted === 1 ? '' : 's'}, acted on`);
-	}
-	return parts.join('; ') || 'No prior reports';
+	return historySummaryLabel(prior.map((item) => item.status));
 }
 
 async function loadPriorReports(
 	db: Database,
 	targetType: string,
 	targetId: string,
-	currentReportId: string
+	currentReportId: string,
+	currentCreatedAt: Date
 ): Promise<ReportHistoryItem[]> {
 	const rows = await db
 		.select()
@@ -133,7 +133,8 @@ async function loadPriorReports(
 			and(
 				eq(reports.targetType, targetType),
 				eq(reports.targetId, targetId),
-				ne(reports.id, currentReportId)
+				ne(reports.id, currentReportId),
+				lt(reports.createdAt, currentCreatedAt)
 			)
 		)
 		.orderBy(asc(reports.createdAt));
@@ -152,7 +153,11 @@ async function resolveReportedParty(
 	targetType: ReportTargetType,
 	targetId: string,
 	reporterId: UserId
-): Promise<{ displayName: string; providerProfileId?: ProviderProfileId }> {
+): Promise<{
+	displayName: string;
+	providerProfileId?: ProviderProfileId;
+	reviewRemoved?: boolean;
+}> {
 	switch (targetType) {
 		case 'profile': {
 			const name = await getProfileOwnerDisplayName(db, asId<'ProviderProfileId'>(targetId));
@@ -170,7 +175,7 @@ async function resolveReportedParty(
 		case 'review': {
 			const review = await getReviewReportContext(db, asId<'ReviewId'>(targetId));
 			const profileId = review?.providerProfileId;
-			if (!profileId) return { displayName: 'Unknown provider' };
+			if (!profileId) return { displayName: 'Removed review', reviewRemoved: true };
 			return {
 				displayName: await getProfileOwnerDisplayName(db, asId<'ProviderProfileId'>(profileId)),
 				providerProfileId: asId<'ProviderProfileId'>(profileId)
@@ -191,16 +196,22 @@ async function resolveReportedParty(
 	}
 }
 
-function targetLabel(targetType: ReportTargetType, reportedPartyDisplayName: string): string {
+function targetLabel(
+	targetType: ReportTargetType,
+	reportedPartyDisplayName: string,
+	reviewRemoved = false
+): string {
 	switch (targetType) {
 		case 'profile':
 			return `${reportedPartyDisplayName}'s profile`;
 		case 'thread':
-			return 'a message thread';
+			return 'Message thread';
 		case 'review':
-			return `a review on ${reportedPartyDisplayName}'s profile`;
+			return reviewRemoved
+				? 'A review that was removed'
+				: `A review on ${reportedPartyDisplayName}'s profile`;
 		case 'photo':
-			return `a photo on ${reportedPartyDisplayName}'s profile`;
+			return `A photo on ${reportedPartyDisplayName}'s profile`;
 		default:
 			return 'unknown target';
 	}
@@ -214,6 +225,7 @@ async function loadContentInContext(
 	profile?: PublicProfile;
 	review?: ReviewReportContext;
 	photo?: PhotoReportContext;
+	reviewRemoved?: boolean;
 }> {
 	const targetType = row.targetType as ReportTargetType;
 	const reportId = row.id as ReportId;
@@ -227,9 +239,11 @@ async function loadContentInContext(
 		if (messages.ok) {
 			return {
 				threadMessages: messages.value.map((message) => ({
+					senderId: message.senderId,
 					senderDisplayName: message.senderDisplayName,
 					body: message.body,
-					sentAt: message.sentAt
+					sentAt: message.sentAt,
+					isReporter: message.senderId === row.reporterId
 				}))
 			};
 		}
@@ -249,7 +263,7 @@ async function loadContentInContext(
 
 	if (targetType === 'review') {
 		const review = await getReviewReportContext(db, asId<'ReviewId'>(row.targetId));
-		if (!review) return {};
+		if (!review) return { reviewRemoved: true };
 		return {
 			review: {
 				rating: review.rating,
@@ -287,9 +301,16 @@ async function mapReportRow(
 	const reporter = await getDisplayIdentity(db, reporterId);
 	const targetType = row.targetType as ReportTargetType;
 	const reported = await resolveReportedParty(db, targetType, row.targetId, reporterId);
-	const priorReports = await loadPriorReports(db, row.targetType, row.targetId, row.id);
+	const priorReports = await loadPriorReports(
+		db,
+		row.targetType,
+		row.targetId,
+		row.id,
+		row.createdAt
+	);
 	const content = await loadContentInContext(db, row);
 	const reportedPartyDisplayName = reported.displayName;
+	const reviewRemoved = reported.reviewRemoved === true || content.reviewRemoved === true;
 
 	return {
 		reportId: row.id as ReportId,
@@ -298,7 +319,8 @@ async function mapReportRow(
 		reportedPartyDisplayName,
 		targetType,
 		targetId: row.targetId,
-		targetLabel: targetLabel(targetType, reportedPartyDisplayName),
+		targetLabel: targetLabel(targetType, reportedPartyDisplayName, reviewRemoved),
+		reviewRemoved,
 		reason: row.reason as ReportReason,
 		reasonLabel: REPORT_REASON_LABELS[row.reason as ReportReason],
 		freeText: row.freeText,
@@ -374,7 +396,7 @@ export async function getReportsQueueStats(db: Database, now: Date): Promise<Rep
 		.where(eq(reports.status, 'open'));
 
 	if (rows.length === 0) {
-		return { openCount: 0, avgAgeHours: null, maxAgeHours: null };
+		return { openCount: 0, avgAgeHours: null, maxAgeHours: null, overdueCount: 0 };
 	}
 
 	const ages = rows.map((row) => queueAgeHours(row.createdAt, now));
@@ -382,7 +404,8 @@ export async function getReportsQueueStats(db: Database, now: Date): Promise<Rep
 	return {
 		openCount: rows.length,
 		avgAgeHours: total / rows.length,
-		maxAgeHours: Math.max(...ages)
+		maxAgeHours: Math.max(...ages),
+		overdueCount: rows.filter((row) => isQueueAgeOverdue(row.createdAt, now)).length
 	};
 }
 
@@ -421,4 +444,300 @@ export async function countModerationActionsForTarget(
 			and(eq(moderationActions.targetType, targetType), eq(moderationActions.targetId, targetId))
 		);
 	return rows.length;
+}
+
+export const REPORT_CASE_PAGE_SIZE = 25;
+
+export type OpenReportCaseMember = {
+	reportId: ReportId;
+	reporterId: UserId;
+	reporterDisplayName: string;
+	reason: ReportReason;
+	reasonLabel: string;
+	freeText: string | null;
+	createdAt: string;
+	queueAgeLabel: string;
+};
+
+export type OpenReportCase = {
+	targetType: ReportTargetType;
+	targetId: string;
+	targetLabel: string;
+	reportedPartyDisplayName: string;
+	reviewRemoved: boolean;
+	openCount: number;
+	reasonLabels: string[];
+	oldestCreatedAt: string;
+	queueAgeLabel: string;
+	overdue: boolean;
+	severity: number;
+	historySummary: string;
+	priorReports: ReportHistoryItem[];
+	members: OpenReportCaseMember[];
+	primaryReportId: ReportId;
+};
+
+export type OpenReportCaseQuery = {
+	page: number;
+	reason: ReportReason | null;
+	sort: 'oldest' | 'newest' | 'severity';
+	search: string;
+	pageSize?: number;
+};
+
+export type OpenReportCasePage = {
+	cases: OpenReportCase[];
+	totalCases: number;
+	totalReports: number;
+	page: number;
+	pageCount: number;
+};
+
+type OpenReportRow = {
+	id: string;
+	reporterId: string;
+	targetType: string;
+	targetId: string;
+	reason: string;
+	freeText: string | null;
+	metadata: unknown;
+	createdAt: Date;
+};
+
+function groupOpenReports(rows: OpenReportRow[], now: Date) {
+	const groups = new Map<string, OpenReportRow[]>();
+	for (const row of rows) {
+		const key = reportCaseKey(row);
+		const list = groups.get(key);
+		if (list) list.push(row);
+		else groups.set(key, [row]);
+	}
+	return [...groups.entries()].map(([key, members]) => {
+		const oldest = members.reduce(
+			(min, row) => (row.createdAt < min ? row.createdAt : min),
+			members[0]!.createdAt
+		);
+		const newest = members.reduce(
+			(max, row) => (row.createdAt > max ? row.createdAt : max),
+			members[0]!.createdAt
+		);
+		return {
+			key,
+			members,
+			oldest,
+			newest,
+			severity: reportCaseSeverity(
+				members.map((row) => row.reason as ReportReason),
+				oldest,
+				now
+			)
+		};
+	});
+}
+
+async function historicalReports(
+	db: Database,
+	targetType: string,
+	targetId: string
+): Promise<ReportHistoryItem[]> {
+	const rows = await db
+		.select()
+		.from(reports)
+		.where(
+			and(
+				eq(reports.targetType, targetType),
+				eq(reports.targetId, targetId),
+				ne(reports.status, 'open')
+			)
+		)
+		.orderBy(asc(reports.createdAt));
+	return rows.map((row) => ({
+		reportId: row.id as ReportId,
+		reason: row.reason as ReportReason,
+		reasonLabel: REPORT_REASON_LABELS[row.reason as ReportReason],
+		status: row.status as ReportHistoryItem['status'],
+		createdAt: row.createdAt.toISOString()
+	}));
+}
+
+async function hydrateOpenReportCase(
+	db: Database,
+	members: OpenReportRow[],
+	now: Date,
+	severity: number
+): Promise<OpenReportCase> {
+	const oldestRow = members.reduce((oldest, row) =>
+		row.createdAt < oldest.createdAt ? row : oldest
+	);
+	const targetType = oldestRow.targetType as ReportTargetType;
+	const reported = await resolveReportedParty(
+		db,
+		targetType,
+		oldestRow.targetId,
+		oldestRow.reporterId as UserId
+	);
+	const names = new Map<string, string>();
+	const hydrated: OpenReportCaseMember[] = [];
+	for (const row of [...members].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) {
+		let reporterDisplayName = names.get(row.reporterId);
+		if (!reporterDisplayName) {
+			const identity = await getDisplayIdentity(db, row.reporterId as UserId);
+			reporterDisplayName = identity.displayName;
+			names.set(row.reporterId, reporterDisplayName);
+		}
+		hydrated.push({
+			reportId: row.id as ReportId,
+			reporterId: row.reporterId as UserId,
+			reporterDisplayName,
+			reason: row.reason as ReportReason,
+			reasonLabel: REPORT_REASON_LABELS[row.reason as ReportReason],
+			freeText: row.freeText,
+			createdAt: row.createdAt.toISOString(),
+			queueAgeLabel: formatQueueAge(row.createdAt, now)
+		});
+	}
+	const priorReports = await historicalReports(db, oldestRow.targetType, oldestRow.targetId);
+	const reasonLabels = [...new Set(hydrated.map((member) => member.reasonLabel))];
+	return {
+		targetType,
+		targetId: oldestRow.targetId,
+		targetLabel: targetLabel(targetType, reported.displayName, reported.reviewRemoved === true),
+		reportedPartyDisplayName: reported.displayName,
+		reviewRemoved: reported.reviewRemoved === true,
+		openCount: hydrated.length,
+		reasonLabels,
+		oldestCreatedAt: oldestRow.createdAt.toISOString(),
+		queueAgeLabel: formatQueueAge(oldestRow.createdAt, now),
+		overdue: isQueueAgeOverdue(oldestRow.createdAt, now),
+		severity,
+		historySummary: historySummary(priorReports),
+		priorReports,
+		members: hydrated,
+		primaryReportId: oldestRow.id as ReportId
+	};
+}
+
+async function caseMatchesSearch(
+	db: Database,
+	group: ReturnType<typeof groupOpenReports>[number],
+	search: string
+): Promise<boolean> {
+	const needle = search.toLowerCase();
+	if (
+		group.members.some(
+			(row) =>
+				row.id.toLowerCase().includes(needle) ||
+				row.targetId.toLowerCase().includes(needle) ||
+				(row.freeText ?? '').toLowerCase().includes(needle)
+		)
+	) {
+		return true;
+	}
+	if (/^[0-9a-f-]{8,}$/i.test(search.trim())) return false;
+	const sample = group.members[0]!;
+	const reported = await resolveReportedParty(
+		db,
+		sample.targetType as ReportTargetType,
+		sample.targetId,
+		sample.reporterId as UserId
+	);
+	if (reported.displayName.toLowerCase().includes(needle)) return true;
+	const reporterIds = [...new Set(group.members.map((row) => row.reporterId))];
+	for (const reporterId of reporterIds) {
+		const identity = await getDisplayIdentity(db, reporterId as UserId);
+		if (identity.displayName.toLowerCase().includes(needle)) return true;
+	}
+	return group.members.some((row) =>
+		REPORT_REASON_LABELS[row.reason as ReportReason].toLowerCase().includes(needle)
+	);
+}
+
+/** Open reports grouped by target so one decision can cover every open report on that target. */
+export async function listOpenReportCases(
+	db: Database,
+	now: Date,
+	query: OpenReportCaseQuery
+): Promise<OpenReportCasePage> {
+	const openRows = await db
+		.select({
+			id: reports.id,
+			reporterId: reports.reporterId,
+			targetType: reports.targetType,
+			targetId: reports.targetId,
+			reason: reports.reason,
+			freeText: reports.freeText,
+			metadata: reports.metadata,
+			createdAt: reports.createdAt
+		})
+		.from(reports)
+		.where(eq(reports.status, 'open'));
+
+	let groups = keepReportCasesForReason(groupOpenReports(openRows, now), query.reason);
+	groups.sort((a, b) => {
+		if (query.sort === 'severity') {
+			return b.severity - a.severity || a.oldest.getTime() - b.oldest.getTime();
+		}
+		if (query.sort === 'newest') {
+			return b.newest.getTime() - a.newest.getTime() || a.key.localeCompare(b.key);
+		}
+		return a.oldest.getTime() - b.oldest.getTime() || a.key.localeCompare(b.key);
+	});
+
+	const search = query.search.trim();
+	if (search) {
+		const matched = [];
+		for (const group of groups) {
+			if (await caseMatchesSearch(db, group, search)) matched.push(group);
+		}
+		groups = matched;
+	}
+
+	const totalCases = groups.length;
+	const totalReports = groups.reduce((sum, group) => sum + group.members.length, 0);
+	const pageSize = Math.min(
+		REPORT_CASE_PAGE_SIZE,
+		Math.max(1, Math.trunc(query.pageSize ?? REPORT_CASE_PAGE_SIZE) || REPORT_CASE_PAGE_SIZE)
+	);
+	const pageCount = Math.max(1, Math.ceil(totalCases / pageSize));
+	const page = Math.min(Math.max(1, Math.trunc(query.page) || 1), pageCount);
+	const slice = groups.slice((page - 1) * pageSize, page * pageSize);
+	const cases: OpenReportCase[] = [];
+	for (const group of slice) {
+		cases.push(await hydrateOpenReportCase(db, group.members, now, group.severity));
+	}
+	return { cases, totalCases, totalReports, page, pageCount };
+}
+
+export async function findOpenReportCaseByMember(
+	db: Database,
+	reportId: ReportId,
+	now: Date
+): Promise<OpenReportCase | null> {
+	const open = await findOpenReport(db, reportId);
+	if (!open) return null;
+	const rows = await db
+		.select({
+			id: reports.id,
+			reporterId: reports.reporterId,
+			targetType: reports.targetType,
+			targetId: reports.targetId,
+			reason: reports.reason,
+			freeText: reports.freeText,
+			metadata: reports.metadata,
+			createdAt: reports.createdAt
+		})
+		.from(reports)
+		.where(
+			and(
+				eq(reports.status, 'open'),
+				eq(reports.targetType, open.targetType),
+				eq(reports.targetId, open.targetId)
+			)
+		);
+	if (rows.length === 0) return null;
+	const group = groupOpenReports(rows, now).find((candidate) =>
+		candidate.members.some((row) => row.id === reportId)
+	);
+	if (!group) return null;
+	return hydrateOpenReportCase(db, group.members, now, group.severity);
 }

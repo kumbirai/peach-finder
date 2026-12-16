@@ -72,7 +72,7 @@ test.describe('US-PRIV-02 my address is not in the system', () => {
 		).toBeVisible();
 
 		await signInAsSeedProvider(page);
-		await page.goto('/provider/onboarding?step=area');
+		await page.goto('/provider/onboarding?step=area&edit=1');
 		await expect(page.getByRole('heading', { name: 'Confirm your general area' })).toBeVisible({
 			timeout: 15_000
 		});
@@ -144,7 +144,7 @@ test.describe('US-PRIV-02 my address is not in the system', () => {
 		expect(serious).toEqual([]);
 
 		await signInAsSeedProvider(page);
-		await page.goto('/provider/onboarding?step=area');
+		await page.goto('/provider/onboarding?step=area&edit=1');
 		await expect(page.getByRole('heading', { name: 'Confirm your general area' })).toBeVisible({
 			timeout: 15_000
 		});

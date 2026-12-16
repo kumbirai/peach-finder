@@ -22,35 +22,27 @@
 
 	const activityLabel = $derived(formatThreadActivityTime(lastActivityAt));
 	const isUnread = $derived(unreadCount > 0);
-	const elementId = $props.id();
 </script>
 
-<li class="thread-item">
-	<a
-		class="thread-link"
-		class:unread={isUnread}
-		href="/messages/{threadId}"
-		aria-labelledby={`${elementId}-heading ${elementId}-summary`}
-		data-testid="thread-list-item"
-	>
-		<Card>
-			<div class="layout">
-				<Avatar name={counterpartName} photoUrl={counterpartPhotoUrl} />
-				<div class="text">
-					<div class="row" id={`${elementId}-heading`}>
-						<p class="counterpart">{counterpartName}</p>
-						<time class="time label" datetime={lastActivityAt}>{activityLabel}</time>
-					</div>
-					<div class="row preview-row" id={`${elementId}-summary`}>
-						<p class="preview">{lastMessagePreview}</p>
-						{#if isUnread}
-							<UnreadBadge count={unreadCount} label="unread messages" />
-						{/if}
-					</div>
+<li class="thread-item" class:unread={isUnread}>
+	<!-- The card is the link. An article inside an anchor is omitted from the link's accessible name. -->
+	<Card href="/messages/{threadId}" testId="thread-list-item">
+		<div class="layout">
+			<Avatar name={counterpartName} photoUrl={counterpartPhotoUrl} />
+			<div class="text">
+				<div class="row">
+					<p class="counterpart">{counterpartName}</p>
+					<time class="time label" datetime={lastActivityAt}>{activityLabel}</time>
+				</div>
+				<div class="row preview-row">
+					<p class="preview">{lastMessagePreview}</p>
+					{#if isUnread}
+						<UnreadBadge count={unreadCount} label="unread messages" />
+					{/if}
 				</div>
 			</div>
-		</Card>
-	</a>
+		</div>
+	</Card>
 </li>
 
 <style>
@@ -104,22 +96,18 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	.thread-link {
-		display: block;
-		min-inline-size: 0;
-		overflow: hidden;
+	.thread-item :global(a.card) {
 		color: inherit;
 		text-decoration: none;
-		border-radius: var(--radius-lg);
 	}
-	.thread-link:focus-visible {
+	.thread-item :global(a.card:focus-visible) {
 		outline: 2px solid var(--color-peach-deep);
 		outline-offset: 2px;
 	}
-	.thread-link.unread .counterpart {
+	.thread-item.unread .counterpart {
 		color: var(--color-ink);
 	}
-	.thread-link.unread .preview {
+	.thread-item.unread .preview {
 		color: var(--color-ink);
 		font-weight: 600;
 	}

@@ -29,7 +29,12 @@ import { stripForbiddenExportKeys } from './infra/export-sanitize';
 import { publish } from '../../shared/outbox';
 import { asInstant, type Clock } from '../../shared/clock';
 import type { AuthContext } from '../../shared/auth-context';
-import { parseMapsTo, LEXICON_ENTRY_TYPES, type LexiconEntryType } from '../discovery-search';
+import {
+	parseMapsTo,
+	synonymPointsAtItself,
+	LEXICON_ENTRY_TYPES,
+	type LexiconEntryType
+} from '../discovery-search';
 import { exportFor as identityExportFor } from '../identity-and-access';
 import * as providerProfile from '../provider-profile';
 import * as providerAvailability from '../provider-availability';
@@ -56,11 +61,13 @@ export {
 export { CONFIG_KEYS, CONFIG_DEFAULTS, isConfigKey, type ConfigKey };
 export {
 	isValidAuditCursor,
+	listRecentAuditEntries,
 	readAuditLog,
 	type AuditLogEntryDto,
 	type AuditLogFilters,
 	type ReadAuditLogOptions,
-	type ReadAuditLogResult
+	type ReadAuditLogResult,
+	type RecentAuditQuery
 } from './infra/read-audit-log';
 
 const SAFETY_SANITIZE: sanitizeHtml.IOptions = {
@@ -452,6 +459,12 @@ export async function createLexiconEntry(
 			issues: [{ path: 'mapsTo', message: 'That mapping does not match this entry type.' }]
 		});
 	}
+	if (input.entryType === 'synonym' && synonymPointsAtItself(input.term, maps.data)) {
+		return Err({
+			kind: 'validation_failed',
+			issues: [{ path: 'mapsTo', message: 'A synonym cannot point at itself.' }]
+		});
+	}
 	const id = newId<'LexiconEntryId'>();
 	await db.transaction(async (tx) => {
 		await tx.insert(lexiconEntries).values({
@@ -495,6 +508,8 @@ export async function updateLexiconEntry(
 	const row = existing[0];
 	if (!row) return Err({ kind: 'not_found', resource: 'lexicon_entry' });
 	const entryType = (input.entryType ?? row.entryType) as LexiconEntryType;
+	const term = input.term ?? row.term;
+	let mapsTo = row.mapsTo;
 	if (input.mapsTo !== undefined) {
 		const maps = parseMapsTo(entryType, input.mapsTo);
 		if (!maps.success) {
@@ -503,14 +518,21 @@ export async function updateLexiconEntry(
 				issues: [{ path: 'mapsTo', message: 'That mapping does not match this entry type.' }]
 			});
 		}
+		mapsTo = maps.data;
+	}
+	if (entryType === 'synonym' && synonymPointsAtItself(term, mapsTo)) {
+		return Err({
+			kind: 'validation_failed',
+			issues: [{ path: 'mapsTo', message: 'A synonym cannot point at itself.' }]
+		});
 	}
 	await db.transaction(async (tx) => {
 		await tx
 			.update(lexiconEntries)
 			.set({
-				term: input.term ?? row.term,
+				term,
 				entryType,
-				mapsTo: input.mapsTo ?? row.mapsTo,
+				mapsTo,
 				isActive: input.isActive ?? row.isActive,
 				updatedAt: new Date()
 			})

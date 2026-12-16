@@ -102,6 +102,10 @@
 		background: var(--color-blush);
 		border-radius: var(--radius-md);
 	}
+	/* peach-deep on blush is 4.45:1; the hover token clears 4.5:1 for the ghost back link. */
+	.panel :global(.btn-ghost) {
+		color: var(--color-peach-deep-hover);
+	}
 	.panel p {
 		margin: 0;
 		color: var(--color-stone);

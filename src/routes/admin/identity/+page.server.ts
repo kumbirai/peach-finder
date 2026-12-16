@@ -9,6 +9,7 @@ import {
 } from '$lib/server/modules/trust-and-safety';
 import type { Role } from '$lib/server/shared/auth-context';
 import { asId } from '$lib/server/shared/ids';
+import { identityCaseId, identityCaseIdError } from './case-id';
 
 export const _requiredRole: Role = 'admin';
 
@@ -26,10 +27,19 @@ export const actions: Actions = {
 	approve: async ({ request, locals }) => {
 		const form = await request.formData();
 		const caseId = String(form.get('caseId') ?? '');
-		if (!caseId) return fail(422, { message: 'Missing case.' });
+		const verifiedCaseId = identityCaseId(caseId);
+		if (!verifiedCaseId) {
+			return fail(422, { message: identityCaseIdError(caseId) ?? 'Missing case.' });
+		}
+		if (form.get('documentsViewed') !== 'yes' || form.get('checklistComplete') !== 'yes') {
+			return fail(422, {
+				message: 'Open the documents and complete the checklist before approving.',
+				caseId: verifiedCaseId
+			});
+		}
 
 		const result = await approveVerification(getDb(), {
-			caseId: asId<'VerificationCaseId'>(caseId),
+			caseId: asId<'VerificationCaseId'>(verifiedCaseId),
 			adminId: locals.auth.userId!,
 			reason: String(form.get('reason') ?? '').trim() || null,
 			idempotencyKey: request.headers.get('Idempotency-Key'),
@@ -47,11 +57,20 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const caseId = String(form.get('caseId') ?? '');
 		const reason = String(form.get('reason') ?? '').trim();
-		if (!caseId) return fail(422, { message: 'Missing case.' });
-		if (!reason) return fail(422, { message: 'Enter a rejection reason shown to the provider.' });
+		const verifiedCaseId = identityCaseId(caseId);
+		if (!verifiedCaseId) {
+			return fail(422, { message: identityCaseIdError(caseId) ?? 'Missing case.' });
+		}
+		if (!reason) {
+			return fail(422, {
+				message: 'Enter a rejection reason shown to the provider.',
+				fieldErrors: { reason: 'Enter a rejection reason shown to the provider.' },
+				caseId: verifiedCaseId
+			});
+		}
 
 		const result = await rejectVerification(getDb(), {
-			caseId: asId<'VerificationCaseId'>(caseId),
+			caseId: asId<'VerificationCaseId'>(verifiedCaseId),
 			adminId: locals.auth.userId!,
 			reason,
 			idempotencyKey: request.headers.get('Idempotency-Key'),

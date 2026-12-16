@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { waitForAppReady } from './app-ready';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import {
 	SEED_DUAL_ROLE_EMAIL,
@@ -8,25 +9,12 @@ import {
 } from '../../scripts/seed-core';
 
 async function expectDualRoleProviderInboxPreview(page: import('@playwright/test').Page) {
-	await expect
-		.poll(
-			async () => {
-				const res = await page.request.get('/api/messaging/threads?audience=provider');
-				if (!res.ok()) return false;
-				const body = (await res.json()) as {
-					data: { threads: Array<{ lastMessagePreview: string }> };
-				};
-				return body.data.threads.some((thread) =>
-					thread.lastMessagePreview.includes('Swedish massage')
-				);
-			},
-			{ timeout: 15_000 }
-		)
-		.toBe(true);
-
+	await waitForAppReady(page);
 	const inbox = page.locator('section').filter({
 		has: page.getByRole('heading', { name: 'Messages from seekers' })
 	});
+	// Unread threads lead the three-row preview, so the seeded message sits behind View all
+	// once later suites have filled the inbox. Click only after hydration or the handler is dropped.
 	const viewAll = inbox.getByRole('button', { name: /View all messages/i });
 	if (await viewAll.isVisible().catch(() => false)) {
 		await viewAll.click();

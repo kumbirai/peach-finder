@@ -1,12 +1,17 @@
 <script lang="ts">
-	let { title = 'peach·finder Admin' }: { title?: string } = $props();
+	let {
+		title = 'peach·finder Admin',
+		showSignOut = true
+	}: { title?: string; showSignOut?: boolean } = $props();
 </script>
 
 <header class="strip" data-admin-ink-strip>
-	<span class="mark">{title}</span>
-	<form method="POST" action="/api/identity/logout?returnTo=/admin/login">
-		<button type="submit" class="sign-out">Sign out</button>
-	</form>
+	<a class="mark" href="/admin">{title}</a>
+	{#if showSignOut}
+		<form method="POST" action="/api/identity/logout?returnTo=/admin/login">
+			<button type="submit" class="sign-out">Sign out</button>
+		</form>
+	{/if}
 </header>
 
 <style>
@@ -26,15 +31,16 @@
 
 	.mark {
 		color: var(--color-paper);
+		text-decoration: none;
+		min-height: 44px;
+		display: inline-flex;
+		align-items: center;
+	}
+	.mark:focus-visible {
+		outline: 2px solid var(--color-paper);
+		outline-offset: 2px;
 	}
 
-	@media (max-width: 560px) {
-		.strip {
-			flex-direction: column;
-			align-items: flex-start;
-			gap: 2px;
-		}
-	}
 	.strip form {
 		margin: 0;
 	}

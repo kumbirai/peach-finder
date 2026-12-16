@@ -6,6 +6,7 @@
 		photo,
 		reload = false,
 		fill = false,
+		testId,
 		children
 	}: {
 		href?: string;
@@ -14,17 +15,24 @@
 		reload?: boolean;
 		/** Stretch to the grid row and lay the body out as a column, so a trailing action aligns. */
 		fill?: boolean;
+		testId?: string;
 		children: Snippet;
 	} = $props();
 </script>
 
 {#if href}
-	<a class="card" class:card--fill={fill} {href} data-sveltekit-reload={reload ? '' : undefined}>
+	<a
+		class="card"
+		class:card--fill={fill}
+		{href}
+		data-testid={testId}
+		data-sveltekit-reload={reload ? '' : undefined}
+	>
 		{#if photo}{@render photo()}{/if}
 		<div class="card-body">{@render children()}</div>
 	</a>
 {:else}
-	<article class="card" class:card--fill={fill}>
+	<article class="card" class:card--fill={fill} data-testid={testId}>
 		{#if photo}{@render photo()}{/if}
 		<div class="card-body">{@render children()}</div>
 	</article>

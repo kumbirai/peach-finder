@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD } from '../../scripts/seed-core';
+import { waitForAppReady } from './app-ready';
 
 export async function signInAdminViaLoginForm(
 	page: Page,
@@ -9,12 +10,13 @@ export async function signInAdminViaLoginForm(
 	const password = input.password ?? SEED_ADMIN_PASSWORD;
 	const returnTo = input.returnTo ?? '/admin';
 	await page.goto(`/admin/login?returnTo=${encodeURIComponent(returnTo)}`);
+	await waitForAppReady(page);
 	await expect(page.getByRole('heading', { name: 'Admin sign in' })).toBeVisible();
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill(password);
 
 	await page.getByRole('button', { name: 'Continue' }).click();
-	await expect(page.locator('input[name="totpCode"]')).toBeVisible();
+	await expect(page.locator('input[name="totpCode"]')).toBeVisible({ timeout: 15_000 });
 
 	const totp = await page.request.get(
 		`/api/dev/admin-totp-code?email=${encodeURIComponent(email)}`
@@ -23,7 +25,10 @@ export async function signInAdminViaLoginForm(
 	const { code } = (await totp.json()) as { code: string };
 	expect(code.length).toBeGreaterThan(0);
 
+	const signedIn = (url: URL) => url.pathname + url.search === returnTo;
+	// A complete authenticator code submits itself. The Verify button then
+	// disables and leaves the document, so a click on it waits out the test.
+	const arrived = page.waitForURL(signedIn, { timeout: 15_000 });
 	await page.locator('input[name="totpCode"]').fill(code);
-	await page.getByRole('button', { name: 'Verify' }).click();
-	await expect(page).toHaveURL((url) => url.pathname + url.search === returnTo);
+	await arrived;
 }

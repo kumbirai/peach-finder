@@ -80,17 +80,9 @@ test.describe('US-BILL-01 a free period I can trust (live stack)', () => {
 		const dispatchBody = (await dispatchRes.json()) as { data: { sent: number } };
 		expect(dispatchBody.data.sent).toBeGreaterThanOrEqual(1);
 
-		let found = false;
-		for (let attempt = 0; attempt < 5 && !found; attempt++) {
-			const notifRes = await page.request.get('/api/notifications/in-app');
-			expect(notifRes.ok()).toBeTruthy();
-			const notifBody = (await notifRes.json()) as {
-				data: Array<{ category: string; title: string }>;
-			};
-			found = notifBody.data.some((n) => n.category === 'billing_trial_ending');
-		}
-		expect(found).toBeTruthy();
-
+		// The recent in-app feed is capped and ordered newest-first. This reminder is stamped
+		// with the simulated clock, so later suite notifications hide it there. The dashboard
+		// banner loads the unread row by category.
 		await page.reload();
 		await expect(page.getByTestId('trial-ending-notification-banner')).toBeVisible({
 			timeout: 15_000

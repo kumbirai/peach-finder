@@ -21,14 +21,11 @@ export async function seedProvider(
 	await ctx.page.goto('/provider/dashboard');
 	await expect(ctx.page).toHaveURL(/\/provider\/dashboard/, { timeout: 15_000 });
 	const toggle = ctx.page.getByTestId('availability-toggle');
-	if (await toggle.isVisible()) {
-		const checked = await toggle.getAttribute('aria-checked');
-		if (checked !== 'true') {
-			await toggle.click();
-			await expect(toggle).toHaveAttribute('aria-checked', 'true', { timeout: 15_000 });
-		}
-	} else {
-		ctx.markPartial('availability toggle missing on dashboard');
+	await expect(toggle).toBeVisible({ timeout: 15_000 });
+	if ((await toggle.getAttribute('data-available')) !== 'true') {
+		await toggle.click();
+		await expect(toggle).toHaveAttribute('data-available', 'true', { timeout: 15_000 });
+		await expect(toggle).toHaveAttribute('aria-busy', 'false');
 	}
 
 	const meRes = await ctx.page.request.get('/api/provider/me/profile');

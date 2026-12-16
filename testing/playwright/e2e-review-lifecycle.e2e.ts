@@ -72,17 +72,17 @@ test.describe('US-REV-01 leave a review that counts', () => {
 		);
 		await expect(page.getByTestId('review-compose-form')).toHaveCount(0);
 
+		await assertPrimaryListingLive(page.request);
+		const axe = await new AxeBuilder({ page }).include('[data-testid="review-panel"]').analyze();
+		const serious = axe.violations.filter((v) => ['critical', 'serious'].includes(v.impact ?? ''));
+		expect(serious).toEqual([]);
+
 		// The profile explains the same reason in place instead of linking to a dead end (H-13).
 		await page.goto(`/provider/${SEED_REV_PROVIDER_PROFILE_ID}`);
 		await expect(page.getByTestId('profile-review-ineligible')).toHaveText(
 			SEED_REV_INELIGIBLE_REASON
 		);
 		await expect(page.getByRole('link', { name: 'Write a review' })).toHaveCount(0);
-
-		await assertPrimaryListingLive(page.request);
-		const axe = await new AxeBuilder({ page }).include('[data-testid="review-panel"]').analyze();
-		const serious = axe.violations.filter((v) => ['critical', 'serious'].includes(v.impact ?? ''));
-		expect(serious).toEqual([]);
 
 		await context.close();
 	});

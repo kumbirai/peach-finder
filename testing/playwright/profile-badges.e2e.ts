@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { SEED_CORE_PRIMARY_PROFILE_ID } from '../../scripts/seed-core';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import { BADGE_EXPLANATIONS, SAFETY_PAGE_PATH } from '../../src/lib/trust-badges';
+import { waitForAppReady } from './app-ready';
 
 const NOMSA_PROFILE_ID = '01900000-0000-7000-8000-000000000104';
 
@@ -36,6 +37,7 @@ test.describe('US-VIEW-04 badges that explain themselves', () => {
 	test('TC-VIEW-04b: tap reveals explanation and badge links to safety page', async ({ page }) => {
 		await page.goto(`/provider/${NOMSA_PROFILE_ID}`);
 		await expect(page.getByTestId('profile-view')).toBeVisible({ timeout: 15_000 });
+		await waitForAppReady(page);
 		const verified = page.getByTestId('profile-trust-badges').getByTestId('trust-badge-verified');
 		await expect(verified).toHaveAttribute('href', SAFETY_PAGE_PATH);
 

@@ -53,6 +53,7 @@ export {
 } from './domain/active-this-week';
 export {
 	listIdentityQueue,
+	listIdentityAttention,
 	getIdentityQueueStats,
 	type IdentityQueueItem,
 	type IdentityQueueStats
@@ -84,6 +85,13 @@ export {
 	getReportContext,
 	findOpenReport,
 	countModerationActionsForTarget,
+	listOpenReportCases,
+	findOpenReportCaseByMember,
+	REPORT_CASE_PAGE_SIZE,
+	type OpenReportCase,
+	type OpenReportCaseMember,
+	type OpenReportCaseQuery,
+	type OpenReportCasePage,
 	type ReportQueueItem,
 	type ReportsQueueStats,
 	type ReportHistoryItem

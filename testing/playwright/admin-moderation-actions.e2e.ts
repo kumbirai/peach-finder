@@ -69,6 +69,7 @@ test.describe('US-ADMIN-04 the only hands that take content down', () => {
 		await page.context().addCookies(storage.cookies);
 
 		await page.goto('/admin/moderation');
+		await waitForAppReady(page);
 		await expect(page.getByTestId('admin-moderation-panel')).toBeVisible();
 
 		await page.getByLabel('Provider profile ID').fill(SEED_CORE_PRIMARY_PROFILE_ID);
@@ -78,6 +79,48 @@ test.describe('US-ADMIN-04 the only hands that take content down', () => {
 
 		const stillLive = await request.get(`/api/provider/profile/${SEED_CORE_PRIMARY_PROFILE_ID}`);
 		expect(stillLive.ok()).toBeTruthy();
+		await assertSearchContainsProfile(request, SEED_CORE_PRIMARY_PROFILE_ID, '?q=deep+tissue');
+	});
+
+	test('moderation panel refuses an unknown ID and never confirms on a stale preview', async ({
+		page,
+		request
+	}) => {
+		await signInAdmin(request);
+		const storage = await request.storageState();
+		await page.context().addCookies(storage.cookies);
+
+		await page.goto('/admin/moderation');
+		await waitForAppReady(page);
+
+		const unknownId = '01900000-0000-7000-8000-00000000dead';
+		await page.getByLabel('Provider profile ID').fill(unknownId);
+		await page.getByLabel('Reason').fill('Checking an ID that does not exist.');
+		await page.getByRole('button', { name: 'Record action' }).click();
+		await expect(page.getByText('No provider profile matches this ID.')).toBeVisible();
+		await expect(page.getByTestId('moderation-confirm')).toHaveCount(0);
+
+		const missingReview = await request.get(
+			`/admin/api/trust/moderation/preview?action=remove_review&targetId=${unknownId}`
+		);
+		expect(missingReview.status()).toBe(404);
+
+		await page.getByLabel('Provider profile ID').fill(SEED_CORE_PRIMARY_PROFILE_ID);
+		await page.getByRole('button', { name: 'Look up this ID' }).click();
+		await expect(page.getByTestId('moderation-target-preview')).toBeVisible();
+		await page.getByRole('button', { name: 'Record action' }).click();
+		await expect(page.getByTestId('moderation-confirm')).toBeVisible();
+
+		await page.getByLabel('Action').selectOption('suspend');
+		await expect(page.getByTestId('moderation-target-preview')).toHaveCount(0);
+		await expect(page.getByTestId('moderation-confirm')).toHaveCount(0);
+
+		await page.getByLabel('Action').selectOption('unpublish');
+		await page.getByLabel('Provider profile ID').fill(unknownId);
+		await page.getByLabel('Provider profile ID').press('Enter');
+		await expect(page.getByText('No provider profile matches this ID.')).toBeVisible();
+		await expect(page.getByTestId('moderation-confirm')).toHaveCount(0);
+
 		await assertSearchContainsProfile(request, SEED_CORE_PRIMARY_PROFILE_ID, '?q=deep+tissue');
 	});
 
@@ -185,7 +228,7 @@ test.describe('US-ADMIN-04 the only hands that take content down', () => {
 		await expect(seedRow).toBeVisible();
 		await expect(seedRow.getByTestId('moderation-action-picker')).toBeVisible();
 		await expect(seedRow.getByTestId('moderation-action-note')).toContainText(
-			'moderation-action picker'
+			'Choose what happens to the reported party'
 		);
 
 		const detail = await request.get(`/admin/api/trust/reports/${SEED_REPORT_OLD_OPEN_ID}`);

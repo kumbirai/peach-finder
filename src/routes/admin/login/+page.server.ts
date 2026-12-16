@@ -3,11 +3,16 @@ import type { Role } from '$lib/server/shared/auth-context';
 import { getDb } from '$lib/server/db';
 import { bucketSpec, consumeRateLimit } from '$lib/server/shared/rate-limit';
 import { rateLimitMessage } from '$lib/server/shared/rate-limit-message';
+import { maskEmail } from '$lib/admin/mask-email';
+import { clientAddressFrom } from '$lib/server/shared/client-address';
+import { firstAdminAuthCode } from './auth-code';
+import { adminTotpRetry } from './login-step';
 import {
 	ADMIN_IDLE_MS,
 	clearAdminLoginChallenge,
 	completeAdminLogin,
 	issueAdminLoginChallenge,
+	pendingAdminTotpEnrollment,
 	readAdminLoginChallenge,
 	safeReturnPath,
 	setSessionCookie,
@@ -34,12 +39,22 @@ export function load({ locals, url }) {
 	return { returnTo };
 }
 
-function clientIp(request: Request): string {
-	return request.headers.get('cf-connecting-ip') ?? '127.0.0.1';
+function clientIp(request: Request, getClientAddress: () => string): string {
+	return clientAddressFrom(request.headers.get('cf-connecting-ip'), getClientAddress);
+}
+
+async function setupQrImageUrl(otpauthUrl: string): Promise<string | undefined> {
+	// Served as an image, so the markup never interprets generated SVG.
+	try {
+		const svg = await totpSetupQrSvg(otpauthUrl);
+		return `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
+	} catch {
+		return undefined;
+	}
 }
 
 export const actions: Actions = {
-	password: async ({ request, cookies, url }) => {
+	password: async ({ request, cookies, url, getClientAddress }) => {
 		const db = getDb();
 		const now = new Date();
 		const data = await request.formData();
@@ -48,15 +63,29 @@ export const actions: Actions = {
 		const limited =
 			process.env.ALLOW_DEV_HELPERS === '1'
 				? { ok: true as const, value: undefined }
-				: await consumeRateLimit(db, bucketSpec('auth_login'), `ip:${clientIp(request)}`, now);
+				: await consumeRateLimit(
+						db,
+						bucketSpec('auth_login'),
+						`ip:${clientIp(request, getClientAddress)}`,
+						now
+					);
 		if (!limited.ok) {
 			return fail(429, { message: rateLimitMessage(limited.error) });
 		}
 
-		const result = await verifyAdminPassword(db, {
-			email: String(data.get('email') ?? ''),
-			password: String(data.get('password') ?? '')
-		});
+		const email = String(data.get('email') ?? '').trim();
+		const password = String(data.get('password') ?? '');
+		const fieldErrors: { email?: string; password?: string } = {};
+		if (!email) fieldErrors.email = 'Enter your email.';
+		if (!password) fieldErrors.password = 'Enter your password.';
+		if (fieldErrors.email || fieldErrors.password) {
+			return fail(422, {
+				fieldErrors,
+				message: fieldErrors.email ?? fieldErrors.password
+			});
+		}
+
+		const result = await verifyAdminPassword(db, { email, password });
 
 		if (!result.ok) {
 			return fail(403, { message: 'Invalid email or password.' });
@@ -76,17 +105,11 @@ export const actions: Actions = {
 				now,
 				secure
 			);
-			// Served as an image, so the markup never interprets generated SVG.
-			let qrImageUrl: string | undefined;
-			try {
-				const svg = await totpSetupQrSvg(result.value.enrollment.otpauthUrl);
-				qrImageUrl = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
-			} catch {
-				qrImageUrl = undefined;
-			}
+			const qrImageUrl = await setupQrImageUrl(result.value.enrollment.otpauthUrl);
 			return {
 				step: 'enroll' as const,
 				returnTo,
+				maskedEmail: maskEmail(result.value.email),
 				otpauthUrl: result.value.enrollment.otpauthUrl,
 				qrImageUrl,
 				secretBase32: result.value.enrollment.secretBase32,
@@ -104,10 +127,10 @@ export const actions: Actions = {
 			now,
 			secure
 		);
-		return { step: 'totp' as const, returnTo };
+		return { step: 'totp' as const, returnTo, maskedEmail: maskEmail(result.value.email) };
 	},
 
-	totp: async ({ request, cookies, url }) => {
+	totp: async ({ request, cookies, url, getClientAddress }) => {
 		const db = getDb();
 		const now = new Date();
 		const data = await request.formData();
@@ -126,13 +149,36 @@ export const actions: Actions = {
 						`admin:${challenge.userId}`,
 						now
 					);
+		const maskedEmail = maskEmail(challenge.email);
+		const usingBackup = data.has('backupCode');
+		const pendingSetup =
+			challenge.purpose === 'enroll' && challenge.pendingSecretBase64
+				? pendingAdminTotpEnrollment(
+						challenge.email,
+						Buffer.from(challenge.pendingSecretBase64, 'base64'),
+						challenge.backupCodes ?? []
+					)
+				: null;
+		const qrImageUrl = pendingSetup ? await setupQrImageUrl(pendingSetup.otpauthUrl) : undefined;
+		const enrollmentView = pendingSetup
+			? { ...pendingSetup, ...(qrImageUrl ? { qrImageUrl } : {}) }
+			: undefined;
+		const retry = (message: string, invalidField: boolean) =>
+			adminTotpRetry({
+				usingBackup,
+				returnTo,
+				maskedEmail,
+				message,
+				invalidField,
+				...(enrollmentView ? { enrollment: enrollmentView } : {})
+			});
 		if (!limited.ok) {
-			return fail(429, { message: rateLimitMessage(limited.error) });
+			return fail(429, retry(rateLimitMessage(limited.error), false));
 		}
 
-		const code = String(data.get('totpCode') ?? data.get('backupCode') ?? '').trim();
+		const code = firstAdminAuthCode(data.get('totpCode'), data.get('backupCode'));
 		if (!code) {
-			return fail(422, { message: 'Enter your authenticator code or a backup code.' });
+			return fail(422, retry('Enter your authenticator code or a backup code.', true));
 		}
 
 		const enrollment =
@@ -146,7 +192,7 @@ export const actions: Actions = {
 		const loginInput = {
 			userId: challenge.userId,
 			code,
-			ipAddress: clientIp(request),
+			ipAddress: clientIp(request, getClientAddress),
 			userAgent: request.headers.get('user-agent'),
 			now
 		};
@@ -157,7 +203,7 @@ export const actions: Actions = {
 		);
 
 		if (!result.ok) {
-			return fail(403, { message: 'Invalid authenticator or backup code.' });
+			return fail(403, retry('Invalid authenticator or backup code.', true));
 		}
 
 		clearAdminLoginChallenge(cookies);

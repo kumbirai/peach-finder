@@ -32,12 +32,9 @@ test.describe('US-DISC-08 cards I can shortlist from', () => {
 	test('TC-DISC-08a: unavailable cards show a neutral activity signal and contact action', async ({
 		page
 	}) => {
-		await page.goto('/');
-		const unavailableCard = page
-			.locator('article.card')
-			.filter({ has: page.getByTestId('card-status') })
-			.first();
-		await expect(unavailableCard).toBeVisible();
+		await page.goto('/?q=Nomsa');
+		const unavailableCard = page.locator('article.card').filter({ hasText: 'Nomsa P.' });
+		await expect(unavailableCard).toBeVisible({ timeout: 15_000 });
 		await expect(unavailableCard.getByTestId('card-status')).toContainText(
 			/Active this week|Away right now/
 		);

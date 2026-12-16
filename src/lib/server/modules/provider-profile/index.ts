@@ -176,6 +176,7 @@ export {
 export { proposeServiceTag } from './infra/tag-proposal-commands';
 export {
 	adminCreateServiceTag,
+	adminReactivateServiceTag,
 	adminRetireServiceTag,
 	adminUpdateServiceTag,
 	listServiceTagsForAdmin

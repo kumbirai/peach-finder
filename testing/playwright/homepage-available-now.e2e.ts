@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import { registerAndPublishProvider } from './provider-session';
+import { showMoreUntil } from './show-more-until';
 import type { SearchCard } from '../../src/lib/types/discovery';
 
 async function registerDiscProvider(
@@ -54,7 +55,7 @@ test.describe('US-DISC-01 homepage available now', () => {
 		await expect(page.getByText(/Showing \d+ of \d+ therapists?/i)).toBeVisible();
 		await expect(page.locator('article.card').first()).toBeVisible();
 		await expect(page.getByRole('heading', { level: 2, name: /available now/i })).toBeVisible();
-		await expect(page.getByRole('heading', { level: 2, name: /^More therapists$/ })).toBeVisible();
+		await showMoreUntil(page, page.getByRole('heading', { level: 2, name: /^More therapists$/ }));
 		await expect(page.getByTestId('empty-search-state')).toHaveCount(0);
 	});
 

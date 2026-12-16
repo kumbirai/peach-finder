@@ -1,9 +1,37 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type APIRequestContext } from '@playwright/test';
 import {
 	SEED_DUAL_ROLE_EMAIL,
 	SEED_DUAL_ROLE_PASSWORD,
 	SEED_DUAL_ROLE_PROFILE_ID
 } from '../../scripts/seed-core';
+
+type ProjectedCard = {
+	providerProfileId: string;
+	availability: { state: string };
+};
+
+/** Default search pages at 20 and ranks available cards first, so a not-available profile is past page one once the catalog is crowded. */
+async function findProjectedCard(
+	request: APIRequestContext,
+	profileId: string
+): Promise<ProjectedCard | undefined> {
+	let cursor: string | null = null;
+	for (let pageIndex = 0; pageIndex < 20; pageIndex += 1) {
+		const params = new URLSearchParams();
+		if (cursor) params.set('cursor', cursor);
+		const search = await request.get(`/api/discovery/search${params.size ? `?${params}` : ''}`);
+		expect(search.ok(), await search.text()).toBeTruthy();
+		const body = (await search.json()) as {
+			data: ProjectedCard[];
+			meta?: { nextCursor?: string | null };
+		};
+		const card = body.data.find((item) => item.providerProfileId === profileId);
+		if (card) return card;
+		cursor = body.meta?.nextCursor ?? null;
+		if (!cursor) return undefined;
+	}
+	return undefined;
+}
 
 test.describe('LLD §2.4 availability projection repair', () => {
 	test('dashboard set-available survives a corrupted projection after reconcile', async ({
@@ -30,14 +58,8 @@ test.describe('LLD §2.4 availability projection repair', () => {
 		const setRes = await page.request.post('/api/availability/status');
 		expect(setRes.ok(), await setRes.text()).toBeTruthy();
 
-		const live = await page.request.get('/api/discovery/search');
-		expect(live.ok()).toBeTruthy();
-		const liveBody = (await live.json()) as {
-			data: Array<{ providerProfileId: string; availability: { state: string } }>;
-		};
 		expect(
-			liveBody.data.find((card) => card.providerProfileId === SEED_DUAL_ROLE_PROFILE_ID)
-				?.availability.state
+			(await findProjectedCard(page.request, SEED_DUAL_ROLE_PROFILE_ID))?.availability.state
 		).toBe('available');
 
 		const corrupt = await page.request.post('/api/dev/search-projection-reconcile', {
@@ -45,13 +67,8 @@ test.describe('LLD §2.4 availability projection repair', () => {
 		});
 		expect(corrupt.ok(), await corrupt.text()).toBeTruthy();
 
-		const stale = await page.request.get('/api/discovery/search');
-		const staleBody = (await stale.json()) as {
-			data: Array<{ providerProfileId: string; availability: { state: string } }>;
-		};
 		expect(
-			staleBody.data.find((card) => card.providerProfileId === SEED_DUAL_ROLE_PROFILE_ID)
-				?.availability.state
+			(await findProjectedCard(page.request, SEED_DUAL_ROLE_PROFILE_ID))?.availability.state
 		).toBe('not_available');
 
 		const reconcile = await page.request.post('/api/dev/search-projection-reconcile', {
@@ -59,13 +76,8 @@ test.describe('LLD §2.4 availability projection repair', () => {
 		});
 		expect(reconcile.ok(), await reconcile.text()).toBeTruthy();
 
-		const repaired = await page.request.get('/api/discovery/search');
-		const repairedBody = (await repaired.json()) as {
-			data: Array<{ providerProfileId: string; availability: { state: string } }>;
-		};
 		expect(
-			repairedBody.data.find((card) => card.providerProfileId === SEED_DUAL_ROLE_PROFILE_ID)
-				?.availability.state
+			(await findProjectedCard(page.request, SEED_DUAL_ROLE_PROFILE_ID))?.availability.state
 		).toBe('available');
 
 		const anon = await browser.newContext();
