@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import type { Database } from '../../../db';
 import { runSearchProjectionReconcile } from '../../discovery-search';
-import { asId, type UserId } from '../../../shared/ids';
+import { asId } from '../../../shared/ids';
 import { SEED_CORE_PRIMARY_PROFILE_ID } from '../../../../../../scripts/seed-core';
 import { publishProfileForOwner } from './publish-profile';
 import { providerProfiles } from './schema';

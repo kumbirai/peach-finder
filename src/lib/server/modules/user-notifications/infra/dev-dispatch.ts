@@ -8,7 +8,11 @@ import {
 	type UndispatchedOutboxRow
 } from '../../../shared/outbox';
 import { outbox, processedEvents } from '../../../shared/schema';
-import { handleAvailabilityExpiryWarned } from './notification-commands';
+import {
+	handleAvailabilityExpiryWarned,
+	handleAvailabilityWindowChanged,
+	isAvailabilityWindowEvent
+} from './notification-commands';
 import { handleMessageSent } from './message-sent-handler';
 import { handleUserBlocked, handleUserUnblocked } from './subscriptions';
 import {
@@ -40,6 +44,12 @@ async function dispatchNotificationSubscriber(
 		row.eventName === 'AvailabilityExpiryWarned'
 	) {
 		await handleAvailabilityExpiryWarned(db, event);
+	}
+	if (
+		subscriber === 'user-notifications.renewal-retire' &&
+		isAvailabilityWindowEvent(row.eventName)
+	) {
+		await handleAvailabilityWindowChanged(db, event);
 	}
 	if (subscriber === 'user-notifications.new-message' && row.eventName === 'MessageSent') {
 		await handleMessageSent(db, event);

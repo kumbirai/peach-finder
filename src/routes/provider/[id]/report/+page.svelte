@@ -1,6 +1,5 @@
 <script lang="ts">
 	import Button from '$lib/components/Button.svelte';
-	import Navigation from '$lib/components/Navigation.svelte';
 	import ReportReasonForm from '$lib/components/ReportReasonForm.svelte';
 	import { PROFILE_REPORT_INTRO, PROFILE_REPORT_SUCCESS_COPY } from '$lib/safety/report-flow';
 	import type { ReportReasonValue } from '$lib/safety/report-flow';
@@ -60,8 +59,6 @@
 	<title>Report {data.displayName} — Peach Finder</title>
 </svelte:head>
 
-<Navigation current="search" />
-
 <main class="page">
 	<header class="page-header">
 		<h1 class="display">Report profile</h1>
@@ -69,9 +66,10 @@
 	</header>
 
 	<section class="panel" data-testid="profile-report-panel">
-		<p>{panelCopy}</p>
+		<p role="status">{panelCopy}</p>
 		{#if !submitted}
 			<ReportReasonForm {busy} onSubmit={submitReport} />
+			<Button href={data.profilePath} variant="ghost">Back to profile</Button>
 		{:else}
 			<Button href={data.profilePath} variant="secondary">Back to profile</Button>
 		{/if}

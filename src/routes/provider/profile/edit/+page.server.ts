@@ -2,6 +2,8 @@ import { fail, redirect, type Actions } from '@sveltejs/kit';
 import type { Role } from '$lib/server/shared/auth-context';
 import { getDb } from '$lib/server/db';
 import {
+	listActiveLanguages,
+	listActiveServiceTags,
 	loadOwnerProfile,
 	updateIntro,
 	updatePhoneVisibility,
@@ -20,7 +22,23 @@ export async function load({ locals }) {
 		redirect(303, '/provider/onboarding');
 	}
 
-	return { profile, introMaxLength: INTRO_MAX_LENGTH };
+	const [languages, serviceTags] = await Promise.all([
+		listActiveLanguages(db),
+		listActiveServiceTags(db)
+	]);
+	const languageNames = new Map(languages.map((language) => [language.code, language.name]));
+	const tagNames = new Map(serviceTags.map((tag) => [tag.id, tag.name]));
+
+	return {
+		profile,
+		languageNames: profile.languageCodes.map((code) => languageNames.get(code) ?? code),
+		serviceTagNames: Object.fromEntries(
+			profile.services.flatMap((service) =>
+				service.matchedTagId ? [[service.id, tagNames.get(service.matchedTagId) ?? '']] : []
+			)
+		) as Record<string, string>,
+		introMaxLength: INTRO_MAX_LENGTH
+	};
 }
 
 export const actions: Actions = {

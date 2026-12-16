@@ -2,8 +2,10 @@
 	import Card from '$lib/components/Card.svelte';
 
 	let {
-		billing
+		billing,
+		compact = false
 	}: {
+		compact?: boolean;
 		billing: {
 			headline: string;
 			stateChipLabel: string;
@@ -26,9 +28,13 @@
 	<Card>
 		<div class="billing-status__header">
 			<h2 id="listing-billing-heading" class="title">{billing.headline}</h2>
-			<span class="status-chip" data-testid="listing-billing-state-chip"
-				>{billing.stateChipLabel}</span
+			<span
+				class="status-chip"
+				data-tone={billing.graceEndsAt ? 'attention' : 'positive'}
+				data-testid="listing-billing-state-chip"
 			>
+				{billing.stateChipLabel}
+			</span>
 		</div>
 
 		{#if billing.endDateLabel && billing.endDatePrefix}
@@ -42,9 +48,11 @@
 			</p>
 		{/if}
 
-		<p class="body consequence" data-testid="listing-billing-what-happens-next">
-			{billing.whatHappensNext}
-		</p>
+		{#if !compact}
+			<p class="body consequence" data-testid="listing-billing-what-happens-next">
+				{billing.whatHappensNext}
+			</p>
+		{/if}
 	</Card>
 </section>
 
@@ -65,7 +73,7 @@
 
 	.title {
 		margin: 0;
-		font-size: var(--text-title);
+		font-size: var(--font-title-size);
 		color: var(--color-ink);
 	}
 
@@ -75,19 +83,26 @@
 		min-height: 2rem;
 		padding: 0 var(--space-md);
 		border-radius: var(--radius-pill);
-		background: color-mix(in srgb, var(--color-peach-deep) 12%, var(--color-paper));
-		color: var(--color-peach-deep);
-		font-size: var(--text-label);
+		background: color-mix(in srgb, var(--color-pine) 10%, var(--color-paper));
+		color: var(--color-pine);
+		font-size: var(--font-label-size);
 		font-weight: 700;
-		border: 1px solid color-mix(in srgb, var(--color-peach-deep) 25%, transparent);
+		border: 1px solid color-mix(in srgb, var(--color-pine) 25%, transparent);
+	}
+
+	/* Status, not an action: terracotta stays reserved for actions and availability (M-08). */
+	.status-chip[data-tone='attention'] {
+		background: var(--color-blush);
+		color: var(--color-ink);
+		border-color: var(--color-divider);
 	}
 
 	.end-date {
 		margin: 0 0 var(--space-sm);
 		display: grid;
 		gap: var(--space-xs);
-		color: var(--color-peach-deep);
-		font-weight: 700;
+		color: var(--color-ink);
+		font-weight: 600;
 	}
 
 	.end-date__label {

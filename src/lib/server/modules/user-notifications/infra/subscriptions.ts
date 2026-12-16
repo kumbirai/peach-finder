@@ -2,7 +2,7 @@ import type { Database } from '../../../db';
 import type { DomainEvent } from '../../../shared/events';
 import type { UserId } from '../../../shared/ids';
 import { markProcessed } from '../../../shared/outbox';
-import { mirrorNotifBlock, removeNotifBlock } from './block-cache';
+import { reconcileNotifBlockCache } from './block-cache';
 
 export async function handleUserBlocked(
 	db: Database,
@@ -11,11 +11,10 @@ export async function handleUserBlocked(
 	await db.transaction(async (tx) => {
 		const inserted = await markProcessed(tx, event.eventId, 'user-notifications.block-silence');
 		if (!inserted) return;
-		await mirrorNotifBlock(
+		await reconcileNotifBlockCache(
 			tx,
 			event.payload.blockerId as UserId,
-			event.payload.blockedId as UserId,
-			new Date(event.occurredAt)
+			event.payload.blockedId as UserId
 		);
 	});
 }
@@ -27,7 +26,7 @@ export async function handleUserUnblocked(
 	await db.transaction(async (tx) => {
 		const inserted = await markProcessed(tx, event.eventId, 'user-notifications.unblock-cache');
 		if (!inserted) return;
-		await removeNotifBlock(
+		await reconcileNotifBlockCache(
 			tx,
 			event.payload.blockerId as UserId,
 			event.payload.blockedId as UserId

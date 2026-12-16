@@ -95,16 +95,6 @@ export async function attachProfilePhoto(
 			for update
 		`);
 
-		const countRows = await tx.execute<{ count: number }>(sql`
-			select count(*)::int as count
-			from provider_profile.provider_photo
-			where provider_profile_id = ${owned.value.profileId}::uuid
-		`);
-		const total = (countRows as unknown as { count: number }[])[0]?.count ?? 0;
-		if (total >= MAX_GALLERY_PHOTOS) {
-			return Err({ kind: 'conflict', reason: 'You already have the maximum number of photos.' });
-		}
-
 		const existing = await tx
 			.select({ id: providerPhotos.id })
 			.from(providerPhotos)
@@ -117,6 +107,16 @@ export async function attachProfilePhoto(
 			.limit(1);
 		if (existing[0]) {
 			return Ok({ providerPhotoId: existing[0].id });
+		}
+
+		const countRows = await tx.execute<{ count: number }>(sql`
+			select count(*)::int as count
+			from provider_profile.provider_photo
+			where provider_profile_id = ${owned.value.profileId}::uuid
+		`);
+		const total = (countRows as unknown as { count: number }[])[0]?.count ?? 0;
+		if (total >= MAX_GALLERY_PHOTOS) {
+			return Err({ kind: 'conflict', reason: 'You already have the maximum number of photos.' });
 		}
 
 		const isFirst = total === 0;

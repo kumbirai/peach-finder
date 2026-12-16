@@ -11,6 +11,17 @@ export function validatePassword(password: string): string | null {
 	return null;
 }
 
+export const PASSWORD_MISMATCH_MESSAGE = 'Passwords do not match.';
+
+/** Field issue when the confirmation does not repeat the new password. */
+export function passwordConfirmationIssue(
+	password: string,
+	confirmation: string
+): { path: 'confirmPassword'; message: string } | null {
+	if (password === confirmation) return null;
+	return { path: 'confirmPassword', message: PASSWORD_MISMATCH_MESSAGE };
+}
+
 export function validateDisplayName(displayName: string): string | null {
 	const trimmed = displayName.trim();
 	if (trimmed.length < 2) return 'Display name must be at least 2 characters.';

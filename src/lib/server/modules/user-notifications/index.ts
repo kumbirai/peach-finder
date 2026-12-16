@@ -1,7 +1,10 @@
 import type { UserId } from '../../shared/ids';
 import {
 	handleAvailabilityExpiryWarned,
+	handleAvailabilityWindowChanged,
+	isAvailabilityWindowEvent,
 	listUnreadInAppNotifications,
+	findUnreadInAppNotificationByCategory,
 	markAvailabilityRenewalReadForOwner,
 	markInAppNotificationsRead,
 	dispatchUndispatchedAvailabilityExpiryWarnings,
@@ -40,10 +43,13 @@ import {
 
 export {
 	handleAvailabilityExpiryWarned,
+	handleAvailabilityWindowChanged,
+	isAvailabilityWindowEvent,
 	handleMessageSent,
 	flushDueNotificationBatchWindows,
 	forceFlushOpenNotificationBatchWindows,
 	listUnreadInAppNotifications,
+	findUnreadInAppNotificationByCategory,
 	markAvailabilityRenewalReadForOwner,
 	markInAppNotificationsRead,
 	dispatchUndispatchedAvailabilityExpiryWarnings,

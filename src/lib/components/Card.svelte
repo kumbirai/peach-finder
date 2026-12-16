@@ -3,26 +3,38 @@
 
 	let {
 		href,
+		photo,
+		reload = false,
+		fill = false,
 		children
 	}: {
 		href?: string;
+		photo?: Snippet;
+		/** Full document load. Required for server redirect endpoints that are not pages. */
+		reload?: boolean;
+		/** Stretch to the grid row and lay the body out as a column, so a trailing action aligns. */
+		fill?: boolean;
 		children: Snippet;
 	} = $props();
 </script>
 
 {#if href}
-	<a class="card" {href}>
-		{@render children()}
+	<a class="card" class:card--fill={fill} {href} data-sveltekit-reload={reload ? '' : undefined}>
+		{#if photo}{@render photo()}{/if}
+		<div class="card-body">{@render children()}</div>
 	</a>
 {:else}
-	<article class="card">
-		{@render children()}
+	<article class="card" class:card--fill={fill}>
+		{#if photo}{@render photo()}{/if}
+		<div class="card-body">{@render children()}</div>
 	</article>
 {/if}
 
 <style>
 	.card {
 		display: block;
+		min-inline-size: 0;
+		max-inline-size: 100%;
 		background: var(--color-paper);
 		border-radius: var(--radius-lg);
 		overflow: hidden;
@@ -43,12 +55,22 @@
 	}
 	.card :global(.card-photo) {
 		width: 100%;
-		aspect-ratio: 4 / 3;
+		aspect-ratio: var(--card-photo-ratio, 4 / 3);
 		object-fit: cover;
 		display: block;
 		background: var(--color-blush);
 	}
 	.card :global(.card-body) {
 		padding: var(--space-lg);
+	}
+	.card--fill {
+		display: flex;
+		flex-direction: column;
+		block-size: 100%;
+	}
+	.card--fill :global(.card-body) {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
 	}
 </style>

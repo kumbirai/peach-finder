@@ -14,10 +14,7 @@ import {
 } from '../../../shared/ids';
 import { publish } from '../../../shared/outbox';
 import { Err, Ok, type Result, type UseCaseError } from '../../../shared/result';
-import {
-	applyReinstatement,
-	applySuspension
-} from '../../identity-and-access/infra/suspension-commands';
+import { applyReinstatement, applySuspension } from '../../identity-and-access';
 import { ensureBadgeStateFromLegacy } from './identity-change-subscription';
 import { auditActionForModeration, type ModerationActionKind } from '../domain/moderation-actions';
 import {

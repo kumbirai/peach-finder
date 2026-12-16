@@ -5,10 +5,13 @@ import { assertPrimaryListingLive } from './live-backend-assert';
 
 async function signInAsSeedProvider(page: import('@playwright/test').Page) {
 	await page.goto('/sign-in?flow=sign-in&returnTo=/provider/dashboard');
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Email').fill(SEED_DUAL_ROLE_EMAIL);
 	await page.getByLabel('Password').fill(SEED_DUAL_ROLE_PASSWORD);
 	await page.getByRole('button', { name: 'Sign in' }).click();
-	await expect(page).toHaveURL(/\/provider\/dashboard/, { timeout: 15_000 });
+	await expect(page).toHaveURL((url) => url.pathname === '/provider/dashboard', {
+		timeout: 15_000
+	});
 }
 
 test.describe('US-AVAIL-05 no black boxes about my own signals', () => {

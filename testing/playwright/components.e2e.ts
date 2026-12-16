@@ -17,7 +17,7 @@ test.describe('component gallery', () => {
 		await expect(activeWeek.locator('.text')).toHaveText('Active this week');
 		await expect(activeWeek).toHaveAttribute('href', '/safety');
 		const tooltipShadow = await badge.evaluate((el) => {
-			const tip = el.querySelector('.explanation');
+			const tip = el.querySelector<HTMLElement>('.explanation');
 			if (!tip) return 'none';
 			const previousDisplay = tip.style.display;
 			tip.style.display = 'block';

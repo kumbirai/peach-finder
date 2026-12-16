@@ -2,9 +2,7 @@ import { expect, test } from '@playwright/test';
 import { assertPrimaryListingLive } from './live-backend-assert';
 
 test.describe('identity-docs object-store policy', () => {
-	test('anonymous GET of a real identity-docs key is denied at the store', async ({
-		request
-	}) => {
+	test('anonymous GET of a real identity-docs key is denied at the store', async ({ request }) => {
 		await assertPrimaryListingLive(request);
 		const response = await request.post('/api/dev/identity-doc-store-probe');
 		expect(response.ok()).toBeTruthy();

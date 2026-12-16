@@ -88,11 +88,6 @@
 		outline: 2px solid var(--color-peach-deep);
 		outline-offset: 2px;
 	}
-	.btn:disabled,
-	.btn[aria-disabled='true'] {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
 	.btn-primary {
 		background: var(--color-peach-deep);
 		color: var(--color-paper);
@@ -114,9 +109,28 @@
 	.btn-secondary:focus-visible {
 		outline-color: var(--color-pine);
 	}
+	/* Ghost reads as a link-weight action aligned to the column edge, not stray text (M-06). */
 	.btn-ghost {
 		background: transparent;
-		color: var(--color-ink);
-		padding: 13px 20px;
+		color: var(--color-peach-deep);
+		padding-inline: 0;
+		font-weight: 600;
+	}
+	.btn-ghost:hover:not(:disabled) {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+	/* Disabled reads as unavailable in every variant: stone, outlined, no fill (P-04). */
+	.btn:disabled,
+	.btn[aria-disabled='true'] {
+		background: transparent;
+		color: var(--color-stone);
+		border: 1px solid var(--color-divider);
+		box-shadow: none;
+		cursor: not-allowed;
+	}
+	.btn-ghost:disabled,
+	.btn-ghost[aria-disabled='true'] {
+		border: none;
 	}
 </style>

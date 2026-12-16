@@ -1,10 +1,11 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { Database, Transaction } from '../../../db';
 import { writeAudit } from '../../../shared/audit';
 import { asInstant } from '../../../shared/clock';
 import type { DomainEvent } from '../../../shared/events';
 import {
 	newId,
+	type PhotoId,
 	type ProviderProfileId,
 	type UserId,
 	type VerificationCaseId
@@ -18,7 +19,46 @@ import {
 	recordProcessedAdminAction
 } from './processed-admin-action';
 import { findPendingVerificationCase } from './identity-queue-queries';
+import type { VerificationCaseDto } from '../app/submit-verification-claim';
 import { badgeState, verificationCases } from './schema';
+
+export async function hasPendingVerificationCase(
+	db: Database,
+	providerProfileId: ProviderProfileId
+): Promise<boolean> {
+	const rows = await db
+		.select({ id: verificationCases.id })
+		.from(verificationCases)
+		.where(
+			and(
+				eq(verificationCases.providerProfileId, providerProfileId),
+				eq(verificationCases.status, 'pending')
+			)
+		)
+		.limit(1);
+	return rows.length > 0;
+}
+
+export async function createPendingVerificationCase(
+	db: Database,
+	input: { providerProfileId: ProviderProfileId; docPhotoIds: PhotoId[]; now: Date }
+): Promise<VerificationCaseDto> {
+	const caseId = newId<'VerificationCaseId'>();
+	await db.insert(verificationCases).values({
+		id: caseId,
+		providerProfileId: input.providerProfileId,
+		status: 'pending',
+		docPhotoIds: input.docPhotoIds,
+		submittedAt: input.now
+	});
+	return {
+		caseId,
+		providerProfileId: input.providerProfileId,
+		status: 'pending',
+		submittedAt: input.now.toISOString(),
+		docPhotoIds: input.docPhotoIds
+	};
+}
 
 export type VerificationDecisionResult = {
 	caseId: VerificationCaseId;

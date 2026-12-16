@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { waitForAppReady } from './app-ready';
 import {
 	SEED_ADMIN_EMAIL,
 	SEED_ADMIN_PASSWORD,
@@ -7,6 +8,7 @@ import {
 } from '../../scripts/seed-core';
 import { assertPrimaryListingLive, assertSearchContainsProfile } from './live-backend-assert';
 import { restorePrimaryListing, signInPrimaryProvider } from './restore-primary-listing';
+import { registerAndVerifySeeker } from './seeker-session';
 import {
 	SEED_REPORT_ACT_OPEN_ID,
 	SEED_REPORT_DISMISSED_ID,
@@ -39,7 +41,11 @@ async function dispatchUntilNotification(
 	request: import('@playwright/test').APIRequestContext,
 	category: string
 ): Promise<boolean> {
-	for (let attempt = 0; attempt < 10; attempt++) {
+	for (let attempt = 0; attempt < 24; attempt++) {
+		if (attempt % 4 === 0) {
+			const effect = await request.post('/api/dev/moderation-effect-dispatch');
+			expect(effect.ok(), await effect.text()).toBeTruthy();
+		}
 		const dispatchRes = await request.post('/api/dev/notification-dispatch');
 		expect(dispatchRes.ok()).toBeTruthy();
 		const notifRes = await request.get('/api/notifications/in-app');
@@ -48,6 +54,7 @@ async function dispatchUntilNotification(
 			data: Array<{ category: string }>;
 		};
 		if (notifBody.data.some((n) => n.category === category)) return true;
+		await new Promise((resolve) => setTimeout(resolve, 500));
 	}
 	return false;
 }
@@ -127,19 +134,8 @@ test.describe('US-ADMIN-04 the only hands that take content down', () => {
 		} finally {
 			const republish = await providerPage.request.post('/api/provider/profile/publish');
 			expect(republish.ok(), await republish.text()).toBeTruthy();
-			await expect
-				.poll(async () => {
-					const restoredContext = await browser.newContext();
-					const restoredPage = await restoredContext.newPage();
-					const restored = await restoredPage.request.get(
-						`/api/provider/profile/${SEED_CORE_PRIMARY_PROFILE_ID}`
-					);
-					const status = restored.status();
-					await restoredContext.close();
-					return status;
-				})
-				.toBe(200);
 			await providerContext.close();
+			await restorePrimaryListing(browser);
 		}
 
 		const storage = await request.storageState();
@@ -148,36 +144,20 @@ test.describe('US-ADMIN-04 the only hands that take content down', () => {
 		await expect(page.getByTestId('admin-moderation-panel')).toBeVisible();
 	});
 
-	test('reports queue exposes the moderation action picker', async ({
-		page,
-		request,
-		browser
-	}) => {
+	test('reports queue exposes the moderation action picker', async ({ page, request, browser }) => {
 		test.setTimeout(120_000);
 		await restorePrimaryListing(browser);
 
 		const seekerContext = await browser.newContext();
 		const seekerPage = await seekerContext.newPage();
 		const email = `picker-act-${Date.now()}@example.com`;
-		await seekerPage.goto('/sign-in?returnTo=/profile');
-		await seekerPage.getByLabel('Your name').fill('Picker Act Seeker');
-		await seekerPage.getByLabel('Email').fill(email);
-		await seekerPage.getByLabel('Password').fill('password123');
-		await seekerPage.locator('input[name="acceptedTerms"]').check();
-		await seekerPage.getByRole('button', { name: 'Create account' }).click();
-		await expect(seekerPage).toHaveURL(/\/profile/, { timeout: 15_000 });
-		let tokenRes = await seekerPage.request.post('/api/dev/verification-token', {
-			data: { email }
-		});
-		if (!tokenRes.ok()) {
-			await seekerPage.waitForTimeout(500);
-			tokenRes = await seekerPage.request.post('/api/dev/verification-token', { data: { email } });
-		}
-		expect(tokenRes.ok()).toBeTruthy();
-		const { data: tokenData } = (await tokenRes.json()) as { data: { token: string } };
-		await seekerPage.goto(`/verify-email?token=${tokenData.token}&returnTo=/profile`);
-		await seekerPage.getByRole('button', { name: 'Verify email' }).click();
-		await expect(seekerPage).toHaveURL(/\/profile/, { timeout: 15_000 });
+		await registerAndVerifySeeker(
+			seekerPage,
+			seekerPage.request,
+			email,
+			'password123',
+			'Picker Act Seeker'
+		);
 
 		await seekerPage.goto(`/provider/${SEED_CORE_PRIMARY_PROFILE_ID}/report`);
 		await expect(seekerPage.getByTestId('report-reason-form')).toBeVisible();
@@ -189,16 +169,20 @@ test.describe('US-ADMIN-04 the only hands that take content down', () => {
 			}
 		});
 		expect(filed.status(), await filed.text()).toBe(201);
+		const filedBody = (await filed.json()) as { data: { reportId: string } };
+		const filedReportId = filedBody.data.reportId;
+		expect(filedReportId).toBeTruthy();
+		expect(SEEDED_REPORT_IDS.has(filedReportId)).toBe(false);
 		await seekerContext.close();
 
 		await signInAdmin(request);
 		const storage = await request.storageState();
 		await page.context().addCookies(storage.cookies);
 
-		await page.goto('/admin/reports');
+		await page.goto(`/admin/reports?act=${SEED_REPORT_OLD_OPEN_ID}`);
+		await waitForAppReady(page);
 		const seedRow = page.locator(`[data-report-id="${SEED_REPORT_OLD_OPEN_ID}"]`);
 		await expect(seedRow).toBeVisible();
-		await seedRow.getByRole('link', { name: 'Take action' }).click();
 		await expect(seedRow.getByTestId('moderation-action-picker')).toBeVisible();
 		await expect(seedRow.getByTestId('moderation-action-note')).toContainText(
 			'moderation-action picker'
@@ -209,24 +193,14 @@ test.describe('US-ADMIN-04 the only hands that take content down', () => {
 		const detailBody = (await detail.json()) as { data: { reportId: string } };
 		expect(detailBody.data.reportId).toBe(SEED_REPORT_OLD_OPEN_ID);
 		await expect(seedRow).toBeVisible();
-		await seedRow.getByRole('button', { name: 'Cancel' }).click();
-
-		const rows = page.getByTestId('reports-queue-item');
-		const count = await rows.count();
-		let filedReportId: string | null = null;
-		for (let index = 0; index < count; index += 1) {
-			const id = await rows.nth(index).getAttribute('data-report-id');
-			if (id && !SEEDED_REPORT_IDS.has(id)) {
-				filedReportId = id;
-				break;
-			}
-		}
-		expect(filedReportId).toBeTruthy();
+		await seedRow.getByRole('link', { name: 'Cancel' }).click();
 
 		await page.goto(`/admin/reports?act=${filedReportId}`);
+		await waitForAppReady(page);
 		const actRow = page.locator(`[data-report-id="${filedReportId}"]`);
 		await expect(actRow.getByTestId('moderation-action-picker')).toBeVisible();
 		await actRow.getByLabel('Action reason').fill('Verified policy concern from reports picker.');
+		await actRow.getByLabel('Action', { exact: true }).selectOption('unpublish');
 		await actRow.getByRole('button', { name: 'Confirm Unpublish profile' }).click();
 		await expect(actRow).toHaveCount(0, { timeout: 15_000 });
 

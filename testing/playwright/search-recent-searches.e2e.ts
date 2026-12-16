@@ -15,7 +15,7 @@ async function waitForRecentSearchCount(page: import('@playwright/test').Page, c
 test.describe('US-DISC-09 re-run my recent searches', () => {
 	test('TC-DISC-09a: recent search stored, re-runnable, clearable', async ({ page }) => {
 		await page.goto('/?q=massage%20therapist&verified=1');
-		await expect(page.getByText(/therapists found/i)).toBeVisible();
+		await expect(page.getByText(/Showing \d+ of \d+ therapists?/i)).toBeVisible();
 		await waitForRecentSearchCount(page, 1);
 
 		await page.goto('/');
@@ -34,9 +34,13 @@ test.describe('US-DISC-09 re-run my recent searches', () => {
 		await recentSection.getByTestId('recent-search-rerun').click();
 		await expect(page).toHaveURL(/q=massage(\+|%20)therapist/);
 		await expect(page).toHaveURL(/verified=1/);
-		await expect(page.getByText(/therapists found/i)).toBeVisible();
+		await expect(page.getByText(/Showing \d+ of \d+ therapists?/i)).toBeVisible();
 		await assertPrimaryListingLive(page.request);
-		await assertSearchContainsProfile(page.request, SEED_CORE_PRIMARY_PROFILE_ID, '?q=massage+therapist&verified=1');
+		await assertSearchContainsProfile(
+			page.request,
+			SEED_CORE_PRIMARY_PROFILE_ID,
+			'?q=massage+therapist&verified=1'
+		);
 
 		const other = await page.context().browser()?.newContext();
 		if (!other) throw new Error('browser context unavailable');

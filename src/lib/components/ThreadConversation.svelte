@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { onDestroy, onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
+	import Avatar from '$lib/components/Avatar.svelte';
 	import Button from '$lib/components/Button.svelte';
-	import Input from '$lib/components/Input.svelte';
+	import MessageComposerInput from '$lib/components/MessageComposerInput.svelte';
 	import MessageBubble from '$lib/components/MessageBubble.svelte';
 	import QuickStartPrompts from '$lib/components/QuickStartPrompts.svelte';
 	import ResponseTimeDisclosure from '$lib/components/ResponseTimeDisclosure.svelte';
@@ -9,15 +10,21 @@
 	import { applyDeliveryUpdate } from '$lib/messaging/delivery-label';
 	import { fetchThreadPoll } from '$lib/messaging/poll-client';
 	import { latestMessageId, mergeThreadMessages } from '$lib/messaging/thread-messages';
-	import { MessagingTransport } from '$lib/messaging/ws-transport';
+	import { MessagingTransport, type ConnectionPhase } from '$lib/messaging/ws-transport';
 	import type { ThreadMessage } from '$lib/messaging/types';
+	import type { CounterpartSummary } from '$lib/messaging/counterpart';
+
+	/** Brief drops are normal on mobile; only a lasting one earns a banner (M-17). */
+	const CONNECTION_NOTICE_DELAY_MS = 3_000;
 
 	let {
 		threadId,
 		viewerId,
 		counterpartName,
 		counterpartUserId,
+		counterpart,
 		initialMessages,
+		olderCursor = null,
 		backHref = '/messages',
 		forcePolling = false,
 		showQuickStartPrompts = false,
@@ -27,7 +34,9 @@
 		viewerId: string;
 		counterpartName: string;
 		counterpartUserId: string;
+		counterpart: CounterpartSummary;
 		initialMessages: ThreadMessage[];
+		olderCursor?: string | null;
 		backHref?: string;
 		forcePolling?: boolean;
 		showQuickStartPrompts?: boolean;
@@ -38,11 +47,35 @@
 	let body = $state('');
 	let sending = $state(false);
 	let statusMessage = $state('');
-	let connectionMode = $state<'websocket' | 'polling'>('websocket');
+	let connectionPhase = $state<ConnectionPhase>('connecting');
+	let composerClosed = $state(false);
+	let blockedByViewer = $state(false);
+	let statusTone = $state<'alert' | 'status'>('alert');
 	let threadBodyEl: HTMLDivElement | undefined = $state();
+	let connectionNoticeVisible = $state(false);
+
+	// Polling is a settled fallback and shows at once; a reconnect only after it lasts a while.
+	$effect(() => {
+		const phase = connectionPhase;
+		if (phase === 'polling') {
+			connectionNoticeVisible = true;
+			return;
+		}
+		connectionNoticeVisible = false;
+		if (phase !== 'reconnecting') return;
+		const timer = window.setTimeout(() => {
+			connectionNoticeVisible = true;
+		}, CONNECTION_NOTICE_DELAY_MS);
+		return () => window.clearTimeout(timer);
+	});
+	const showPrompts = $derived(showQuickStartPrompts && messages.length === 0);
+	let historyCursor = $state<string | null>(untrack(() => olderCursor ?? null));
+	let loadingOlder = $state(false);
+	let newMessagesBelow = $state(false);
 
 	let transport: MessagingTransport | null = null;
 	let safetyMenuOpen = $state(false);
+	let threadReady = $state(false);
 	const safetyPanelId = $derived(`thread-safety-${threadId}`);
 	let safetyMenuRoot: HTMLDivElement | undefined = $state();
 
@@ -65,7 +98,17 @@
 
 	function scrollToBottom(): void {
 		if (!threadBodyEl) return;
-		threadBodyEl.scrollTop = threadBodyEl.scrollHeight;
+		requestAnimationFrame(() => {
+			if (!threadBodyEl) return;
+			threadBodyEl.scrollTop = threadBodyEl.scrollHeight;
+		});
+	}
+
+	/** Within a bubble or so of the bottom counts as "watching the latest". */
+	function isNearBottom(): boolean {
+		if (!threadBodyEl) return true;
+		const { scrollTop, scrollHeight, clientHeight } = threadBodyEl;
+		return scrollHeight - (scrollTop + clientHeight) < 80;
 	}
 
 	async function markReadUpTo(messageId: string): Promise<void> {
@@ -82,13 +125,42 @@
 		deliveredUpdates: Array<{ messageId: string; deliveredAt: string }>;
 		readUpdates: Array<{ messageId: string; readAt: string }>;
 	}): void {
+		// Capture before merging new messages changes the scroll container's height.
+		const shouldAutoScroll = payload.messages.length > 0 && isNearBottom();
 		messages = mergeThreadMessages(messages, payload.messages);
 		for (const update of payload.deliveredUpdates)
 			applyDelivered(update.messageId, update.deliveredAt);
 		for (const update of payload.readUpdates) applyRead(update.messageId);
 		const latestInbound = payload.messages.filter((m) => m.sender.id !== viewerId).at(-1);
 		if (latestInbound) void markReadUpTo(latestInbound.id);
-		scrollToBottom();
+		if (shouldAutoScroll) scrollToBottom();
+		else if (payload.messages.length > 0) newMessagesBelow = true;
+	}
+
+	async function loadOlderMessages(): Promise<void> {
+		if (!historyCursor || loadingOlder) return;
+		loadingOlder = true;
+		const priorHeight = threadBodyEl?.scrollHeight ?? 0;
+		const priorTop = threadBodyEl?.scrollTop ?? 0;
+		try {
+			const response = await fetch(
+				`/api/messaging/threads/${threadId}/messages?anchor=before&before=${encodeURIComponent(historyCursor)}`,
+				{ credentials: 'same-origin' }
+			);
+			const json = (await response.json()) as {
+				data?: ThreadMessage[];
+				meta?: { olderCursor?: string | null };
+			};
+			if (!response.ok || !json.data?.length) return;
+			messages = [...json.data, ...messages];
+			historyCursor = json.meta?.olderCursor ?? null;
+			await tick();
+			if (threadBodyEl) {
+				threadBodyEl.scrollTop = threadBodyEl.scrollHeight - priorHeight + priorTop;
+			}
+		} finally {
+			loadingOlder = false;
+		}
 	}
 
 	async function hydrateInboundFromPoll(
@@ -99,6 +171,7 @@
 		);
 		const polled = await fetchThreadPoll(threadId, priorCursor);
 		if (!polled) {
+			const shouldAutoScroll = isNearBottom();
 			messages = mergeThreadMessages(messages, [
 				{
 					id: frame.payload.messageId,
@@ -113,7 +186,7 @@
 			]);
 			transport?.ackMessageReceived(threadId, frame.payload.messageId);
 			void markReadUpTo(frame.payload.messageId);
-			scrollToBottom();
+			if (shouldAutoScroll) scrollToBottom();
 			return;
 		}
 		applyPollPayload(polled);
@@ -138,6 +211,7 @@
 	}
 
 	onMount(() => {
+		threadReady = true;
 		transport = new MessagingTransport({
 			onServerMessage: (frame) => {
 				if (frame.type === 'message.sent' && frame.payload.threadId === threadId) {
@@ -159,8 +233,14 @@
 					readUpdates
 				});
 			},
-			onConnectionModeChange: (mode) => {
-				connectionMode = mode;
+			onCatchUp: async () => {
+				const polled = await fetchThreadPoll(threadId, latestMessageId(messages));
+				if (!polled) throw new Error('catch-up failed');
+				applyPollPayload(polled);
+				return polled.cursor;
+			},
+			onConnectionPhaseChange: (phase) => {
+				connectionPhase = phase;
 			}
 		});
 		transport.setForcePolling(forcePolling);
@@ -174,9 +254,11 @@
 
 	async function sendMessage(): Promise<void> {
 		const trimmed = body.trim();
-		if (!trimmed || sending) return;
+		if (!trimmed || sending || composerClosed) return;
 		sending = true;
 		statusMessage = '';
+		statusTone = 'alert';
+		messages = messages.filter((message) => message.outboundDeliveryState !== 'failed');
 
 		const optimisticId = `optimistic-${Date.now()}`;
 		const optimistic: ThreadMessage = {
@@ -185,12 +267,13 @@
 			body: trimmed,
 			sentAt: new Date().toISOString(),
 			sender: { id: viewerId, displayName: 'You' },
-			outboundDeliveryState: 'sent',
+			outboundDeliveryState: 'sending',
 			deliveredAt: null,
 			readAt: null
 		};
 		messages = [...messages, optimistic];
 		body = '';
+		newMessagesBelow = false;
 		scrollToBottom();
 
 		try {
@@ -202,21 +285,37 @@
 			});
 			const json = (await response.json()) as {
 				data?: { messageId: string };
-				error?: { message: string };
+				error?: { message: string; code?: string };
 			};
 			if (!response.ok) {
-				messages = messages.filter((m) => m.id !== optimisticId);
-				statusMessage = json.error?.message ?? 'Could not send message.';
+				if (response.status === 404 || json.error?.code === 'THREAD_NOT_FOUND') {
+					messages = messages.filter((m) => m.id !== optimisticId);
+					composerClosed = true;
+					statusTone = 'status';
+					statusMessage = 'This conversation can no longer accept messages.';
+					return;
+				}
+				messages = messages.map((message) =>
+					message.id === optimisticId ? { ...message, outboundDeliveryState: 'failed' } : message
+				);
 				body = trimmed;
+				statusMessage = json.error?.message ?? 'Could not send message.';
 				return;
 			}
 			messages = messages.map((message) =>
 				message.id === optimisticId
-					? { ...message, id: json.data?.messageId ?? message.id }
+					? {
+							...message,
+							id: json.data?.messageId ?? message.id,
+							outboundDeliveryState: 'sent'
+						}
 					: message
 			);
+			scrollToBottom();
 		} catch {
-			messages = messages.filter((m) => m.id !== optimisticId);
+			messages = messages.map((message) =>
+				message.id === optimisticId ? { ...message, outboundDeliveryState: 'failed' } : message
+			);
 			statusMessage = 'Could not send message.';
 			body = trimmed;
 		} finally {
@@ -225,19 +324,42 @@
 	}
 </script>
 
-<div class="thread-head">
+{#snippet personDetails()}
+	<span class="thread-header__details">
+		<h1 class="thread-header__name">{counterpartName}</h1>
+		{#if counterpart.statusLabel}
+			<span class="thread-header__status label" data-testid="thread-counterpart-status">
+				{#if counterpart.availableNow}<span class="live-dot" aria-hidden="true"></span>{/if}
+				{counterpart.statusLabel}
+			</span>
+		{/if}
+	</span>
+{/snippet}
+
+<div class="thread-head" data-thread-ready={threadReady ? 'true' : undefined}>
 	<header class="thread-header">
-		<Button href={backHref} variant="ghost">Back</Button>
-		<div class="thread-header__details">
-			<h1 class="thread-header__name">{counterpartName}</h1>
-			<p class="connection label" aria-live="polite">
-				{#if connectionMode === 'polling'}
-					Reconnecting — messages still arrive, just a little slower.
-				{:else}
-					Live
-				{/if}
-			</p>
-		</div>
+		<a class="back" href={backHref} aria-label="Back to conversations">
+			<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+				<path
+					d="M15 5l-7 7 7 7"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				/>
+			</svg>
+		</a>
+		{#if counterpart.profileHref}
+			<a class="thread-header__person" href={counterpart.profileHref}>
+				<Avatar name={counterpart.name} photoUrl={counterpart.photoUrl} />
+				{@render personDetails()}
+			</a>
+		{:else}
+			<div class="thread-header__person">
+				<Avatar name={counterpart.name} photoUrl={counterpart.photoUrl} />
+				{@render personDetails()}
+			</div>
+		{/if}
 		<div class="thread-safety-details" bind:this={safetyMenuRoot}>
 			<button
 				type="button"
@@ -264,26 +386,76 @@
 					onStayOpen={() => {
 						safetyMenuOpen = true;
 					}}
+					onClose={() => {
+						safetyMenuOpen = false;
+						safetyMenuRoot?.querySelector('button')?.focus();
+					}}
 					{threadId}
 					{counterpartUserId}
 					{counterpartName}
+					onBlocked={() => {
+						composerClosed = true;
+						blockedByViewer = true;
+					}}
 				/>
 			{/if}
 		</div>
 	</header>
+	{#if connectionNoticeVisible}
+		<p class="connection-notice label" role="status" data-testid="thread-connection-notice">
+			{connectionPhase === 'polling'
+				? "Messages may be delayed — we'll keep checking for new ones."
+				: 'Connection lost — retrying…'}
+		</p>
+	{/if}
 </div>
 
 {#if showResponseTimeDisclosure}
 	<ResponseTimeDisclosure />
 {/if}
 
-<div class="thread-body" bind:this={threadBodyEl} aria-label="Conversation">
+<div
+	class="thread-body"
+	bind:this={threadBodyEl}
+	role="log"
+	aria-label="Conversation"
+	aria-relevant="additions"
+	tabindex="-1"
+	onscroll={() => {
+		if (isNearBottom()) newMessagesBelow = false;
+	}}
+>
+	{#if historyCursor}
+		<Button
+			type="button"
+			variant="ghost"
+			disabled={loadingOlder}
+			onclick={() => void loadOlderMessages()}
+		>
+			{loadingOlder ? 'Loading…' : 'Load earlier messages'}
+		</Button>
+	{/if}
 	{#each messages as message (message.id)}
 		<MessageBubble {message} {viewerId} />
 	{/each}
 </div>
 
-{#if showQuickStartPrompts}
+{#if newMessagesBelow}
+	<div class="new-messages">
+		<Button
+			type="button"
+			variant="secondary"
+			onclick={() => {
+				newMessagesBelow = false;
+				scrollToBottom();
+			}}
+		>
+			New messages
+		</Button>
+	</div>
+{/if}
+
+{#if showPrompts}
 	<QuickStartPrompts
 		composerText={body}
 		onSelect={(nextText) => {
@@ -298,15 +470,43 @@
 		event.preventDefault();
 		void sendMessage();
 	}}
+	onfocusin={() => {
+		document.body.dataset.composerFocus = 'true';
+	}}
+	onfocusout={() => {
+		delete document.body.dataset.composerFocus;
+	}}
 >
-	<Input id="thread-composer" label="Write a message" name="body" bind:value={body} />
-	<Button type="submit" variant="primary" disabled={sending}>
+	<MessageComposerInput
+		id="thread-composer"
+		label="Write a message"
+		bind:value={body}
+		disabled={composerClosed}
+	/>
+	{#if !blockedByViewer && statusMessage && statusTone === 'alert'}
+		<div class="composer-alert" aria-live="polite">
+			<p class="composer-alert__text label" role="alert">{statusMessage}</p>
+			<Button
+				type="button"
+				variant="secondary"
+				disabled={sending || composerClosed || !body.trim()}
+				onclick={() => void sendMessage()}
+			>
+				Retry send
+			</Button>
+		</div>
+	{/if}
+	<Button type="submit" variant="primary" disabled={sending || composerClosed}>
 		{sending ? 'Sending…' : 'Send'}
 	</Button>
 </form>
 
-{#if statusMessage}
-	<p class="status label" role="alert">{statusMessage}</p>
+{#if blockedByViewer}
+	<p class="status label" role="status">
+		<a href="/profile#blocked-heading">Review people you have blocked</a>
+	</p>
+{:else if statusMessage && statusTone === 'status'}
+	<p class="status label" role="status">{statusMessage}</p>
 {/if}
 
 <style>
@@ -346,21 +546,69 @@
 		flex-shrink: 0;
 	}
 	.icon-btn:focus-visible {
-		outline: 3px solid var(--color-terracotta);
+		outline: 3px solid var(--color-peach-deep);
 		outline-offset: 2px;
 	}
-	.thread-header__details {
+	.back {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 44px;
+		height: 44px;
+		color: var(--color-ink);
+		border-radius: 50%;
+	}
+	.back:focus-visible,
+	.thread-header__person:focus-visible {
+		outline: 2px solid var(--color-peach-deep);
+		outline-offset: 2px;
+	}
+	.thread-header__person {
 		flex: 1;
+		display: flex;
+		align-items: center;
+		gap: var(--space-sm);
+		min-width: 0;
+		color: inherit;
+		text-decoration: none;
+		border-radius: var(--radius-md);
+	}
+	.thread-header__details {
+		display: grid;
 		min-width: 0;
 	}
 	.thread-header__name {
 		margin: 0;
-		font-size: 1rem;
+		overflow: hidden;
+		font-family: var(--font-body-family);
+		font-size: 1.0625rem;
 		font-weight: 600;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
-	.connection {
-		margin: 0;
+	a.thread-header__person:hover .thread-header__name {
+		text-decoration: underline;
+	}
+	.thread-header__status {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 		color: var(--color-stone);
+	}
+	.live-dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--color-peach-deep);
+	}
+	.connection-notice {
+		margin: var(--space-sm) 0 0;
+		padding: var(--space-xs) var(--space-md);
+		border-radius: var(--radius-pill);
+		background: var(--color-blush);
+		color: var(--color-ink);
+		text-align: center;
 	}
 	.thread-body {
 		display: flex;
@@ -376,6 +624,33 @@
 		gap: var(--space-md);
 		padding-top: var(--space-md);
 		border-top: 1px solid var(--color-divider);
+	}
+	.composer-alert {
+		display: grid;
+		gap: var(--space-sm);
+		padding: var(--space-sm) var(--space-md);
+		border-radius: var(--radius-md);
+		background: var(--color-blush);
+		border: 1px solid var(--color-divider);
+	}
+	.composer-alert__text {
+		margin: 0;
+		color: var(--color-ink);
+	}
+	.new-messages {
+		display: flex;
+		justify-content: center;
+		margin: calc(-1 * var(--space-sm)) 0 var(--space-sm);
+	}
+	@media (max-width: 767px) {
+		/* The tab bar is hidden in a conversation, so the composer owns the bottom edge (M-18). */
+		.composer {
+			position: sticky;
+			bottom: 0;
+			z-index: 25;
+			padding-bottom: calc(var(--space-sm) + env(safe-area-inset-bottom, 0px));
+			background: var(--color-cream);
+		}
 	}
 	.status {
 		color: var(--color-stone);

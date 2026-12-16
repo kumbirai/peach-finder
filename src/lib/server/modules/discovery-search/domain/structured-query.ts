@@ -15,6 +15,7 @@ export type StructuredQuery = {
 	languageCodes: string[];
 	priceMin: number | null;
 	priceMax: number | null;
+	areaSlug: string | null;
 	appliedIntents: AppliedIntent[];
 };
 
@@ -30,6 +31,7 @@ export function emptyStructuredQuery(): StructuredQuery {
 		languageCodes: [],
 		priceMin: null,
 		priceMax: null,
+		areaSlug: null,
 		appliedIntents: []
 	};
 }

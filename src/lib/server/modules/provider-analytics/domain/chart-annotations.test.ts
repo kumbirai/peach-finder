@@ -29,7 +29,7 @@ describe('chart-annotations', () => {
 		);
 
 		expect(view.summaries).toEqual([
-			{ type: 'went_available', label: 'Went available 5× this week' },
+			{ type: 'went_available', label: 'Went available 5 times this week' },
 			{ type: 'featured', label: 'Featured since 3 Sep' }
 		]);
 		expect(view.markers).toContainEqual({
@@ -45,7 +45,10 @@ describe('chart-annotations', () => {
 	});
 
 	it('labels availability markers and summaries for longer ranges', () => {
-		expect(availabilitySummaryLabel(3, 30)).toBe('Went available 3× the last 30 days');
+		expect(availabilitySummaryLabel(3, 30)).toBe('Went available 3 times in the last 30 days');
+		expect(availabilitySummaryLabel(1, 30)).toBe('Went available once in the last 30 days');
+		expect(availabilitySummaryLabel(2, 7)).toBe('Went available twice this week');
+		expect(availabilitySummaryLabel(4, 90)).toBe('Went available 4 times in the last 90 days');
 		expect(wentAvailableMarkerLabel(1)).toBe('Went available');
 		expect(featuringSummaryLabel(new Date('2026-09-12T00:00:00.000Z'))).toBe(
 			'Featured since 12 Sep'

@@ -1,12 +1,18 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { page } from '$app/state';
+	import { viewportBand } from '$lib/journey-metrics';
+	import { onMount, untrack } from 'svelte';
+	import Avatar from '$lib/components/Avatar.svelte';
 	import Button from '$lib/components/Button.svelte';
-	import Input from '$lib/components/Input.svelte';
-	import Navigation from '$lib/components/Navigation.svelte';
+	import { formatRand } from '$lib/format-rand';
+	import type { CounterpartSummary } from '$lib/messaging/counterpart';
+	import MessageComposerInput from '$lib/components/MessageComposerInput.svelte';
 	import QuickStartPrompts from '$lib/components/QuickStartPrompts.svelte';
 	import { initialComposeDraft } from '$lib/messaging/compose-draft';
 
 	const DRAFT_KEY = (id: string) => `pf_message_draft_${id}`;
+
+	let viewportWidth = $state<number>();
 
 	let {
 		data,
@@ -15,6 +21,7 @@
 		data: {
 			providerProfileId: string;
 			providerName: string;
+			counterpart: CounterpartSummary;
 			emailVerified: boolean;
 			draft: string;
 			thread: {
@@ -37,13 +44,27 @@
 	);
 	let status = $state<'idle' | 'sending' | 'held' | 'sent' | 'error'>('idle');
 	let statusMessage = $state('');
+	let composerReady = $state(false);
 
-	function handleSubmit() {
+	onMount(() => {
+		composerReady = true;
+	});
+
+	function handleSubmit(event: SubmitEvent) {
+		const formEl = event.currentTarget;
+		if (formEl instanceof HTMLFormElement) {
+			const field = formEl.elements.namedItem('body');
+			if (field instanceof HTMLTextAreaElement) body = field.value;
+		}
 		status = 'sending';
 	}
 
+	let appliedDraft = '';
 	$effect(() => {
-		if (data.draft) body = data.draft;
+		const draft = data.draft;
+		if (!draft || appliedDraft === draft || body.trim()) return;
+		appliedDraft = draft;
+		body = draft;
 	});
 
 	$effect(() => {
@@ -64,19 +85,47 @@
 	});
 
 	$effect(() => {
-		if (typeof sessionStorage === 'undefined' || !body.trim()) return;
-		sessionStorage.setItem(DRAFT_KEY(data.providerProfileId), body);
+		if (typeof sessionStorage === 'undefined') return;
+		const key = DRAFT_KEY(data.providerProfileId);
+		if (!body.trim()) {
+			sessionStorage.removeItem(key);
+			return;
+		}
+		sessionStorage.setItem(key, body);
 	});
 </script>
+
+<svelte:window bind:innerWidth={viewportWidth} />
 
 <svelte:head>
 	<title>Message {data.providerName} — Peach Finder</title>
 </svelte:head>
 
-<Navigation current="messages" />
-
 <main class="page">
-	<h1 class="headline">Message {data.providerName}</h1>
+	<header class="provider-context" data-testid="compose-provider-context">
+		<Avatar name={data.counterpart.name} photoUrl={data.counterpart.photoUrl} size={56} />
+		<div class="provider-context__text">
+			<h1 class="headline provider-context__title">Message {data.providerName}</h1>
+			<p class="provider-context__meta label">
+				{#if data.counterpart.availableNow}
+					<span class="provider-context__available">
+						<span class="dot" aria-hidden="true"></span>Available now
+					</span>
+				{/if}
+				{#if data.counterpart.areaName}<span>{data.counterpart.areaName}</span>{/if}
+				{#if data.counterpart.priceFromCents != null}
+					<span>From {formatRand(data.counterpart.priceFromCents)}</span>
+				{/if}
+			</p>
+		</div>
+		<a class="text-link provider-context__link" href={data.counterpart.profileHref}>View profile</a>
+	</header>
+	{#if page.url.searchParams.get('emailVerified') === '1'}
+		<p class="banner label" role="status">Your email is verified.</p>
+	{/if}
+	{#if page.url.searchParams.get('messageSent') === '1'}
+		<p class="banner label" role="status">Your message was sent.</p>
+	{/if}
 
 	{#if !data.emailVerified && !form?.held && status !== 'held'}
 		<p class="banner label" role="status">
@@ -104,8 +153,15 @@
 		}}
 	/>
 
-	<form class="composer" method="POST" action="?/send" onsubmit={handleSubmit}>
-		<Input id="message-body" label="Your message" name="body" bind:value={body} />
+	<form
+		class="composer"
+		method="POST"
+		action="?/send"
+		onsubmit={handleSubmit}
+		data-composer-ready={composerReady ? 'true' : undefined}
+	>
+		<input type="hidden" name="viewport" value={viewportBand(viewportWidth)} />
+		<MessageComposerInput id="message-body" label="Your message" rows={5} bind:value={body} />
 		<Button type="submit" variant="primary" disabled={status === 'sending'}>
 			{status === 'sending' ? 'Sending…' : 'Send message'}
 		</Button>
@@ -129,10 +185,42 @@
 		gap: var(--space-lg);
 		padding-bottom: 5rem;
 	}
+	.provider-context {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: center;
+		gap: var(--space-xs) var(--space-md);
+	}
+	.provider-context__title {
+		margin: 0;
+	}
+	.provider-context__meta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-xs) var(--space-md);
+		margin: var(--space-xs) 0 0;
+		color: var(--color-stone);
+	}
+	.provider-context__available {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--color-peach-deep);
+	}
+	.dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: currentColor;
+	}
+	.provider-context__link {
+		grid-column: 2;
+		justify-self: start;
+	}
 	.banner {
 		background: var(--color-blush);
 		padding: var(--space-md);
-		border-radius: var(--radius-card);
+		border-radius: var(--radius-lg);
 		margin: 0;
 	}
 	.messages {
@@ -145,8 +233,8 @@
 	.message {
 		background: var(--color-paper);
 		padding: var(--space-md);
-		border-radius: var(--radius-card-nested);
-		box-shadow: var(--shadow-card);
+		border-radius: var(--radius-md);
+		box-shadow: var(--shadow-ambient-rest);
 	}
 	.composer {
 		display: grid;

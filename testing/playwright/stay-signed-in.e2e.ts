@@ -9,10 +9,11 @@ async function signInSeeker(
 	password: string
 ) {
 	await page.goto('/sign-in?returnTo=/profile&flow=sign-in');
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill(password);
 	await page.locator('form button[type="submit"]').click();
-	await expect(page).toHaveURL(/\/profile/);
+	await expect(page).toHaveURL((url) => url.pathname === '/profile');
 }
 
 test.describe('US-ACC-03 stay signed in, sign out anywhere', () => {

@@ -1,10 +1,14 @@
 export type NotificationChannel = 'email' | 'push' | 'in_app';
 
+/** Who a category can ever reach: provider-only events are hidden from seekers' settings (H-06). */
+export type CategoryAudience = 'everyone' | 'provider';
+
 export type CategoryDefinition = {
 	id: string;
 	label: string;
 	description: string;
 	essential: boolean;
+	audience: CategoryAudience;
 	channels: readonly NotificationChannel[];
 };
 
@@ -14,6 +18,7 @@ export const NOTIFICATION_CATEGORIES: readonly CategoryDefinition[] = [
 		label: 'New messages',
 		description: 'When someone sends you a message on Peach Finder.',
 		essential: false,
+		audience: 'everyone',
 		channels: ['push', 'email', 'in_app']
 	},
 	{
@@ -21,6 +26,7 @@ export const NOTIFICATION_CATEGORIES: readonly CategoryDefinition[] = [
 		label: 'Availability expiry',
 		description: 'When your "Available now" status is about to expire.',
 		essential: false,
+		audience: 'provider',
 		channels: ['push', 'in_app']
 	},
 	{
@@ -28,6 +34,7 @@ export const NOTIFICATION_CATEGORIES: readonly CategoryDefinition[] = [
 		label: 'New reviews',
 		description: 'When a seeker leaves a review on your profile.',
 		essential: false,
+		audience: 'provider',
 		channels: ['email', 'in_app']
 	},
 	{
@@ -35,6 +42,7 @@ export const NOTIFICATION_CATEGORIES: readonly CategoryDefinition[] = [
 		label: 'Report updates',
 		description: 'When a report you filed is reviewed or closed.',
 		essential: false,
+		audience: 'everyone',
 		channels: ['in_app']
 	},
 	{
@@ -42,6 +50,7 @@ export const NOTIFICATION_CATEGORIES: readonly CategoryDefinition[] = [
 		label: 'Welcome email',
 		description: 'A one-time welcome note when you join Peach Finder.',
 		essential: false,
+		audience: 'everyone',
 		channels: ['email']
 	},
 	{
@@ -49,6 +58,7 @@ export const NOTIFICATION_CATEGORIES: readonly CategoryDefinition[] = [
 		label: 'Identity verification',
 		description: 'When your identity verification is approved or needs attention.',
 		essential: true,
+		audience: 'provider',
 		channels: ['email', 'in_app']
 	},
 	{
@@ -56,6 +66,7 @@ export const NOTIFICATION_CATEGORIES: readonly CategoryDefinition[] = [
 		label: 'Report receipts',
 		description: 'Confirmation when you submit a safety report.',
 		essential: true,
+		audience: 'everyone',
 		channels: ['in_app']
 	},
 	{
@@ -63,6 +74,7 @@ export const NOTIFICATION_CATEGORIES: readonly CategoryDefinition[] = [
 		label: 'Moderation decisions',
 		description: 'When moderation action affects your account or content.',
 		essential: true,
+		audience: 'everyone',
 		channels: ['email', 'in_app']
 	},
 	{
@@ -70,6 +82,7 @@ export const NOTIFICATION_CATEGORIES: readonly CategoryDefinition[] = [
 		label: 'Payment receipts',
 		description: 'When a payment succeeds or fails.',
 		essential: true,
+		audience: 'provider',
 		channels: ['email', 'in_app']
 	},
 	{
@@ -77,6 +90,7 @@ export const NOTIFICATION_CATEGORIES: readonly CategoryDefinition[] = [
 		label: 'Billing grace period',
 		description: 'When your listing enters a payment grace period.',
 		essential: true,
+		audience: 'provider',
 		channels: ['email', 'in_app']
 	},
 	{
@@ -84,6 +98,7 @@ export const NOTIFICATION_CATEGORIES: readonly CategoryDefinition[] = [
 		label: 'Listing unpublished',
 		description: 'When your listing is unpublished for non-payment.',
 		essential: true,
+		audience: 'provider',
 		channels: ['email', 'in_app']
 	},
 	{
@@ -91,6 +106,7 @@ export const NOTIFICATION_CATEGORIES: readonly CategoryDefinition[] = [
 		label: 'Trial ending soon',
 		description: 'When your free trial period is about to end.',
 		essential: true,
+		audience: 'provider',
 		channels: ['email', 'in_app']
 	}
 ] as const;
@@ -102,6 +118,12 @@ export const ESSENTIAL_CATEGORY_IDS = new Set(
 export const OPT_OUT_CATEGORY_IDS = new Set(
 	NOTIFICATION_CATEGORIES.filter((category) => !category.essential).map((category) => category.id)
 );
+
+export function categoriesForAudience(isProvider: boolean): readonly CategoryDefinition[] {
+	return NOTIFICATION_CATEGORIES.filter(
+		(category) => isProvider || category.audience === 'everyone'
+	);
+}
 
 export function isEssentialCategory(category: string): boolean {
 	return ESSENTIAL_CATEGORY_IDS.has(category);

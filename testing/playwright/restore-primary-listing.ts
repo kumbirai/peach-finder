@@ -14,10 +14,13 @@ export async function restorePrimaryListingViaApi(request: APIRequestContext): P
 
 export async function signInPrimaryProvider(page: Page): Promise<void> {
 	await page.goto('/sign-in?flow=sign-in&returnTo=/provider/dashboard');
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Email').fill(SEED_SAFE02_AMARA_EMAIL);
 	await page.getByLabel('Password').fill(SEED_SAFE02_AMARA_PASSWORD);
 	await page.getByRole('button', { name: 'Sign in' }).click();
-	await expect(page).toHaveURL(/\/provider\/dashboard/, { timeout: 30_000 });
+	await expect(page.getByRole('heading', { name: 'Your dashboard' })).toBeVisible({
+		timeout: 30_000
+	});
 }
 
 export async function restorePrimaryListing(browser: Browser): Promise<void> {

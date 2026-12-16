@@ -3,8 +3,10 @@ import { applyDeliveryUpdate, deliveryStateLabel } from './delivery-label';
 
 describe('delivery-label', () => {
 	it('labels delivery states', () => {
+		expect(deliveryStateLabel('sending')).toBe('Sending…');
 		expect(deliveryStateLabel('sent')).toBe('Sent');
 		expect(deliveryStateLabel('read')).toBe('Read');
+		expect(deliveryStateLabel('failed')).toBe('Failed to send');
 	});
 
 	it('updates outbound state monotonically', () => {

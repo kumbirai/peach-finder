@@ -1,5 +1,18 @@
 import type { AppliedIntent } from '$lib/types/discovery';
 
+/**
+ * The seeker's own words for a natural-language search that was parsed into filters. Shown back in
+ * the search box and recent searches so the query is never rewritten under them (M-12), and tells
+ * search that `q` is only the unparsed residue, used for ranking (B-01).
+ */
+export const ENTERED_QUERY_PARAM = 'entered';
+const MAX_ENTERED_QUERY_LENGTH = 200;
+
+export function readEnteredQuery(params: URLSearchParams): string | null {
+	const entered = params.get(ENTERED_QUERY_PARAM)?.trim();
+	return entered ? entered.slice(0, MAX_ENTERED_QUERY_LENGTH) : null;
+}
+
 export type SearchUrlState = {
 	q: string;
 	verified: boolean;
@@ -11,20 +24,22 @@ export type SearchUrlState = {
 	priceMin: number | null;
 	priceMax: number | null;
 	near: boolean;
+	nearDisabled?: boolean;
 	lat: number | null;
 	lng: number | null;
 	areaSlug: string | null;
+	enteredQuery?: string | null;
 };
 
-export function parseOptionalCoord(raw: string | null): number | null {
+export function parseOptionalCoord(raw: string | null, maxMagnitude = 180): number | null {
 	const value = parseOptionalFiniteNumber(raw);
 	if (value == null) return null;
-	if (value < -180 || value > 180) return null;
+	if (Math.abs(value) > maxMagnitude) return null;
 	return value;
 }
 
 export function parseOptionalFiniteNumber(raw: string | null): number | null {
-	if (!raw) return null;
+	if (!raw?.trim()) return null;
 	const value = Number(raw);
 	return Number.isFinite(value) ? value : null;
 }
@@ -41,9 +56,10 @@ export function structuredQueryToParams(state: SearchUrlState): URLSearchParams 
 	if (state.priceMin != null) params.set('priceMin', String(state.priceMin));
 	if (state.priceMax != null) params.set('priceMax', String(state.priceMax));
 	if (state.near) params.set('near', '1');
-	if (state.lat != null) params.set('lat', String(state.lat));
-	if (state.lng != null) params.set('lng', String(state.lng));
+	else if (state.nearDisabled) params.set('near', '0');
+	// Device coordinates stay off bookmarkable and recent-search URLs (PF-38).
 	if (state.areaSlug) params.set('area', state.areaSlug);
+	if (state.enteredQuery) params.set(ENTERED_QUERY_PARAM, state.enteredQuery);
 	return params;
 }
 
@@ -51,8 +67,11 @@ export function removeIntentFromState(state: SearchUrlState, intentKey: string):
 	const next = {
 		...state,
 		langs: [...state.langs],
-		tags: [...state.tags]
+		tags: [...state.tags],
+		// The typed text no longer describes the search once one of its parts is removed.
+		enteredQuery: null
 	};
+	if (intentKey.startsWith('area:')) return removeIntentFromState(state, 'near');
 	switch (intentKey) {
 		case 'verified':
 			next.verified = false;
@@ -62,6 +81,7 @@ export function removeIntentFromState(state: SearchUrlState, intentKey: string):
 			break;
 		case 'near':
 			next.near = false;
+			next.nearDisabled = true;
 			next.lat = null;
 			next.lng = null;
 			next.areaSlug = null;
@@ -90,7 +110,7 @@ export function removeIntentFromState(state: SearchUrlState, intentKey: string):
 	return next;
 }
 
-export function hasStructuredFilters(state: SearchUrlState): boolean {
+export function hasResultFilters(state: SearchUrlState): boolean {
 	return (
 		state.verified ||
 		state.available ||
@@ -99,7 +119,13 @@ export function hasStructuredFilters(state: SearchUrlState): boolean {
 		state.minRating != null ||
 		state.minReviews != null ||
 		state.priceMin != null ||
-		state.priceMax != null ||
+		state.priceMax != null
+	);
+}
+
+export function hasStructuredFilters(state: SearchUrlState): boolean {
+	return (
+		hasResultFilters(state) ||
 		state.near ||
 		state.lat != null ||
 		state.lng != null ||

@@ -17,6 +17,7 @@ async function uploadTestPhoto(page: import('@playwright/test').Page) {
 		.toBuffer();
 
 	const uploadRes = await page.request.post('/api/media/uploads', {
+		headers: { Origin: new URL(page.url()).origin },
 		multipart: {
 			file: { name: 'profile.jpg', mimeType: 'image/jpeg', buffer },
 			scope: 'profile_photo'
@@ -46,6 +47,7 @@ async function registerAndPublishProvider(
 	const phone = `082${String(stamp).slice(-7)}`;
 
 	await page.goto('/provider/register');
+	await page.locator('form[action="?/register"][data-form-ready="true"]').waitFor();
 	await page.getByLabel('Your name').fill('Phone Vis E2E');
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Mobile number').fill(phone);
@@ -65,18 +67,26 @@ async function registerAndPublishProvider(
 	await uploadTestPhoto(page);
 	await page.getByRole('link', { name: 'Continue' }).click();
 	const intro = 'Phone visibility E2E therapist profile.';
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#introField').fill(intro);
 	await page.getByRole('button', { name: 'Continue' }).click();
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#serviceName').fill('Deep tissue');
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#durationMinutes').fill('60');
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#priceRands').fill('450');
 	await page.getByRole('button', { name: 'Continue' }).click();
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('label.chip-selectable', { hasText: 'English' }).click();
 	await page.getByRole('button', { name: 'Continue' }).click();
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#areaField').selectOption({ index: 1 });
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await page.locator('form.publish-form button[type="submit"]').click();
-	await expect(page).toHaveURL(/\/provider\/dashboard/, { timeout: 15_000 });
+	await expect(page).toHaveURL((url) => url.pathname === '/provider/dashboard', {
+		timeout: 15_000
+	});
 
 	const meRes = await page.request.get('/api/provider/me/profile');
 	const meBody = (await meRes.json()) as {
@@ -90,13 +100,14 @@ async function registerSeeker(
 	email: string,
 	password: string
 ) {
-	await page.goto('/sign-in?returnTo=/profile');
+	await page.goto('/sign-in?flow=sign-up&returnTo=/profile');
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Your name').fill('Phone Vis Seeker');
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill(password);
 	await page.locator('input[name="acceptedTerms"]').check();
 	await page.getByRole('button', { name: 'Create account' }).click();
-	await expect(page).toHaveURL(/\/profile/);
+	await expect(page).toHaveURL((url) => url.pathname === '/profile');
 }
 
 test.describe('US-PONB-07 control phone number exposure', () => {
@@ -145,7 +156,8 @@ test.describe('US-PONB-07 control phone number exposure', () => {
 
 		await anonPage.goto(`/provider/${profileId}`);
 		await expect(anonPage.getByRole('link', { name: 'Call' })).toBeVisible();
-		await expect(anonPage.locator('a[href^="tel:+27"]')).toHaveCount(2);
+		await expect(anonPage.locator('a[href^="tel:+27"]')).toHaveCount(1);
+		await expect(anonPage.getByTestId('profile-phone')).toContainText('+27');
 
 		const putOff = await page.request.put('/api/provider/profile/phone-visibility', {
 			data: { visible: false }
@@ -177,7 +189,8 @@ test.describe('US-PONB-07 control phone number exposure', () => {
 
 		await seekerPage.goto(`/provider/${profileId}`);
 		await expect(seekerPage.getByRole('link', { name: 'Call' })).toBeVisible();
-		await expect(seekerPage.locator('a[href^="tel:+27"]')).toHaveCount(2);
+		await expect(seekerPage.locator('a[href^="tel:+27"]')).toHaveCount(1);
+		await expect(seekerPage.getByTestId('profile-phone')).toContainText('+27');
 
 		await anonContext.close();
 		await seekerContext.close();
@@ -200,12 +213,13 @@ test.describe('US-PONB-07 control phone number exposure', () => {
 	test('intro save does not show phone visibility saved message', async ({ page, request }) => {
 		await registerAndPublishProvider(page, request);
 		await page.goto('/provider/profile/edit');
+		await page.locator('main.page[data-form-ready="true"]').waitFor();
 
 		const introField = page.locator('#introField');
 		await introField.fill('Updated intro for phone visibility isolation check.');
 		await page.getByRole('button', { name: 'Save introduction' }).click();
 
-		await expect(page.getByText('Saved — your profile is live now.')).toBeVisible();
+		await expect(page.getByText('Introduction saved to your live listing.')).toBeVisible();
 		await expect(
 			page.getByText('Saved — your number is hidden from visitors without an account')
 		).toHaveCount(0);

@@ -7,9 +7,10 @@ import {
 } from '../../scripts/seed-core';
 import { reportReasonLabels } from '../../src/lib/safety/report-flow';
 import { assertPrimaryListingLive } from './live-backend-assert';
+import { restorePrimaryListing } from './restore-primary-listing';
 
-function isProfilePage(url: string): boolean {
-	return new URL(url).pathname === '/profile';
+function isProfilePage(url: URL): boolean {
+	return url.pathname === '/profile';
 }
 
 async function expectProfilePage(
@@ -24,6 +25,7 @@ async function signInSeeker(
 	returnTo = '/profile'
 ): Promise<void> {
 	await page.goto(`/sign-in?flow=sign-in&returnTo=${encodeURIComponent(returnTo)}`);
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Email').fill(SEED_DUAL_ROLE_EMAIL);
 	await page.getByLabel('Password').fill(SEED_DUAL_ROLE_PASSWORD);
 	await page.getByRole('button', { name: 'Sign in' }).click();
@@ -67,10 +69,11 @@ async function readProfileSnapshot(page: import('@playwright/test').Page, profil
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('US-SAFE-01 report anything from anywhere in two taps', () => {
+test.describe('US-SAFE-01 report from profiles and conversations', () => {
 	let seekerStorageState: BrowserContextOptions['storageState'];
 
 	test.beforeAll(async ({ browser }) => {
+		await restorePrimaryListing(browser);
 		const context = await browser.newContext();
 		const page = await context.newPage();
 		await signInSeeker(page);
@@ -78,11 +81,12 @@ test.describe('US-SAFE-01 report anything from anywhere in two taps', () => {
 		await context.close();
 	});
 
-	test('TC-SAFE-01a: report reachable within two taps from profile', async ({ browser }) => {
+	test('TC-SAFE-01a: report reachable from profile', async ({ browser }) => {
 		const context = await browser.newContext({ storageState: seekerStorageState });
 		const page = await context.newPage();
 
 		await page.goto(`/provider/${SEED_CORE_PRIMARY_PROFILE_ID}`);
+		await page.getByText('Safety actions', { exact: true }).click();
 		await page
 			.getByRole('group', { name: 'Profile actions' })
 			.getByRole('link', { name: 'Report' })
@@ -92,16 +96,15 @@ test.describe('US-SAFE-01 report anything from anywhere in two taps', () => {
 		const reportResponse = page.waitForResponse(
 			(res) => res.url().includes('/api/trust/reports') && res.request().method() === 'POST'
 		);
-		await page.getByRole('button', { name: 'Harassment' }).click();
+		await page.getByRole('radio', { name: 'Harassment' }).check();
+		await page.getByRole('button', { name: 'Submit report' }).click();
 		expect((await reportResponse).status()).toBe(201);
-		await expect(page.getByText(/report started/i)).toBeVisible({ timeout: 15_000 });
+		await expect(page.getByText(/report submitted/i)).toBeVisible({ timeout: 15_000 });
 
 		await context.close();
 	});
 
-	test('TC-SAFE-01a-thread: report reachable within two taps from conversation', async ({
-		browser
-	}) => {
+	test('TC-SAFE-01a-thread: report reachable from conversation', async ({ browser }) => {
 		test.setTimeout(90_000);
 		const context = await browser.newContext({ storageState: seekerStorageState });
 		const page = await context.newPage();
@@ -123,10 +126,11 @@ test.describe('US-SAFE-01 report anything from anywhere in two taps', () => {
 		await expect(page.getByRole('group', { name: 'Report reason' })).toBeVisible();
 		await page
 			.getByRole('group', { name: 'Report reason' })
-			.getByRole('button', { name: 'Harassment' })
-			.click();
+			.getByRole('radio', { name: 'Harassment' })
+			.check();
+		await panel.getByRole('button', { name: 'Submit report' }).click();
 		expect((await reportResponse).status()).toBe(201);
-		await expect(panel).toContainText(/report started/i);
+		await expect(panel).toContainText(/report submitted/i);
 
 		const after = await readProfileSnapshot(page, SEED_CORE_PRIMARY_PROFILE_ID);
 		expect(after.data.displayName).toBe(before.data.displayName);
@@ -142,9 +146,9 @@ test.describe('US-SAFE-01 report anything from anywhere in two taps', () => {
 		await page.goto(`/provider/${SEED_CORE_PRIMARY_PROFILE_ID}/report`);
 		const reasonGroup = page.getByRole('group', { name: 'Report reason' });
 		for (const label of reportReasonLabels()) {
-			await expect(reasonGroup.getByRole('button', { name: label })).toBeVisible();
+			await expect(reasonGroup.getByRole('radio', { name: label })).toBeVisible();
 		}
-		await expect(reasonGroup.getByRole('button')).toHaveCount(reportReasonLabels().length);
+		await expect(reasonGroup.getByRole('radio')).toHaveCount(reportReasonLabels().length);
 
 		const rejected = await page.request.post('/api/trust/reports', {
 			data: {

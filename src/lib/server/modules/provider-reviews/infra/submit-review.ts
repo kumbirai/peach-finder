@@ -4,7 +4,7 @@ import type { DomainEvent } from '../../../shared/events';
 import { newId, type ProviderProfileId, type UserId } from '../../../shared/ids';
 import { publish } from '../../../shared/outbox';
 import { Err, Ok, type Result, type UseCaseError } from '../../../shared/result';
-import { hasEligibleThread } from '../../direct-messaging/infra/thread-eligibility';
+import { hasEligibleThread } from '../../direct-messaging';
 import { getProfileOwnerIdDb } from '../../provider-profile';
 import { createReview, REVIEW_MIN_AGE_HOURS } from '../domain/review';
 import { getReviewEligibility } from './review-eligibility';

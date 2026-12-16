@@ -3,7 +3,7 @@ import type { Database } from '../../../db';
 import { anonymousAuth } from '../../../shared/auth-context';
 import type { ProviderProfileId, VerificationCaseId } from '../../../shared/ids';
 import { getPublicProfile } from '../../provider-profile';
-import type { PublicProfile } from '../../provider-profile/infra/serializers';
+import type { PublicProfile } from '../../provider-profile';
 import { formatQueueAge, isQueueAgeOverdue, queueAgeHours } from '../domain/queue-age';
 import { verificationCases } from './schema';
 

@@ -11,7 +11,7 @@ test.describe('US-DISC-06 availability outranks everything honestly', () => {
 		page
 	}) => {
 		await page.goto('/?q=swedish');
-		await expect(page.getByText(/therapists found/i)).toBeVisible();
+		await expect(page.getByText(/Showing \d+ of \d+ therapists?/i)).toBeVisible();
 		const names = await page.locator('article.card .title').allTextContents();
 
 		const thandi = indexOfName(names, 'Thandi M.');

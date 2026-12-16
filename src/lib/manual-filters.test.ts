@@ -3,7 +3,8 @@ import {
 	DISCOVERY_MANUAL_FILTER_CHIPS,
 	isManualFilterActive,
 	manualFilterIntentKey,
-	toggleManualFilter
+	toggleManualFilter,
+	visibleDerivedIntents
 } from './manual-filters';
 import type { SearchUrlState } from './search-url';
 
@@ -56,6 +57,27 @@ describe('manual-filters', () => {
 				priceMax: 40_000
 			})
 		).toBe(true);
+	});
+
+	it('keeps a non-preset rating constraint as its own removable chip', () => {
+		const state = { ...emptyState(), minRating: 5, minReviews: null };
+		const visible = visibleDerivedIntents(
+			[
+				{ key: 'available', label: 'Available now', source: 'manual' },
+				{ key: 'rating', label: 'Rating 5+', source: 'manual' }
+			],
+			state
+		);
+		expect(visible.map((intent) => intent.key)).toEqual(['rating']);
+	});
+
+	it('hides the derived rating chip when the 4.8 preset is the active rule', () => {
+		const state = { ...emptyState(), minRating: 4.8, minReviews: null };
+		const visible = visibleDerivedIntents(
+			[{ key: 'rating', label: 'Rating 4.8+', source: 'manual' }],
+			state
+		);
+		expect(visible).toEqual([]);
 	});
 
 	it('does not mark manual rating chip active when highly rated review floor is set', () => {

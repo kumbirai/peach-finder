@@ -17,10 +17,6 @@ export const GET: RequestHandler = async ({ url }) => {
 		return json({ error: 'Invalid query' }, { status: 422 });
 	}
 
-	const count = await countRawEvents(
-		getDb(),
-		asId<'ProviderProfileId'>(profileId),
-		'profile_view'
-	);
+	const count = await countRawEvents(getDb(), asId<'ProviderProfileId'>(profileId), 'profile_view');
 	return json({ data: { count } });
 };

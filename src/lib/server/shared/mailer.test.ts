@@ -10,7 +10,7 @@ describe('SMTP email sender', () => {
 					to: mail.to,
 					subject: mail.subject,
 					text: mail.text,
-					html: mail.html
+					...(mail.html !== undefined ? { html: mail.html } : {})
 				});
 			}
 		};

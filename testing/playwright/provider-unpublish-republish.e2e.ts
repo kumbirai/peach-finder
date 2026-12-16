@@ -17,6 +17,7 @@ async function uploadTestPhoto(page: import('@playwright/test').Page) {
 		.toBuffer();
 
 	const uploadRes = await page.request.post('/api/media/uploads', {
+		headers: { Origin: new URL(page.url()).origin },
 		multipart: {
 			file: { name: 'profile.jpg', mimeType: 'image/jpeg', buffer },
 			scope: 'profile_photo'
@@ -46,6 +47,7 @@ async function registerAndPublishProvider(
 	const phone = `082${String(stamp).slice(-7)}`;
 
 	await page.goto('/provider/register');
+	await page.locator('form[action="?/register"][data-form-ready="true"]').waitFor();
 	await page.getByLabel('Your name').fill('Unpublish E2E');
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Mobile number').fill(phone);
@@ -65,18 +67,26 @@ async function registerAndPublishProvider(
 	await uploadTestPhoto(page);
 	await page.getByRole('link', { name: 'Continue' }).click();
 	const intro = 'Wellness therapist taking a short break test profile.';
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#introField').fill(intro);
 	await page.getByRole('button', { name: 'Continue' }).click();
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#serviceName').fill('Deep tissue');
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#durationMinutes').fill('60');
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#priceRands').fill('450');
 	await page.getByRole('button', { name: 'Continue' }).click();
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('label.chip-selectable', { hasText: 'English' }).click();
 	await page.getByRole('button', { name: 'Continue' }).click();
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#areaField').selectOption({ index: 1 });
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await page.locator('form.publish-form button[type="submit"]').click();
-	await expect(page).toHaveURL(/\/provider\/dashboard/, { timeout: 15_000 });
+	await expect(page).toHaveURL((url) => url.pathname === '/provider/dashboard', {
+		timeout: 15_000
+	});
 
 	const meRes = await page.request.get('/api/provider/me/profile');
 	const meBody = (await meRes.json()) as {

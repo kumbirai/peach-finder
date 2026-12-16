@@ -21,6 +21,15 @@ for (const spec of selectedPersonas()) {
 		expect(seeded.partial, `${spec.key} completed without partial markers`).toBe(false);
 		if (spec.role === 'provider') {
 			expect(seeded.profileId).toBeTruthy();
+			const profile = await page.request.get(`/api/provider/profile/${seeded.profileId}`);
+			expect(profile.ok(), await profile.text()).toBeTruthy();
+			const { data } = (await profile.json()) as {
+				data: { photos: Array<{ url: string; isPrimary: boolean }> };
+			};
+			expect(data.photos.map((photo) => photo.isPrimary)).toEqual(
+				spec.photos.map((_, index) => index === 0)
+			);
+			expect(new Set(data.photos.map((photo) => photo.url)).size).toBe(spec.photos.length);
 		}
 		writePersona(seeded);
 	});

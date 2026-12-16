@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { page } from '$app/stores';
 
 	type AdminTab = {
@@ -31,9 +32,30 @@
 		},
 		{ href: '/admin/audit', label: 'Audit log', match: (p) => p.startsWith('/admin/audit') }
 	];
+
+	let wideNav = $state<HTMLElement>();
+
+	onMount(() => {
+		wideNav
+			?.querySelector('[aria-current="page"]')
+			?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+	});
 </script>
 
-<nav class="admin-tabs" aria-label="Admin console sections">
+<details class="admin-disclosure">
+	<summary>
+		Admin sections: {tabs.find((tab) => tab.match($page.url.pathname))?.label ?? 'Choose a section'}
+	</summary>
+	<nav aria-label="Admin console sections">
+		{#each tabs as tab (tab.href)}
+			<a href={tab.href} aria-current={tab.match($page.url.pathname) ? 'page' : undefined}>
+				{tab.label}
+			</a>
+		{/each}
+	</nav>
+</details>
+
+<nav class="admin-tabs" aria-label="Admin console sections" bind:this={wideNav}>
 	{#each tabs as tab (tab.href)}
 		<a
 			class="admin-tab"
@@ -46,12 +68,44 @@
 </nav>
 
 <style>
+	.admin-disclosure {
+		display: none;
+		margin: var(--space-md) var(--space-lg) 0;
+	}
+	.admin-disclosure summary {
+		min-height: 44px;
+		display: flex;
+		align-items: center;
+		cursor: pointer;
+		font-weight: 600;
+	}
+	.admin-disclosure nav {
+		display: grid;
+	}
+	.admin-disclosure a {
+		min-height: 44px;
+		display: flex;
+		align-items: center;
+		color: var(--color-ink);
+		text-decoration: none;
+	}
+	.admin-disclosure a[aria-current='page'] {
+		color: var(--color-peach-deep);
+	}
 	.admin-tabs {
 		display: flex;
 		gap: var(--space-xs);
 		padding: var(--space-md) var(--space-lg) 0;
 		overflow-x: auto;
 		border-bottom: 1px solid var(--color-divider);
+	}
+	@media (max-width: 767px) {
+		.admin-tabs {
+			display: none;
+		}
+		.admin-disclosure {
+			display: block;
+		}
 	}
 
 	.admin-tab {

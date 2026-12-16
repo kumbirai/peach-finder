@@ -3,7 +3,8 @@ import { canCancelListingRenewal, formatInvoiceAmount, toProviderInvoiceView } f
 
 describe('invoice domain', () => {
 	it('formats invoice amounts as ZAR', () => {
-		expect(formatInvoiceAmount(9900)).toMatch(/^R99[.,]00$/);
+		expect(formatInvoiceAmount(9900)).toBe('R99');
+		expect(formatInvoiceAmount(9950)).toBe('R99.50');
 	});
 
 	it('maps invoice rows for provider-facing history', () => {
@@ -18,7 +19,7 @@ describe('invoice domain', () => {
 			pspInvoiceRef: 'TX_123'
 		});
 		expect(view.lineItemLabel).toBe('Listing subscription');
-		expect(view.amountLabel).toMatch(/^R99[.,]00$/);
+		expect(view.amountLabel).toBe('R99');
 		expect(view.pspInvoiceRef).toBe('TX_123');
 	});
 

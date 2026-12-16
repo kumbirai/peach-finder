@@ -26,21 +26,19 @@ describe('contact-actions', () => {
 		expect(messageButtonLabel('Amara T.')).toBe('Message Amara');
 		expect(messageButtonLabel('  Thandi  ')).toBe('Message Thandi');
 		expect(messageButtonLabel('')).toBe('Message');
+		expect(messageButtonLabel('Mary-Jane Botha')).toBe('Message Mary-Jane');
+		expect(messageButtonLabel('Dr. Smith')).toBe('Message');
+		expect(messageButtonLabel('prof Ndlovu')).toBe('Message');
+		expect(messageButtonLabel('UI Seed Provider')).toBe('Message');
+		expect(messageButtonLabel('J. Botha')).toBe('Message');
 	});
 
-	it('appendMessageDraftToUrl adds draft to sign-in URLs with existing query params', () => {
+	it('appendMessageDraftToUrl never places draft text in the URL', () => {
 		const href =
 			'https://example.com/sign-in?returnTo=%2Fprovider%2Fabc&action=message&providerProfileId=abc';
-		expect(appendMessageDraftToUrl(href, 'Hi there')).toBe(
-			'https://example.com/sign-in?returnTo=%2Fprovider%2Fabc&action=message&providerProfileId=abc&draft=Hi+there'
-		);
-	});
-
-	it('appendMessageDraftToUrl adds draft to direct compose URLs without query params', () => {
-		const href = 'https://example.com/messages/compose/01900000-0000-7000-8000-000000000101';
-		expect(appendMessageDraftToUrl(href, 'Hi there')).toBe(
-			'https://example.com/messages/compose/01900000-0000-7000-8000-000000000101?draft=Hi+there'
-		);
+		expect(appendMessageDraftToUrl(href, 'Hi there')).toBe(href);
+		const compose = 'https://example.com/messages/compose/01900000-0000-7000-8000-000000000101';
+		expect(appendMessageDraftToUrl(compose, 'Hi there')).toBe(compose);
 	});
 
 	it('buildServiceMessageHref adds context query for service prefill', () => {

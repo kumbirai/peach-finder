@@ -25,13 +25,7 @@ describe('restoreSeedCorePrimaryListing', () => {
 				.limit(1);
 			const ownerId = asId<'UserId'>(ownerRows[0]!.ownerId);
 
-			await unpublishProfileForOwnerDb(
-				db,
-				ownerId,
-				'admin',
-				'test-corr-unpublish',
-				new Date()
-			);
+			await unpublishProfileForOwnerDb(db, ownerId, 'admin', 'test-corr-unpublish', new Date());
 
 			const viewer = anonymousAuth('127.0.0.1');
 			const hidden = await runSearch(db, { q: 'deep tissue', lexicon: [] }, viewer);
@@ -43,7 +37,9 @@ describe('restoreSeedCorePrimaryListing', () => {
 			expect(restored.republished).toBe(true);
 
 			const live = await runSearch(db, { q: 'deep tissue', lexicon: [] }, viewer);
-			expect(live.cards.map((card) => card.providerProfileId)).toContain(SEED_CORE_PRIMARY_PROFILE_ID);
+			expect(live.cards.map((card) => card.providerProfileId)).toContain(
+				SEED_CORE_PRIMARY_PROFILE_ID
+			);
 		});
 	});
 });

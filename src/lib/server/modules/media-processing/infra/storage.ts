@@ -1,17 +1,12 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { publicAppOrigin } from '../../../env';
-import {
-	objectStoreConfigFromEnv,
-	putS3Object,
-	splitStoredObjectKey
-} from './s3-path-style';
+import { objectStoreConfigFromEnv, putS3Object, splitStoredObjectKey } from './s3-path-style';
 
 const STAGING_PREFIX = '_staging';
 
 export function mediaPublicUrl(objectKey: string): string {
-	return `${publicAppOrigin()}/media/${objectKey}`;
+	return `/media/${objectKey}`;
 }
 
 export function mediaLocalRoot(): string {

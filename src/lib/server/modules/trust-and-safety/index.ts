@@ -1,10 +1,34 @@
 import type { UserId } from '../../shared/ids';
+import { removeBlock, insertBlock } from './infra/block-commands';
+import { listBlocksForUser } from './infra/block-queries';
+import { createUnblockUser } from './app/unblock-user';
+import { createBlockUser } from './app/block-user';
+import { createListBlocks } from './app/list-blocks';
+import { createVerificationClaimUseCases } from './app/submit-verification-claim';
+import { validateIdentityDocPhotos } from '../media-processing';
+import { isThreadParticipant } from '../direct-messaging';
+import { getPublicProfile } from '../provider-profile';
+import { anonymousAuth } from '../../shared/auth-context';
+import { insertReport } from './infra/report-commands';
+import { createFileReport } from './app/file-report';
+import { getOwnVerificationStatus } from './infra/verification-status-read';
+import {
+	hasPendingVerificationCase,
+	createPendingVerificationCase
+} from './infra/verification-commands';
 
 export { getSafetyInfo } from './app/get-safety-info';
-export { fileReport } from './app/file-report';
-export { blockUser } from './app/block-user';
-export { unblockUser } from './app/unblock-user';
-export { listBlocks } from './app/list-blocks';
+export const fileReport = createFileReport({
+	isThreadParticipant,
+	profileExists: async (db, profileId) =>
+		(await getPublicProfile(db, profileId, anonymousAuth('127.0.0.1'))).ok,
+	insertReport
+});
+export const blockUser = createBlockUser({ insertBlock });
+export const unblockUser = createUnblockUser({ removeBlock });
+export const listBlocks = createListBlocks({ listBlocksForUser });
+export { getBlockPairCreatedAt } from './infra/block-queries';
+export type { BlockListItem } from './app/list-blocks';
 export { loadBadgeDisplayState, loadOwnerBadgeNotice } from './infra/badge-read';
 export {
 	BADGE_SUPPRESSION_REASON,
@@ -33,12 +57,15 @@ export {
 	type IdentityQueueItem,
 	type IdentityQueueStats
 } from './infra/identity-queue-queries';
-export {
-	submitVerificationClaim,
-	resubmitVerificationClaim,
-	type VerificationCaseDto
-} from './app/submit-verification-claim';
-export { getOwnVerificationStatus } from './infra/verification-status-read';
+const verificationClaims = createVerificationClaimUseCases({
+	validatePhotos: validateIdentityDocPhotos,
+	getStatus: getOwnVerificationStatus,
+	findOpenCase: hasPendingVerificationCase,
+	insertPendingCase: createPendingVerificationCase
+});
+export const { submitVerificationClaim, resubmitVerificationClaim } = verificationClaims;
+export type { VerificationCaseDto } from './app/submit-verification-claim';
+export { getOwnVerificationStatus };
 export type { VerificationOwnerStatus, VerificationOwnerView } from './domain/verification-status';
 export {
 	approveVerification,
@@ -48,7 +75,12 @@ export {
 } from './infra/verification-commands';
 export {
 	listReportsQueue,
+	listReportsQueuePage,
+	REPORTS_QUEUE_PAGE_SIZE,
+	type ReportsQueueQuery,
 	getReportsQueueStats,
+	getReportReporterId,
+	reportMatchesThread,
 	getReportContext,
 	findOpenReport,
 	countModerationActionsForTarget,
@@ -56,6 +88,7 @@ export {
 	type ReportsQueueStats,
 	type ReportHistoryItem
 } from './infra/reports-queue-queries';
+export { actionsForReportTarget } from './domain/moderation-actions';
 export {
 	dismissReport,
 	actOnReport,

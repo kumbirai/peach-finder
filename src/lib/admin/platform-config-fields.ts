@@ -3,7 +3,7 @@ import type { ConfigKey } from '$lib/server/modules/platform-configuration';
 export type ConfigSectionId =
 	'billing' | 'availability' | 'reviews' | 'messaging' | 'notifications' | 'platform';
 
-export type ConfigInputType = 'number' | 'text' | 'textarea' | 'dunning';
+export type ConfigInputType = 'number' | 'rands' | 'text' | 'textarea' | 'dunning';
 
 export type ConfigFieldMeta = {
 	key: ConfigKey;
@@ -39,16 +39,17 @@ export const CONFIG_FIELDS: ConfigFieldMeta[] = [
 	},
 	{
 		key: 'listing-billing.listing_price_cents',
-		label: 'Listing price (ZAR cents)',
+		label: 'Listing price per month',
 		section: 'billing',
-		inputType: 'number',
-		help: 'Monthly listing renewal in integer cents — never a float.'
+		inputType: 'rands',
+		help: 'In rands, for example 99 or 99.50. Stored in cents.'
 	},
 	{
 		key: 'listing-billing.featuring_price_cents',
-		label: 'Featuring price (ZAR cents)',
+		label: 'Featuring price per month',
 		section: 'billing',
-		inputType: 'number'
+		inputType: 'rands',
+		help: 'In rands, for example 49 or 49.50. Stored in cents.'
 	},
 	{
 		key: 'listing-billing.dunning_offset_days',
@@ -123,6 +124,27 @@ export const CONFIG_FIELDS: ConfigFieldMeta[] = [
 	}
 ];
 
+/** Prices are stored in integer cents but entered in rands, so nobody types 9900 for R99 (A-05). */
+export const RAND_CONFIG_KEYS = new Set<ConfigKey>(
+	CONFIG_FIELDS.filter((field) => field.inputType === 'rands').map((field) => field.key)
+);
+
+/** "99", "R99", "99.5", "1 200,50" → cents; null when the text is not a valid amount. */
+export function parseRandsToCents(raw: string): number | null {
+	const compact = raw
+		.trim()
+		.replace(/^r\s*/i, '')
+		.replace(/[\s\u00a0]/g, '')
+		.replace(',', '.');
+	if (!/^\d+(\.\d{1,2})?$/.test(compact)) return null;
+	const [whole, fraction = ''] = compact.split('.');
+	return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+}
+
+export function centsToRandsInput(cents: number): string {
+	return cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2);
+}
+
 /** Config keys whose numeric form values may include a fractional part. */
 const FRACTIONAL_CONFIG_KEYS = new Set<ConfigKey>(['provider-reviews.highly_rated_min_average']);
 
@@ -142,6 +164,9 @@ export function configValueToFormString(key: ConfigKey, value: unknown): string 
 	}
 	if (key === 'platform-configuration.safety_info_html' && typeof value === 'string') {
 		return value;
+	}
+	if (RAND_CONFIG_KEYS.has(key) && typeof value === 'number') {
+		return centsToRandsInput(value);
 	}
 	return value === undefined || value === null ? '' : String(value);
 }
@@ -171,6 +196,12 @@ export function parseConfigFormValue(
 	}
 	if (!trimmed) {
 		return { ok: false, message: 'Enter a value.' };
+	}
+	if (RAND_CONFIG_KEYS.has(key)) {
+		const cents = parseRandsToCents(trimmed);
+		return cents == null
+			? { ok: false, message: 'Enter an amount in rands, such as 99 or 99.50.' }
+			: { ok: true, value: cents };
 	}
 	const number = Number(trimmed);
 	if (!Number.isFinite(number)) {

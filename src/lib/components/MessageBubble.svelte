@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatConversationTime } from '$lib/format-datetime';
 	import { deliveryStateLabel } from '$lib/messaging/delivery-label';
 	import type { ThreadMessage } from '$lib/messaging/types';
 
@@ -25,7 +26,7 @@
 	<p class="body">{message.body}</p>
 	<div class="meta">
 		<time class="bubble-time" datetime={message.sentAt}>
-			{new Date(message.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+			{formatConversationTime(message.sentAt)}
 		</time>
 		{#if deliveryLabel}
 			<span class="delivery label" data-testid="message-delivery-state" aria-live="polite">
@@ -39,7 +40,7 @@
 	.bubble {
 		max-width: 75%;
 		padding: 10px 16px;
-		border-radius: var(--radius-card-nested);
+		border-radius: var(--radius-md);
 		font-size: 0.9375rem;
 		line-height: 1.4;
 	}
@@ -48,7 +49,7 @@
 		background: var(--color-paper);
 		border: 1px solid var(--color-divider);
 		border-bottom-left-radius: 4px;
-		box-shadow: var(--shadow-card);
+		box-shadow: var(--shadow-ambient-rest);
 	}
 	.bubble.mine {
 		align-self: flex-end;

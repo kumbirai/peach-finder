@@ -14,31 +14,31 @@ colors:
   divider: "#C9BDAE"
 typography:
   display:
-    fontFamily: "Fraunces, Georgia, serif"
+    fontFamily: "'Fraunces Variable', Georgia, serif"
     fontSize: "clamp(2.25rem, 5vw, 3.5rem)"
     fontWeight: 500
     lineHeight: 1.05
     letterSpacing: "-0.01em"
   headline:
-    fontFamily: "Fraunces, Georgia, serif"
+    fontFamily: "'Fraunces Variable', Georgia, serif"
     fontSize: "1.75rem"
     fontWeight: 500
     lineHeight: 1.15
     letterSpacing: "normal"
   title:
-    fontFamily: "Plus Jakarta Sans, -apple-system, sans-serif"
+    fontFamily: "'Plus Jakarta Sans Variable', -apple-system, sans-serif"
     fontSize: "1.125rem"
     fontWeight: 600
     lineHeight: 1.3
     letterSpacing: "normal"
   body:
-    fontFamily: "Plus Jakarta Sans, -apple-system, sans-serif"
+    fontFamily: "'Plus Jakarta Sans Variable', -apple-system, sans-serif"
     fontSize: "1rem"
     fontWeight: 400
     lineHeight: 1.55
     letterSpacing: "normal"
   label:
-    fontFamily: "Plus Jakarta Sans, -apple-system, sans-serif"
+    fontFamily: "'Plus Jakarta Sans Variable', -apple-system, sans-serif"
     fontSize: "0.8125rem"
     fontWeight: 600
     lineHeight: 1.2
@@ -176,12 +176,14 @@ Mostly flat with tonal layering: surfaces separate from each other by moving one
 - **Shape:** full pill (999px radius). Never a sharp rectangle; this is a consumer product, not a dashboard.
 - **Primary:** Terracotta Deep background, Warm Paper text, 14px/28px padding, Title-scale weight. Used once per screen for the single most important action ("Send message", "Search").
 - **Secondary:** Warm Paper background, Pine text, 1px Warm Stone border, same shape and padding as primary.
-- **Ghost:** transparent background, Ink text, used for tertiary actions inside cards ("View gallery").
+- **Ghost:** transparent background, Terracotta Deep text at link weight with no horizontal padding, so it aligns with the column edge; underline on hover. Used for tertiary actions ("Back", "Load earlier messages").
+- **Disabled (all variants):** no fill, Warm Stone text and a divider-coloured outline, so a disabled action never reads as a pale primary.
+- **Text links:** `.text-link` (Terracotta Deep, 600, underline on hover) for inline navigation; `.back-link` ("← Back to dashboard") sits above a page title, flush with the column. Never ship browser-default blue links.
 - **Hover/Focus:** background shifts to `#9C3A1D` (primary) with Lift-hover shadow; a 2px Terracotta Deep focus ring on keyboard focus, offset 2px, never removed.
 
 ### Chips (filter pills)
 - **Style:** Warm Paper background, Ink text, 1px Warm Stone border, full pill shape, Label typography.
-- **State:** selected chips invert to Ink background with Warm Paper text; never rely on a color shift alone since the shape (filled vs outlined) also changes.
+- **State:** selected chips invert to Ink background with Warm Paper text plus a check icon; never rely on a color shift alone, and never use text such as "SELECTED" as the cue.
 
 ### Cards / Containers
 - **Corner Style:** 20px radius (`rounded.lg`) for therapist result cards and the profile hero card; 14px for smaller nested elements (photo thumbnails, message bubbles).
@@ -194,10 +196,21 @@ Mostly flat with tonal layering: surfaces separate from each other by moving one
 - **Style:** Warm Paper background, 1px Warm Stone border, 14px radius, Body typography, 16px vertical padding minimum (prevents iOS zoom-on-focus).
 - **Focus:** border shifts to Terracotta Deep, 2px, plus a soft Terracotta focus ring; never border-color-only, always paired with the shadow so low-vision users get a second cue.
 - **Error / Disabled:** error state uses a dedicated warm red-brown (`#A5432B`) border and helper text below the field, never a color change alone (always includes an inline message). Disabled fields drop to 50% opacity with `cursor: not-allowed`.
+- **Form outcomes:** use the `Alert` component (icon + message on blush, `role="alert"` for errors). Mark only the fields at fault; forms use `novalidate` with branded inline errors rather than browser bubbles. Password fields offer Show/Hide.
+
+### Badges
+One badge component in two tones: verification is Pine-filled, activity ("Active this week") is Pine-outlined. The status pill on a card is reserved for the positive "Available now"; unavailable cards show a quiet activity signal instead of "Not available".
+
+### Disclosure
+Show/hide sections use the shared `Disclosure` (chevron that rotates, 44px hit area, motion off under `prefers-reduced-motion`), never an unstyled native `details` marker.
+
+### Avatars and photo fallbacks
+People without a photo get their initials in Fraunces on Blush in Pine (`Avatar`); provider cards use the same treatment at card size with a faint leaf motif. Never show a flat coloured block or "No photo available".
 
 ### Navigation
-- **Mobile (primary surface):** bottom tab bar, Warm Paper background, 3 destinations (Search, Messages, Profile). Favorites is **not** a V1 feature (no FRS requirement). Active tab: Terracotta Deep icon + Label text; inactive: Warm Stone icon + Label text. Always icon + label together, never icon-only, for scanability and accessibility.
-- **Desktop:** left-aligned top bar, Cloud Linen background, logo left, search-forward center, avatar/menu right. No sidebar; this product is not a dashboard-density tool.
+- **One instance:** navigation is rendered once by the root layout; the active destination comes from the URL (`$lib/navigation`). Pages never place their own navigation or force a variant.
+- **Mobile (primary surface):** a slim sticky brand header (`peach·finder` centred, back chevron on detail pages) and a bottom tab bar, Warm Paper background: Search, Messages, Dashboard (providers), List practice (signed out), and Account — shown as "Sign in" when signed out. Favorites is **not** a V1 feature (no FRS requirement). Active tab: Terracotta Deep icon + Label text; inactive: Warm Stone icon + Label text. Always icon + label together, never icon-only. Unread counts sit top-right of the icon, capped at "9+". The tab bar steps aside where a page owns the bottom edge (a conversation's composer, a profile's contact bar).
+- **Desktop:** left-aligned top bar, Cloud Linen background, logo left, destinations, Account (or Sign in) right. Sign out lives on the Account page, not in primary navigation. No sidebar; this product is not a dashboard-density tool.
 
 ### Signature Component: Availability Pill
 A small pill combining a 6px Terracotta Deep dot (with a slow 2s pulse animation, disabled under `prefers-reduced-motion`) and the Label-weight text "Available now" (never a "back in N min" or other forward-looking prediction — FR-AVAIL-08). Appears top-left of every therapist photo, in cards and on the profile page, so real-time status is visible before anything else on the card.

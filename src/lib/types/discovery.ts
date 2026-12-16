@@ -10,6 +10,7 @@ export type SearchCard = {
 	priceFromCents: number | null;
 	areaName: string;
 	distanceKm: number | null;
+	outsideLocalRadius: boolean;
 	languages: string[];
 	messageHref: string;
 };
@@ -23,6 +24,7 @@ export type AppliedIntent = {
 export type Suggestion = {
 	term: string;
 	kind: string;
+	label?: string;
 };
 
 export type RelaxationSuggestion = {

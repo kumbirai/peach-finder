@@ -3,8 +3,7 @@ import { signInSeeker } from '../seeker-session';
 import { requirePersona } from './manifest';
 import { isProductionBaseUrl, requiredEnvMessage } from './seed.config';
 
-const draftBody = () =>
-	`Hi — are you free later today? Seeded live UI journey ${Date.now()}.`;
+const draftBody = () => `Hi — are you free later today? Seeded live UI journey ${Date.now()}.`;
 const PUBLISH_INTRO_SEARCH = 'sports recovery';
 
 test.describe.configure({ mode: 'serial', retries: 0 });
@@ -22,7 +21,9 @@ test('UI-seeded seeker finds UI-seeded provider and sends a live message', async
 	expect(provider.profileId).toBeTruthy();
 	const profileId = provider.profileId!;
 
-	const verifyRes = await page.request.post('/api/dev/verify-email', { data: { email: seeker.email } });
+	const verifyRes = await page.request.post('/api/dev/verify-email', {
+		data: { email: seeker.email }
+	});
 	expect(verifyRes.ok(), await verifyRes.text()).toBeTruthy();
 	const verifyBody = (await verifyRes.json()) as { data: { verified: boolean } };
 	expect(verifyBody.data.verified).toBe(true);
@@ -41,12 +42,18 @@ test('UI-seeded seeker finds UI-seeded provider and sends a live message', async
 		.getByRole('group', { name: 'Contact actions' })
 		.getByRole('link', { name: /^Message / })
 		.click();
-	await expect(page).toHaveURL(new RegExp(`/messages/compose/${profileId}|/messages/[0-9a-f-]{36}`), {
-		timeout: 15_000
-	});
+	await expect(page).toHaveURL(
+		new RegExp(`/messages/compose/${profileId}|/messages/[0-9a-f-]{36}`),
+		{
+			timeout: 15_000
+		}
+	);
 
 	if (page.url().includes('/compose/')) {
-		await page.getByLabel('Your message').fill(draft);
+		await page.locator('form.composer[data-composer-ready="true"]').waitFor();
+		const message = page.getByLabel('Your message');
+		await message.fill(draft);
+		await expect(message).toHaveValue(draft);
 		await page.getByRole('button', { name: 'Send message' }).click();
 	} else {
 		const threadIdFromUrl = new URL(page.url()).pathname.split('/messages/')[1]!;
@@ -75,7 +82,9 @@ test('UI-seeded seeker finds UI-seeded provider and sends a live message', async
 		? persistedBody.data
 		: (persistedBody.data.messages ?? []);
 	expect(messages.some((message) => message.body === draft)).toBeTruthy();
-	await expect(page.getByTestId('message-bubble-outbound').filter({ hasText: draft }).first()).toBeVisible({
+	await expect(
+		page.getByTestId('message-bubble-outbound').filter({ hasText: draft }).first()
+	).toBeVisible({
 		timeout: 15_000
 	});
 });

@@ -1,17 +1,21 @@
 import { expect } from '@playwright/test';
+import { profilePhotoFixture, type ProfilePhotoFixture } from '../../fixtures/profile-photo';
 import { registerAndPublishProvider } from '../../provider-session';
 import { assertSearchContainsProfile } from '../../live-backend-assert';
 import type { SeedContext, SeededPersona } from '../types';
 
 /** Matches onboarding intro in `publishOnboardedListing` — searchable per discovery-search LLD (not display name). */
 const PUBLISH_INTRO_SEARCH = 'sports recovery';
-
-export async function seedProvider(ctx: SeedContext): Promise<SeededPersona> {
+export async function seedProvider(
+	ctx: SeedContext,
+	photos: readonly ProfilePhotoFixture[]
+): Promise<SeededPersona> {
 	await registerAndPublishProvider(ctx.page, ctx.page.request, {
 		name: ctx.spec.displayName,
 		email: ctx.email,
 		phone: ctx.phone,
-		password: ctx.spec.password
+		password: ctx.spec.password,
+		photos: await Promise.all(photos.map(profilePhotoFixture))
 	});
 
 	await ctx.page.goto('/provider/dashboard');

@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	isProductionHostname,
-	isProductionUrl,
-	productionTargetReason
-} from './production-guard';
+import { isProductionHostname, isProductionUrl, productionTargetReason } from './production-guard';
 
 describe('peach-finder seeding production guard', () => {
 	it('allows localhost and loopback', () => {

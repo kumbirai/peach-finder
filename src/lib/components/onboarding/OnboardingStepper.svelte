@@ -1,14 +1,10 @@
 <script lang="ts">
-	type OnboardingStep = 'photos' | 'intro' | 'services' | 'languages' | 'area' | 'publish';
+	import { tick } from 'svelte';
 
-	const STEP_META: Record<OnboardingStep, { index: number; label: string; shortLabel: string }> = {
-		photos: { index: 1, label: 'Photos', shortLabel: 'Photos' },
-		intro: { index: 2, label: 'Introduction', shortLabel: 'Introduction' },
-		services: { index: 3, label: 'Services', shortLabel: 'Services' },
-		languages: { index: 4, label: 'Languages', shortLabel: 'Languages' },
-		area: { index: 5, label: 'Area', shortLabel: 'Area' },
-		publish: { index: 6, label: 'Publish', shortLabel: 'Publish' }
-	};
+	import {
+		ONBOARDING_STEP_LABELS as STEP_LABELS,
+		type OnboardingStep
+	} from '$lib/onboarding-steps';
 
 	let {
 		steps,
@@ -19,11 +15,36 @@
 		currentStep: OnboardingStep;
 		onSelect: (step: OnboardingStep) => void;
 	} = $props();
+	const stepNumber = $derived(steps.findIndex((item) => item.step === currentStep) + 1);
+	const currentLabel = $derived(STEP_LABELS[currentStep]);
+	let stepperEl = $state<HTMLElement>();
+
+	$effect(() => {
+		void currentStep;
+		void tick().then(() => {
+			stepperEl?.querySelector('[aria-current="step"]')?.scrollIntoView({
+				block: 'nearest',
+				inline: 'nearest'
+			});
+		});
+	});
 </script>
 
-<nav class="stepper" aria-label="Profile setup checklist">
-	{#each steps as item (item.step)}
-		{@const meta = STEP_META[item.step]}
+<div class="step-navigation">
+	<p class="step-count label">Step {stepNumber} of {steps.length}: {currentLabel}</p>
+	<details class="step-menu">
+		<summary>All steps</summary>
+		<nav aria-label="Profile setup checklist">
+			{@render stepButtons()}
+		</nav>
+	</details>
+	<nav class="stepper" aria-label="Profile setup checklist" bind:this={stepperEl}>
+		{@render stepButtons()}
+	</nav>
+</div>
+
+{#snippet stepButtons()}
+	{#each steps as item, index (item.step)}
 		<button
 			type="button"
 			class="stepper-step"
@@ -31,27 +52,62 @@
 			aria-current={item.step === currentStep ? 'step' : undefined}
 			onclick={() => onSelect(item.step)}
 		>
-			<span class="stepper-step__index" aria-hidden="true">{meta.index}</span>
-			<span>{meta.shortLabel}</span>
+			<span class="stepper-step__index" aria-hidden="true">{index + 1}</span>
+			<span>{STEP_LABELS[item.step]}</span>
 		</button>
 	{/each}
-</nav>
+{/snippet}
 
 <style>
+	.step-navigation {
+		min-inline-size: 0;
+	}
 	.stepper {
 		display: flex;
 		flex-direction: row;
 		gap: var(--space-sm);
 		overflow-x: auto;
-		padding-bottom: var(--space-sm);
+		padding: var(--space-xs);
+		min-inline-size: 0;
+	}
+	.step-count {
+		margin: 0 0 var(--space-xs);
+	}
+	.step-menu {
+		display: block;
+	}
+	.stepper {
+		display: none;
+	}
+	.step-menu summary {
+		min-height: 44px;
+		display: flex;
+		align-items: center;
+		cursor: pointer;
+	}
+	.step-menu nav {
+		display: grid;
+		gap: var(--space-xs);
 	}
 	@media (min-width: 768px) {
+		.step-count {
+			display: none;
+		}
+		.step-menu {
+			display: none;
+		}
+		.stepper {
+			display: flex;
+		}
+		.step-navigation {
+			flex-shrink: 0;
+			position: sticky;
+			top: 88px;
+		}
 		.stepper {
 			flex-direction: column;
 			width: 220px;
 			flex-shrink: 0;
-			position: sticky;
-			top: 88px;
 		}
 	}
 	.stepper-step {

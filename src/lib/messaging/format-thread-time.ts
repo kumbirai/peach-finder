@@ -1,3 +1,5 @@
+import { formatShortDate } from '$lib/format-datetime';
+
 /** Relative activity label for thread list rows (prototype-aligned). */
 export function formatThreadActivityTime(iso: string, now = new Date()): string {
 	const date = new Date(iso);
@@ -11,5 +13,5 @@ export function formatThreadActivityTime(iso: string, now = new Date()): string 
 	const days = Math.floor(hours / 24);
 	if (days === 1) return 'Yesterday';
 	if (days < 7) return `${days}d`;
-	return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+	return formatShortDate(date);
 }

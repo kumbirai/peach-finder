@@ -43,10 +43,13 @@ function findForbiddenKeys(payload: unknown): string[] {
 
 async function signInAsSeedProvider(page: import('@playwright/test').Page) {
 	await page.goto('/sign-in?flow=sign-in&returnTo=/provider/dashboard');
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Email').fill(SEED_DUAL_ROLE_EMAIL);
 	await page.getByLabel('Password').fill(SEED_DUAL_ROLE_PASSWORD);
 	await page.getByRole('button', { name: 'Sign in' }).click();
-	await expect(page).toHaveURL(/\/provider\/dashboard/, { timeout: 15_000 });
+	await expect(page).toHaveURL((url) => url.pathname === '/provider/dashboard', {
+		timeout: 15_000
+	});
 }
 
 test.describe('US-ANLY-01 my four numbers (live stack)', () => {
@@ -113,7 +116,9 @@ test.describe('US-ANLY-01 my four numbers (live stack)', () => {
 		const afterSevenBody = (await afterSeven.json()) as {
 			data: { profileViews: { currentTotal: string } };
 		};
-		expect(afterSevenBody.data.profileViews.currentTotal).toBe(sevenBody.data.profileViews.currentTotal);
+		expect(afterSevenBody.data.profileViews.currentTotal).toBe(
+			sevenBody.data.profileViews.currentTotal
+		);
 		await page.getByTestId('analytics-range-90').click();
 		await expect(page).toHaveURL(/range=90/);
 		const afterNinety = await page.request.get('/api/analytics/dashboard?range=90');
@@ -270,7 +275,9 @@ test.describe('US-ANLY-04 cause and effect on the chart (live stack)', () => {
 		const { summaries, markers } = body.data.chartAnnotations;
 
 		expect(summaries).toEqual(
-			expect.arrayContaining([{ type: 'went_available', label: 'Went available 5× this week' }])
+			expect.arrayContaining([
+				{ type: 'went_available', label: 'Went available 5 times this week' }
+			])
 		);
 		const featuredSummary = summaries.find((row) => row.type === 'featured');
 		expect(featuredSummary?.label).toMatch(/^Featured since /);
@@ -288,7 +295,7 @@ test.describe('US-ANLY-04 cause and effect on the chart (live stack)', () => {
 
 		await expect(page.getByTestId('analytics-chart-annotations')).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByTestId('analytics-chart-summary-went_available')).toContainText(
-			'Went available 5× this week'
+			'Went available 5 times this week'
 		);
 		await expect(page.getByTestId('analytics-chart-summary-featured')).toContainText(
 			featuredSummary!.label

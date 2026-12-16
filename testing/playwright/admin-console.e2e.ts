@@ -13,12 +13,16 @@ async function signInAdmin(page: import('@playwright/test').Page) {
 }
 
 test.describe('US-ADMIN-01 hardened admin console', () => {
-	test('TC-ADMIN-01a: unauthenticated admin console and API stay forbidden', async ({
+	test('TC-ADMIN-01a: protected admin pages offer sign-in while APIs reject guests', async ({
 		page,
 		request
 	}) => {
-		const html = await page.goto('/admin');
-		expect(html?.status()).toBeGreaterThanOrEqual(400);
+		await page.goto('/admin/config');
+		await expect(page).toHaveURL(
+			(url) =>
+				url.pathname === '/admin/login' && url.searchParams.get('returnTo') === '/admin/config'
+		);
+		await expect(page.getByRole('heading', { name: 'Admin sign in' })).toBeVisible();
 		const res = await request.get('/admin/api/platform/config');
 		expect(res.status()).toBe(401);
 	});
@@ -37,10 +41,7 @@ test.describe('US-ADMIN-01 hardened admin console', () => {
 		expect([403, 429]).toContain(blocked.status());
 	});
 
-	test('TC-ADMIN-VIS-01: admin strip uses Ink within the console only', async ({
-		page,
-		request
-	}) => {
+	test('TC-ADMIN-VIS-01: admin strip uses Ink within the console only', async ({ page }) => {
 		await page.goto('/');
 		await expect(page.locator('[data-admin-ink-strip]')).toHaveCount(0);
 
@@ -51,7 +52,7 @@ test.describe('US-ADMIN-01 hardened admin console', () => {
 		expect(background).toMatch(/rgb\(43,\s*38,\s*34\)|rgb\(43, 38, 34\)/);
 	});
 
-	test('admin console exposes section navigation after sign-in', async ({ page, request }) => {
+	test('admin console exposes section navigation after sign-in', async ({ page }) => {
 		await signInAdmin(page);
 		const nav = page.getByRole('navigation', { name: 'Admin console sections' });
 		await expect(nav.getByRole('link', { name: 'Identity queue' })).toBeVisible();
@@ -67,6 +68,11 @@ test.describe('US-ADMIN-01 hardened admin console', () => {
 		expect(queue.ok()).toBeTruthy();
 		const queueBody = (await queue.json()) as { data: { queue: Array<{ caseId: string }> } };
 		expect(queueBody.data.queue.length).toBeGreaterThan(0);
+
+		await page.goto('/admin/login?returnTo=%2Fadmin%2Freports');
+		await expect(page).toHaveURL('/admin/reports');
+		await page.goto('/admin/login?returnTo=https%3A%2F%2Fexample.invalid');
+		await expect(page).toHaveURL('/admin');
 	});
 
 	test('has no critical or serious axe violations on admin login', async ({ page }) => {

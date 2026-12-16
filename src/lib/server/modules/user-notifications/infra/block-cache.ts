@@ -1,6 +1,7 @@
 import { and, eq, or } from 'drizzle-orm';
 import type { Database, Transaction } from '../../../db';
 import type { UserId } from '../../../shared/ids';
+import { getBlockPairCreatedAt } from '../../trust-and-safety';
 import { notifBlockCache } from './schema';
 
 export async function isNotifBlockedBetween(
@@ -41,4 +42,18 @@ export async function removeNotifBlock(
 	await db
 		.delete(notifBlockCache)
 		.where(and(eq(notifBlockCache.blockerId, blockerId), eq(notifBlockCache.blockedId, blockedId)));
+}
+
+/** Align mirror state with trust-and-safety after out-of-order block/unblock replay (PF-05). */
+export async function reconcileNotifBlockCache(
+	db: Database | Transaction,
+	blockerId: UserId,
+	blockedId: UserId
+): Promise<void> {
+	const createdAt = await getBlockPairCreatedAt(db, blockerId, blockedId);
+	if (createdAt) {
+		await mirrorNotifBlock(db, blockerId, blockedId, createdAt);
+		return;
+	}
+	await removeNotifBlock(db, blockerId, blockedId);
 }

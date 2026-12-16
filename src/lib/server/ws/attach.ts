@@ -7,17 +7,9 @@ import { SESSION_COOKIE, findActiveSession } from '../modules/identity-and-acces
 import { log } from '../shared/logger';
 import type { UserId } from '../shared/ids';
 import { handleWsClientMessage, registerWsConnection } from './hub';
+import { isAllowedWsOrigin } from './origin-policy';
 
 const wss = new WebSocketServer({ noServer: true });
-
-function originAllowed(origin: string | undefined): boolean {
-	if (!origin) return false;
-	try {
-		return new URL(origin).origin === new URL(publicAppOrigin()).origin;
-	} catch {
-		return false;
-	}
-}
 
 function readCookie(header: string | undefined, name: string): string | undefined {
 	if (!header) return undefined;
@@ -40,7 +32,7 @@ export async function attachWsUpgrade(
 		return;
 	}
 
-	if (!originAllowed(req.headers.origin)) {
+	if (!isAllowedWsOrigin(req.headers.origin, publicAppOrigin())) {
 		socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
 		socket.destroy();
 		return;

@@ -1,7 +1,6 @@
 <script lang="ts">
 	import Button from '$lib/components/Button.svelte';
 	import Card from '$lib/components/Card.svelte';
-	import Navigation from '$lib/components/Navigation.svelte';
 
 	let { data }: { data: { error?: string } } = $props();
 </script>
@@ -9,8 +8,6 @@
 <svelte:head>
 	<title>Complete payment method — Peach Finder</title>
 </svelte:head>
-
-<Navigation current="provider" />
 
 <main class="page" data-testid="billing-payment-complete-page">
 	<h1 class="headline">Secure card capture</h1>

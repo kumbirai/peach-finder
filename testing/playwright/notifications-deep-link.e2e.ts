@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { restorePrimaryListing } from './restore-primary-listing';
 import {
 	SEED_CORE_PRIMARY_PROFILE_ID,
 	SEED_DUAL_ROLE_EMAIL,
@@ -10,6 +11,8 @@ import {
 	SEED_SAFE02_AMARA_PASSWORD
 } from '../../scripts/seed-blocking-constants';
 
+const AMARA_OWNER_ID = '01900000-0000-7000-8000-000000000001';
+
 async function signIn(
 	page: import('@playwright/test').Page,
 	email: string,
@@ -17,6 +20,7 @@ async function signIn(
 	returnTo = '/profile'
 ): Promise<void> {
 	await page.goto(`/sign-in?flow=sign-in&returnTo=${encodeURIComponent(returnTo)}`);
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill(password);
 	await page.getByRole('button', { name: 'Sign in' }).click();
@@ -60,6 +64,7 @@ test.describe('US-NOTIF-04 every notification lands me where I act (live stack)'
 		browser
 	}) => {
 		test.setTimeout(180_000);
+		await restorePrimaryListing(browser);
 
 		const seekerContext = await browser.newContext();
 		const providerContext = await browser.newContext();
@@ -69,7 +74,7 @@ test.describe('US-NOTIF-04 every notification lands me where I act (live stack)'
 		await signIn(seekerPage, SEED_DUAL_ROLE_EMAIL, SEED_DUAL_ROLE_PASSWORD, '/profile');
 		await signIn(providerPage, SEED_SAFE02_AMARA_EMAIL, SEED_SAFE02_AMARA_PASSWORD, '/profile');
 
-		await seekerPage.request.delete(`/api/trust/blocks/${SEED_CORE_PRIMARY_PROFILE_ID}`);
+		await seekerPage.request.delete(`/api/trust/blocks/${AMARA_OWNER_ID}`);
 		await providerPage.request.delete(`/api/trust/blocks/${SEED_DUAL_ROLE_USER_ID}`);
 
 		await flushNotificationBatches(providerPage.request);

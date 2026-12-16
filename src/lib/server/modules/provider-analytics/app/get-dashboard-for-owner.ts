@@ -1,19 +1,29 @@
 import type { Database } from '../../../db';
-import { getOwnedProfileIdDb } from '../../provider-profile';
 import type { UserId } from '../../../shared/ids';
-import { listServiceTagIdsForProfileDb } from '../../provider-profile/infra/read-owner-profile';
+import type { ProviderProfileId } from '../../../shared/ids';
 import type { DashboardRangeDays } from '../domain/metric-definitions';
-import { computeDashboardMetrics } from '../infra/dashboard-read';
 
-export async function getDashboardForOwner(
-	db: Database,
-	ownerId: UserId,
-	rangeDays: DashboardRangeDays,
-	now = new Date()
-) {
-	const profileId = await getOwnedProfileIdDb(db, ownerId);
-	if (!profileId) return null;
+export function createGetDashboardForOwner<DashboardView>(dependencies: {
+	getOwnedProfileId: (db: Database, ownerId: UserId) => Promise<ProviderProfileId | null>;
+	listServiceTagIds: (db: Database, profileId: ProviderProfileId) => Promise<string[]>;
+	computeDashboard: (
+		db: Database,
+		profileId: ProviderProfileId,
+		rangeDays: DashboardRangeDays,
+		now: Date,
+		tagIds: Set<string>
+	) => Promise<DashboardView>;
+}) {
+	return async function getDashboardForOwner(
+		db: Database,
+		ownerId: UserId,
+		rangeDays: DashboardRangeDays,
+		now = new Date()
+	) {
+		const profileId = await dependencies.getOwnedProfileId(db, ownerId);
+		if (!profileId) return null;
 
-	const tagIds = await listServiceTagIdsForProfileDb(db, profileId);
-	return computeDashboardMetrics(db, profileId, rangeDays, now, new Set(tagIds));
+		const tagIds = await dependencies.listServiceTagIds(db, profileId);
+		return dependencies.computeDashboard(db, profileId, rangeDays, now, new Set(tagIds));
+	};
 }

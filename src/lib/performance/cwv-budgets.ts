@@ -12,21 +12,15 @@ export const CWV_FILTER_APPLY_MS = 1_000;
 export const CWV_CORE_JS_BYTES = 300 * 1024;
 
 /** Vite `npm run dev` cannot meet the 3s TTI gate under 4× CPU + 4G. Preview/prod sets E2E_CWV_STRICT=1. */
-export function homepageInteractiveBudgetMs(
-	env: NodeJS.ProcessEnv = process.env
-): number {
+export function homepageInteractiveBudgetMs(env: NodeJS.ProcessEnv = process.env): number {
 	return env.E2E_CWV_STRICT === '1' ? CWV_HOMEPAGE_FCP_MS : 12_000;
 }
 
-export function profileNavigationBudgetMs(
-	env: NodeJS.ProcessEnv = process.env
-): number {
+export function profileNavigationBudgetMs(env: NodeJS.ProcessEnv = process.env): number {
 	return env.E2E_CWV_STRICT === '1' ? CWV_PROFILE_NAV_MS : 10_000;
 }
 
-export function suggestionRenderBudgetMs(
-	env: NodeJS.ProcessEnv = process.env
-): number {
+export function suggestionRenderBudgetMs(env: NodeJS.ProcessEnv = process.env): number {
 	return env.E2E_CWV_STRICT === '1' ? CWV_SUGGESTION_MS : 2_000;
 }
 
@@ -34,8 +28,6 @@ export function filterApplyBudgetMs(env: NodeJS.ProcessEnv = process.env): numbe
 	return env.E2E_CWV_STRICT === '1' ? CWV_FILTER_APPLY_MS : 4_000;
 }
 
-export function coreJsPayloadBudgetBytes(
-	env: NodeJS.ProcessEnv = process.env
-): number {
+export function coreJsPayloadBudgetBytes(env: NodeJS.ProcessEnv = process.env): number {
 	return env.E2E_CWV_STRICT === '1' ? CWV_CORE_JS_BYTES : 3 * 1024 * 1024;
 }

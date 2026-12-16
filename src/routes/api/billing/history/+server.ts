@@ -8,15 +8,17 @@ export const _requiredRole: Role = 'provider';
 
 export const GET: RequestHandler = async ({ locals, url }) => {
 	const cursor = url.searchParams.get('cursor');
-	const limit = Math.min(Number(url.searchParams.get('limit') ?? '20'), 50);
+	const limit = Number(url.searchParams.get('limit') ?? '20');
 	const db = getDb();
 	const result = await getBillingHistoryForOwner(db, locals.auth.userId!, {
 		cursor,
-		limit: Number.isFinite(limit) ? limit : 20
+		limit
 	});
 	if (!result.ok) {
 		const http = useCaseErrorToHttp(result.error);
 		return json(http.body, { status: http.status });
 	}
-	return json(success(result.value.items, { nextCursor: result.value.nextCursor }));
+	return json(success(result.value.items, { nextCursor: result.value.nextCursor }), {
+		headers: { 'cache-control': 'private, no-store' }
+	});
 };

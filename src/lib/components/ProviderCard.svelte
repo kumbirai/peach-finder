@@ -1,49 +1,104 @@
 <script lang="ts">
+	import { formatRand } from '$lib/format-rand';
 	import AvailabilityPill from '$lib/components/AvailabilityPill.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Card from '$lib/components/Card.svelte';
-	import { formatDistanceKm } from '$lib/format-distance';
+	import { formatDiscoveryDistanceLabel } from '$lib/format-distance';
+	import { profilePhotoLinkLabel } from '$lib/components/profile-photo-link-label';
+	import { displayNameInitials } from '$lib/profile-display';
 	import type { SearchCard } from '$lib/types/discovery';
 
 	let { card }: { card: SearchCard } = $props();
 
-	const ratingValue = $derived('state' in card.rating ? null : card.rating.average.toFixed(1));
-	const ratingLabel = $derived(
-		'state' in card.rating ? 'New' : `${card.rating.average.toFixed(1)} (${card.rating.count})`
+	let failedPhotoUrl = $state<string | null>(null);
+	let loadedPhotoUrl = $state<string | null>(null);
+	const photoUrl = $derived(
+		card.photoUrl?.endsWith('/placeholder-photo.svg') ? null : card.photoUrl
 	);
-	const reviewMeta = $derived(
-		'state' in card.rating
-			? 'New'
-			: `${card.rating.count} review${card.rating.count === 1 ? '' : 's'}`
+
+	function trackPhoto(node: HTMLImageElement, url: string) {
+		function loaded() {
+			loadedPhotoUrl = url;
+		}
+		function failed() {
+			failedPhotoUrl = url;
+		}
+
+		node.addEventListener('load', loaded);
+		node.addEventListener('error', failed);
+		if (node.complete) {
+			if (node.naturalWidth > 0) loaded();
+			else failed();
+		}
+
+		return {
+			destroy() {
+				node.removeEventListener('load', loaded);
+				node.removeEventListener('error', failed);
+			}
+		};
+	}
+
+	const rating = $derived('state' in card.rating ? null : card.rating);
+	const ratingLine = $derived(
+		rating
+			? `${rating.average.toFixed(1)} · ${rating.count} review${rating.count === 1 ? '' : 's'}`
+			: 'No reviews yet'
 	);
-	const distanceLabel = $derived(
-		card.distanceKm != null ? `${formatDistanceKm(card.distanceKm)} away` : card.areaName
-	);
+	const distanceLabel = $derived(formatDiscoveryDistanceLabel(card.areaName, card.distanceKm));
 	const priceMeta = $derived(
-		card.priceFromCents != null ? `From R${(card.priceFromCents / 100).toFixed(0)}` : null
+		card.priceFromCents != null ? `From ${formatRand(card.priceFromCents)}` : null
 	);
-	const messageLabel = $derived(`Message ${card.displayName.split(' ')[0] ?? card.displayName}`);
+	const messageLabel = $derived(`Message ${card.displayName}`);
+	const initials = $derived(displayNameInitials(card.displayName));
 	const profileHref = $derived(`/provider/${card.providerProfileId}`);
+	const photoMissing = $derived(!photoUrl || failedPhotoUrl === photoUrl);
+	const photoLinkLabel = $derived(profilePhotoLinkLabel(card.displayName, photoMissing));
 </script>
 
-<Card>
-	<div class="photo-wrap">
-		<a class="profile-link" href={profileHref} aria-label="View {card.displayName}'s profile">
-			{#if card.photoUrl}
-				<img class="card-photo" src={card.photoUrl} alt="" loading="lazy" />
-			{:else}
-				<div class="card-photo placeholder" aria-hidden="true">Photo placeholder</div>
-			{/if}
-		</a>
-		<div class="photo-scrim" aria-hidden="true"></div>
-		<div class="pill-row">
+<Card fill>
+	{#snippet photo()}
+		<div class="photo-wrap">
+			<a class="profile-link" href={profileHref} aria-label={photoLinkLabel}>
+				<div class="card-photo placeholder" aria-hidden="true">
+					<svg class="placeholder-leaf" viewBox="0 0 64 64" aria-hidden="true">
+						<path
+							d="M12 52C12 28 28 12 52 12c0 24-16 40-40 40Zm0 0 22-22"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+						/>
+					</svg>
+					<span class="placeholder-initials">{initials}</span>
+				</div>
+				{#if photoUrl && failedPhotoUrl !== photoUrl}
+					{@const url = photoUrl}
+					{#key url}
+						<img
+							class="card-photo portrait"
+							class:loaded={loadedPhotoUrl === url}
+							src={url}
+							alt=""
+							loading="lazy"
+							use:trackPhoto={url}
+						/>
+					{/key}
+				{/if}
+			</a>
+			<div class="photo-scrim" aria-hidden="true"></div>
+		</div>
+		<div class="status-strip">
 			{#if card.availability.state === 'available'}
 				<AvailabilityPill setAt={card.availability.setAt} />
+			{:else if card.badges.activeThisWeek}
+				<span class="card-status" data-testid="card-status">
+					<Badge kind="active-week" />
+				</span>
 			{:else}
-				<span class="unavailable-pill" data-testid="unavailable-pill">
-					<span class="dot" aria-hidden="true"></span>
-					<span class="text">Not available</span>
+				<span class="card-status quiet-status" data-testid="card-status">
+					<span class="text">Away right now</span>
 				</span>
 			{/if}
 			{#if card.isFeatured}
@@ -62,49 +117,43 @@
 				</span>
 			{/if}
 		</div>
+	{/snippet}
+	<div class="title-row">
+		<h2 class="title">
+			<a class="profile-link" href={profileHref} id={`search-result-${card.providerProfileId}`}>
+				{card.displayName}
+			</a>
+		</h2>
 	</div>
-	<div class="card-body">
-		<div class="title-row">
-			<h2 class="title">
-				<a class="profile-link" href={profileHref}>{card.displayName}</a>
-			</h2>
-			<span class="rating" aria-label="Rating {ratingLabel}">
+	<p class="meta">
+		<span class="rating-line" aria-label={ratingLine}>
+			{#if rating}
 				<span class="stars" aria-hidden="true">&#9733;</span>
-				{ratingValue ?? 'New'}
-			</span>
-		</div>
-		<p class="meta">
-			<span aria-label={card.distanceKm != null ? `${formatDistanceKm(card.distanceKm)} away` : undefined}
-				>{distanceLabel}</span
-			>
-			<span>{reviewMeta}</span>
-			{#if priceMeta}
-				<span>{priceMeta}</span>
 			{/if}
-		</p>
-		{#if card.introExtract}
-			<p class="intro" data-testid="card-intro">{card.introExtract}</p>
+			{ratingLine}
+		</span>
+		<span aria-label={distanceLabel}>{distanceLabel}</span>
+		{#if priceMeta}
+			<span>{priceMeta}</span>
 		{/if}
+	</p>
+	{#if card.introExtract}
+		<p class="intro" data-testid="card-intro">{card.introExtract}</p>
+	{/if}
+	{#if card.badges.identityVerified}
 		<div class="badges">
-			{#if card.badges.identityVerified}
-				<Badge kind="verified" />
-			{/if}
-			{#if card.badges.activeThisWeek}
-				<Badge kind="active-week" />
-			{/if}
+			<Badge kind="verified" />
 		</div>
-		{#if card.languages.length}
-			<div class="language-tags" data-testid="card-languages">
-				{#each card.languages as language (language)}
-					<span class="language-tag label">{language}</span>
-				{/each}
-			</div>
-		{/if}
-		<div class="actions">
-			<Button href={card.messageHref} variant="primary">
-				{messageLabel}
-			</Button>
+	{/if}
+	{#if card.languages.length}
+		<div class="language-tags" data-testid="card-languages">
+			{#each card.languages as language (language)}
+				<span class="language-tag label">{language}</span>
+			{/each}
 		</div>
+	{/if}
+	<div class="actions">
+		<Button href={card.messageHref} variant="primary" ariaLabel={messageLabel}>Message</Button>
 	</div>
 </Card>
 
@@ -116,6 +165,14 @@
 		display: block;
 		color: inherit;
 		text-decoration: none;
+	}
+	.portrait {
+		position: absolute;
+		inset: 0;
+		opacity: 0;
+	}
+	.portrait.loaded {
+		opacity: 1;
 	}
 	.photo-scrim {
 		position: absolute;
@@ -129,37 +186,24 @@
 		);
 		pointer-events: none;
 	}
-	.pill-row {
-		position: absolute;
-		top: var(--space-sm);
-		left: var(--space-sm);
-		right: var(--space-sm);
+	.status-strip {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 6px;
-		align-items: flex-start;
-		z-index: 1;
+		align-items: center;
+		margin-top: var(--space-sm);
 	}
-	.unavailable-pill {
+	.card-status {
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
-		background: var(--color-paper);
+	}
+	.quiet-status {
+		min-height: 28px;
 		color: var(--color-stone);
 		font-family: var(--font-label-family);
 		font-size: var(--font-label-size);
 		font-weight: var(--font-label-weight);
 		letter-spacing: var(--font-label-letter-spacing);
-		border-radius: var(--radius-pill);
-		padding: 4px 10px 4px 8px;
-		box-shadow: var(--shadow-ambient-rest);
-	}
-	.unavailable-pill .dot {
-		width: 6px;
-		height: 6px;
-		border-radius: 50%;
-		background: var(--color-stone);
-		flex-shrink: 0;
 	}
 	.title-row {
 		display: flex;
@@ -185,14 +229,12 @@
 	.title .profile-link {
 		color: var(--color-ink);
 	}
-	.rating {
+	.rating-line {
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
-		font-size: 0.8125rem;
 		font-weight: 600;
 		color: var(--color-ink);
-		flex-shrink: 0;
 	}
 	.meta {
 		display: flex;
@@ -241,7 +283,8 @@
 		padding: 3px 10px;
 	}
 	.actions {
-		margin-top: var(--space-md);
+		margin-top: auto;
+		padding-top: var(--space-md);
 		position: relative;
 		z-index: 2;
 	}
@@ -249,11 +292,32 @@
 		width: 100%;
 	}
 	.placeholder {
-		display: flex;
-		align-items: center;
-		justify-content: center;
+		position: relative;
+		display: grid;
+		place-items: center;
+		overflow: hidden;
 		background: var(--color-blush);
-		color: var(--color-stone);
-		font-size: 0.875rem;
+		color: var(--color-pine);
+	}
+	.placeholder-initials {
+		position: relative;
+		font-family: var(--font-display-family);
+		font-size: 3rem;
+		font-weight: 500;
+		line-height: 1;
+		letter-spacing: 0.02em;
+	}
+	.placeholder-leaf {
+		position: absolute;
+		right: 8%;
+		bottom: 10%;
+		width: 28%;
+		max-width: 5rem;
+		opacity: 0.18;
+	}
+	@media (max-width: 767px) {
+		.photo-wrap {
+			--card-photo-ratio: 2 / 1;
+		}
 	}
 </style>

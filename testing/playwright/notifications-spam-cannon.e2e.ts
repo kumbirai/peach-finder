@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { restorePrimaryListing } from './restore-primary-listing';
 import {
 	SEED_CORE_PRIMARY_PROFILE_ID,
 	SEED_DUAL_ROLE_EMAIL,
@@ -24,6 +25,7 @@ async function signIn(
 	returnTo = '/profile'
 ): Promise<void> {
 	await page.goto(`/sign-in?flow=sign-in&returnTo=${encodeURIComponent(returnTo)}`);
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill(password);
 	await page.getByRole('button', { name: 'Sign in' }).click();
@@ -85,6 +87,10 @@ async function clearUnreadNewMessageNotifications(
 test.describe.configure({ mode: 'serial' });
 
 test.describe('US-NOTIF-03 never a spam cannon (live stack)', () => {
+	test.beforeAll(async ({ browser }) => {
+		await restorePrimaryListing(browser);
+	});
+
 	test('TC-NOTIF-03a-live: burst messages collapse to one in-app notification', async ({
 		browser
 	}) => {
@@ -170,6 +176,7 @@ test.describe('US-NOTIF-03 never a spam cannon (live stack)', () => {
 		browser
 	}) => {
 		test.setTimeout(90_000);
+		await restorePrimaryListing(browser);
 
 		const seekerContext = await browser.newContext();
 		const providerContext = await browser.newContext();
@@ -194,7 +201,7 @@ test.describe('US-NOTIF-03 never a spam cannon (live stack)', () => {
 				body: 'Before block'
 			}
 		});
-		expect(threadRes.ok()).toBeTruthy();
+		expect(threadRes.ok(), await threadRes.text()).toBeTruthy();
 		const threadBody = (await threadRes.json()) as { data: { threadId: string } };
 		const threadId = threadBody.data.threadId;
 
@@ -211,10 +218,17 @@ test.describe('US-NOTIF-03 never a spam cannon (live stack)', () => {
 		expect(beforeCount).toBeGreaterThanOrEqual(1);
 
 		await providerPage.goto(`/messages/${threadId}`);
+		await providerPage.locator('[data-thread-ready="true"]').waitFor();
 		await providerPage.getByTestId('thread-safety-toggle').click();
 		const panel = providerPage.getByTestId('thread-safety-panel');
 		await panel.getByRole('button', { name: /^Block / }).click();
+		await expect(panel.getByRole('button', { name: 'Confirm block' })).toBeVisible();
+		const blockDone = providerPage.waitForResponse(
+			(res) => res.url().includes('/api/trust/blocks') && res.request().method() === 'POST'
+		);
 		await panel.getByRole('button', { name: 'Confirm block' }).click();
+		expect((await blockDone).ok()).toBeTruthy();
+		await expect(panel).toContainText(/Blocked/);
 
 		const blockedSend = await seekerPage.request.post(
 			`/api/messaging/threads/${threadId}/messages`,

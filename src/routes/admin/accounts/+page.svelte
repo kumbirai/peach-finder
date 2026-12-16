@@ -24,8 +24,8 @@
 <main class="admin-panel admin-panel--top" data-testid="admin-account-lookup">
 	<h1 class="headline">Account lookup</h1>
 	<p class="body intro">
-		Search by name, email, or phone. Read-only aggregation of badge, billing, and report state — no
-		impersonation.
+		Search by name, email or phone to see a person's badges, billing and reports. This view is
+		read-only — there is no way to sign in as someone else.
 	</p>
 
 	<form class="admin-search" method="GET" action="/admin/accounts" role="search">
@@ -154,11 +154,6 @@
 			{/each}
 		</div>
 	{/if}
-
-	<p class="verify-copy verify-copy--spaced">
-		Account lookup is read-only aggregation of badge, billing, and report state. There is no "log in
-		as user" control anywhere in the console, by design.
-	</p>
 </main>
 
 <style>
@@ -212,7 +207,7 @@
 		background: var(--color-paper);
 		border-radius: var(--radius-md);
 		padding: var(--space-md);
-		box-shadow: var(--shadow-rest);
+		box-shadow: var(--shadow-ambient-rest);
 	}
 
 	.queue-row__top {
@@ -358,16 +353,5 @@
 	.audit-link:focus-visible {
 		outline: 2px solid var(--color-peach-deep);
 		outline-offset: 2px;
-	}
-
-	.verify-copy {
-		margin-top: var(--space-lg);
-		font-size: 0.875rem;
-		color: var(--color-stone);
-		max-width: 40rem;
-	}
-
-	.verify-copy--spaced {
-		margin-top: var(--space-xl);
 	}
 </style>

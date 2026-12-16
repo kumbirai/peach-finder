@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { assertPrimaryListingLive } from './live-backend-assert';
+import { assertPrimaryListingLive, assertSearchContainsProfile } from './live-backend-assert';
 import { registerAndPublishProvider as registerProviderViaSession } from './provider-session';
 
 function homepageProviderCard(page: import('@playwright/test').Page, profileId: string) {
@@ -98,11 +98,16 @@ test.describe('US-AVAIL-03 availability lifecycle', () => {
 		});
 		expect(warnTick.ok(), await warnTick.text()).toBeTruthy();
 
+		const searchQuery = `?q=${encodeURIComponent(displayName)}`;
+
 		const anonBefore = await browser.newContext();
 		const anonBeforePage = await anonBefore.newPage();
-		await anonBeforePage.goto('/');
+		await assertSearchContainsProfile(anonBeforePage.request, profileId, searchQuery);
+		await anonBeforePage.goto(`/${searchQuery}`);
 		await expect(anonBeforePage.getByText(displayName).first()).toBeVisible({ timeout: 15_000 });
-		await expect(homepageProviderCard(anonBeforePage, profileId).getByText(/Available now/)).toBeVisible({
+		await expect(
+			homepageProviderCard(anonBeforePage, profileId).getByText(/Available now/)
+		).toBeVisible({
 			timeout: 15_000
 		});
 		await anonBefore.close();
@@ -121,15 +126,21 @@ test.describe('US-AVAIL-03 availability lifecycle', () => {
 
 		await page.goto('/provider/dashboard');
 		await expect(page.getByTestId('availability-renewal-banner')).toHaveCount(0);
-		await expect(page.getByTestId('availability-toggle')).toHaveAttribute('aria-checked', 'false');
+		await expect(page.getByTestId('availability-toggle')).toHaveAttribute(
+			'data-available',
+			'false'
+		);
 		await expect(page.getByText('expired', { exact: false })).toHaveCount(0);
 		await expect(page.getByText('warning badge', { exact: false })).toHaveCount(0);
 
 		const anonAfter = await browser.newContext();
 		const anonAfterPage = await anonAfter.newPage();
-		await anonAfterPage.goto('/');
+		await assertSearchContainsProfile(anonAfterPage.request, profileId, searchQuery);
+		await anonAfterPage.goto(`/${searchQuery}`);
 		await expect(anonAfterPage.getByText(displayName).first()).toBeVisible({ timeout: 15_000 });
-		await expect(homepageProviderCard(anonAfterPage, profileId).getByText(/Available now/)).toHaveCount(0);
+		await expect(
+			homepageProviderCard(anonAfterPage, profileId).getByText(/Available now/)
+		).toHaveCount(0);
 		await anonAfter.close();
 
 		await assertPrimaryListingLive(page.request);

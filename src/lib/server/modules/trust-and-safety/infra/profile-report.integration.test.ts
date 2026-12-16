@@ -9,7 +9,7 @@ import { getPublicProfile } from '../../provider-profile';
 import { sendOrHoldMessage } from '../../direct-messaging';
 import { providerProfiles } from '../../provider-profile/infra/schema';
 import { badgeState } from '../infra/schema';
-import { fileReport } from '../app/file-report';
+import { fileReport } from '../index';
 import { reports } from '../infra/schema';
 import type { Database } from '../../../db';
 import { users } from '../../identity-and-access/infra/schema';

@@ -6,10 +6,11 @@ import {
 	getCategoryDefinition,
 	isEssentialCategory,
 	isValidPreferenceChannel,
-	NOTIFICATION_CATEGORIES,
+	categoriesForAudience,
 	type NotificationChannel
 } from '../domain/categories';
 import { notificationPreference } from './schema';
+import { ownsProfileDb } from '../../provider-profile';
 
 export type PreferenceChannelDto = {
 	id: NotificationChannel;
@@ -73,10 +74,13 @@ export async function getNotificationPreferences(
 	db: Database,
 	userId: UserId
 ): Promise<NotificationPreferencesDto> {
-	const rows = await listPreferenceRows(db, userId);
+	const [rows, isProvider] = await Promise.all([
+		listPreferenceRows(db, userId),
+		ownsProfileDb(db, userId)
+	]);
 
 	return {
-		categories: NOTIFICATION_CATEGORIES.map((category) => ({
+		categories: categoriesForAudience(isProvider).map((category) => ({
 			id: category.id,
 			label: category.label,
 			description: category.description,

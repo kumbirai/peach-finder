@@ -2,9 +2,9 @@
 	import { enhance } from '$app/forms';
 	import Card from '$lib/components/Card.svelte';
 	import Button from '$lib/components/Button.svelte';
-	import Navigation from '$lib/components/Navigation.svelte';
 	import AvailabilityToggle from '$lib/components/provider/AvailabilityToggle.svelte';
 	import AvailabilityRenewalBanner from '$lib/components/provider/AvailabilityRenewalBanner.svelte';
+	import ActiveThisWeekTransparency from '$lib/components/provider/ActiveThisWeekTransparency.svelte';
 	import ListingBillingStatus from '$lib/components/provider/ListingBillingStatus.svelte';
 	import TrialEndingBanner from '$lib/components/provider/TrialEndingBanner.svelte';
 	import VerificationStatusBanner from '$lib/components/provider/VerificationStatusBanner.svelte';
@@ -48,11 +48,8 @@
 					messageSent: boolean;
 				};
 			} | null;
-			renewalNotification: {
-				id: string;
-				title: string;
-				body: string;
-			} | null;
+			renewalPrompt: { expiresAt: string } | null;
+			untaggedServiceTagIds: string[];
 			verification: {
 				status: VerificationOwnerStatus;
 				rejectionReason: string | null;
@@ -75,232 +72,264 @@
 		};
 		form?: { message?: string; issues?: Array<{ path: string; message: string }> };
 	} = $props();
+
+	const paymentRequired = $derived(
+		data.billingState === 'grace' || data.billingState === 'unpublished'
+	);
+	let showAllInbox = $state(false);
+	// Unread conversations lead the preview so the next reply is always on top (H-10).
+	const sortedInbox = $derived(
+		[...data.inbox].sort((a, b) => Number(b.unreadCount > 0) - Number(a.unreadCount > 0))
+	);
+	const visibleInbox = $derived(
+		showAllInbox || sortedInbox.length <= 3 ? sortedInbox : sortedInbox.slice(0, 3)
+	);
+	const verificationSummary = $derived.by(() => {
+		switch (data.verification?.status) {
+			case 'approved':
+				return 'Verified — the badge shows on your card.';
+			case 'pending':
+				return 'In review — usually 2–3 business days.';
+			case 'rejected':
+				return 'Not approved — you can resubmit.';
+			default:
+				return 'Not started. A government-ID photo and a selfie earn the Identity verified badge.';
+		}
+	});
 </script>
 
 <svelte:head>
 	<title>Provider dashboard — Peach Finder</title>
 </svelte:head>
 
-<Navigation current="provider" />
-
 <main class="page">
 	<h1 class="headline">Your dashboard</h1>
-	<p class="body intro">
-		Provider messages and analytics stay here — separate from your seeker conversations.
-	</p>
 
-	{#if data.profile && data.analytics}
+	{#if data.profile}
 		{#if data.trialEndingNotification}
 			<TrialEndingBanner notification={data.trialEndingNotification} />
 		{/if}
-
-		{#if data.billing}
+		{#if paymentRequired && data.billing}
 			<ListingBillingStatus billing={data.billing} />
 			<p class="billing-link-row">
-				<Button variant="secondary" href="/provider/billing">Manage billing</Button>
+				<Button variant="primary" href="/provider/billing">Manage billing</Button>
 			</p>
 		{/if}
 
-		{#if data.publishState === 'published'}
-			<section class="section" aria-labelledby="availability-heading">
-				<h2 id="availability-heading" class="visually-hidden">Your availability</h2>
-				{#if data.renewalNotification}
-					<AvailabilityRenewalBanner notification={data.renewalNotification} />
+		<div class="dashboard-grid">
+			<div class="main-column">
+				{#if data.publishState === 'published'}
+					<section class="section" aria-labelledby="availability-heading">
+						<h2 id="availability-heading" class="visually-hidden">Your availability</h2>
+						{#if data.renewalPrompt}
+							<AvailabilityRenewalBanner expiresAt={data.renewalPrompt.expiresAt} />
+						{/if}
+						<AvailabilityToggle availability={data.availability} variant="hero" />
+					</section>
 				{/if}
-				<AvailabilityToggle
-					availability={data.availability}
-					activeThisWeek={data.activeThisWeek}
-					variant="hero"
-				/>
-			</section>
-		{/if}
 
-		<section class="section" aria-labelledby="setup-heading">
-			<h2 id="setup-heading" class="title">
-				{#if data.publishState === 'published'}
-					Your live profile
-				{:else if data.publishState === 'unpublished'}
-					Your profile is hidden
-				{:else}
-					Profile setup
+				<section class="section" aria-labelledby="inbox-heading">
+					<h2 id="inbox-heading" class="title">Messages from seekers</h2>
+					{#if data.inbox.length === 0}
+						<Card>
+							<p class="body muted">
+								No seeker messages yet. Going available puts you first in search.
+							</p>
+						</Card>
+					{:else}
+						<ul class="inbox-list">
+							{#each visibleInbox as thread (thread.threadId)}
+								<ThreadListItem
+									threadId={thread.threadId}
+									counterpartName={thread.counterpartName}
+									lastMessagePreview={thread.lastMessagePreview}
+									lastActivityAt={thread.lastActivityAt}
+									unreadCount={thread.unreadCount}
+								/>
+							{/each}
+						</ul>
+						{#if !showAllInbox && data.inbox.length > 3}
+							<Button variant="secondary" type="button" onclick={() => (showAllInbox = true)}>
+								View all messages ({data.inbox.length})
+							</Button>
+						{/if}
+					{/if}
+				</section>
+
+				{#if data.activeThisWeek}
+					<section
+						class="section active-week"
+						aria-labelledby="active-week-heading"
+						data-testid="dashboard-active-this-week"
+					>
+						<h2 id="active-week-heading" class="title">Active this week</h2>
+						<p class="body muted">
+							Seekers see an “Active this week” badge on your card when you've been active in the
+							last 7 days.
+						</p>
+						<ActiveThisWeekTransparency activeThisWeek={data.activeThisWeek} />
+					</section>
 				{/if}
-			</h2>
-			<Card>
-				{#if data.publishState === 'published'}
-					<p class="body">Changes you save go live immediately — no review step.</p>
-					<div class="action-row">
-						<Button variant="primary" href="/provider/profile/edit">Edit profile</Button>
-						<Button variant="secondary" href="/provider/profile/preview">Preview as seeker</Button>
+			</div>
+
+			<aside class="status-column" aria-label="Listing status">
+				<section class="tile" aria-labelledby="setup-heading">
+					<h2 id="setup-heading" class="tile-title">
+						{#if data.publishState === 'published'}
+							Your live profile
+						{:else if data.publishState === 'unpublished'}
+							Your profile is hidden
+						{:else}
+							Profile setup
+						{/if}
+					</h2>
+					{#if data.publishState === 'published'}
+						<p class="body muted">Changes you save go live immediately — no review step.</p>
+						<div class="tile-actions">
+							<Button variant="primary" href="/provider/profile/edit">Edit profile</Button>
+							<a class="text-link" href="/provider/profile/preview">Preview as seeker</a>
+						</div>
 						{#if data.unpublishConfirm}
 							<form method="POST" action="?/unpublish" use:enhance class="unpublish-form">
-								<p class="body confirm-copy" role="status">
-									Hiding your profile removes it from search immediately. All your photos, services,
-									and reviews stay saved — you can republish any time with no re-approval.
+								<p class="body muted" role="status">
+									Hiding your profile removes it from search immediately. Your photos, services and
+									reviews stay saved — republish any time with no re-approval.
 								</p>
-								<div class="action-row">
-									<Button variant="secondary" href="/provider/dashboard">Cancel</Button>
+								<div class="tile-actions">
 									<Button variant="primary" type="submit">Yes, hide my profile</Button>
+									<a class="text-link" href="/provider/dashboard">Cancel</a>
 								</div>
 							</form>
 						{:else}
-							<Button variant="secondary" href="/provider/dashboard?unpublishConfirm=1"
-								>Hide profile</Button
-							>
+							<a class="text-link quiet-link" href="/provider/dashboard?unpublishConfirm=1">
+								Hide profile
+							</a>
 						{/if}
-					</div>
-				{:else if data.publishState === 'unpublished'}
-					<p class="body">
+					{:else if data.publishState === 'unpublished'}
+						<p class="body muted">
+							{#if data.billingState === 'unpublished'}
+								Hidden after the billing grace period ended — a billing state, not moderation. Pay
+								to republish instantly with no review step.
+							{:else}
+								Hidden from seekers. Everything you built is still here — republish when you are
+								ready, with no review step.
+							{/if}
+						</p>
 						{#if data.billingState === 'unpublished'}
-							Your profile was hidden after a billing grace period ended. This is a billing state —
-							not moderation. Pay on the billing page to republish instantly with no review step.
+							<div class="tile-actions">
+								<Button variant="primary" href="/provider/billing">Pay to republish</Button>
+								<a class="text-link" href="/provider/profile/edit">Edit profile</a>
+							</div>
 						{:else}
-							Your profile is hidden from seekers. Everything you built is still here — republish
-							when you are ready, with no review step.
+							{#if form?.issues?.length}
+								<p class="error label" role="alert">{form.issues[0]?.message}</p>
+							{/if}
+							{#if form?.message}
+								<p class="error label" role="alert">{form.message}</p>
+							{/if}
+							<div class="tile-actions">
+								<form method="POST" action="?/republish" use:enhance>
+									<Button variant="primary" type="submit">Republish profile</Button>
+								</form>
+								<a class="text-link" href="/provider/profile/edit">Edit profile</a>
+								<a class="text-link" href="/provider/profile/preview">Preview as seeker</a>
+							</div>
 						{/if}
-					</p>
-					{#if data.billingState === 'unpublished'}
-						<div class="action-row">
-							<Button variant="primary" href="/provider/billing">Pay to republish</Button>
-							<Button variant="secondary" href="/provider/profile/edit">Edit profile</Button>
-						</div>
 					{:else}
-						{#if form?.issues?.length}
-							<p class="error label" role="alert">{form.issues[0]?.message}</p>
-						{/if}
-						{#if form?.message}
-							<p class="error label" role="alert">{form.message}</p>
-						{/if}
-						<div class="action-row">
-							<form method="POST" action="?/republish" use:enhance>
-								<Button variant="primary" type="submit">Republish profile</Button>
-							</form>
-							<Button variant="secondary" href="/provider/profile/edit">Edit profile</Button>
-							<Button variant="secondary" href="/provider/profile/preview">Preview as seeker</Button
-							>
+						<p class="body muted">Finish your profile so seekers can find and contact you.</p>
+						<div class="tile-actions">
+							<Button variant="primary" href="/provider/onboarding">Continue setup</Button>
 						</div>
 					{/if}
-				{:else}
-					<p class="body">Finish your profile so seekers can find and contact you.</p>
-					<Button variant="primary" href="/provider/onboarding">Continue setup</Button>
-				{/if}
-			</Card>
-		</section>
+				</section>
 
-		{#if data.verification}
-			<section
-				class="section"
-				aria-labelledby="verify-heading"
-				data-testid="dashboard-verification"
-			>
-				<h2 id="verify-heading" class="title">Get identity verified</h2>
-				<Card>
-					<div class="verify-row">
-						<div>
-							<p class="body verify-copy">
-								Submit a government-ID photo and a selfie. An admin reviews it, usually within 2–3
-								business days. Your profile stays live the whole time either way.
-							</p>
-							{#if data.verification.status !== 'never_submitted'}
-								<VerificationStatusBanner
-									status={data.verification.status}
-									rejectionReason={data.verification.rejectionReason}
-								/>
-							{/if}
-						</div>
+				{#if !paymentRequired && data.billing}
+					<section class="tile" aria-label="Listing and billing">
+						<ListingBillingStatus billing={data.billing} />
+						<a class="text-link tile-link" href="/provider/billing">Manage billing →</a>
+					</section>
+				{/if}
+
+				{#if data.verification}
+					<section
+						class="tile"
+						aria-labelledby="verify-heading"
+						data-testid="dashboard-verification"
+					>
+						<h2 id="verify-heading" class="tile-title">Identity verification</h2>
+						{#if data.verification.status === 'never_submitted'}
+							<p class="body muted">{verificationSummary}</p>
+						{:else}
+							<VerificationStatusBanner
+								status={data.verification.status}
+								rejectionReason={data.verification.rejectionReason}
+							/>
+						{/if}
 						{#if data.verification.status === 'never_submitted' || data.verification.status === 'rejected'}
 							<div data-testid="get-verified-cta">
-								<Button variant="secondary" href="/provider/verify">
-									{data.verification.status === 'rejected' ? 'Resubmit' : 'Get verified'}
-								</Button>
+								<a class="text-link tile-link" href="/provider/verify">
+									{data.verification.status === 'rejected' ? 'Resubmit →' : 'Get verified →'}
+								</a>
 							</div>
 						{:else if data.verification.status === 'pending'}
-							<Button variant="secondary" href="/provider/verify">View status</Button>
+							<a class="text-link tile-link" href="/provider/verify">View status →</a>
 						{/if}
-					</div>
-				</Card>
-			</section>
+					</section>
+				{/if}
+
+				<section class="tile" aria-labelledby="reviews-heading">
+					<h2 id="reviews-heading" class="tile-title">Reviews</h2>
+					<p class="body muted">Reply publicly, once, to any review on your profile.</p>
+					<a class="text-link tile-link" href="/provider/reviews">Manage reviews →</a>
+				</section>
+			</aside>
+		</div>
+
+		{#if data.analytics}
+			<ProviderAnalyticsSection
+				analytics={data.analytics}
+				rangeDays={data.rangeDays}
+				untaggedServiceTagIds={data.untaggedServiceTagIds}
+			/>
 		{/if}
-
-		<section class="section" aria-labelledby="reviews-heading">
-			<h2 id="reviews-heading" class="title">Reviews on your profile</h2>
-			<Card>
-				<p class="body">
-					When someone leaves a review, you can post one public reply beneath it on your profile.
-				</p>
-				<div class="action-row">
-					<Button variant="secondary" href="/provider/reviews">Manage reviews</Button>
-				</div>
-			</Card>
-		</section>
-
-		<section class="section" aria-labelledby="inbox-heading">
-			<h2 id="inbox-heading" class="title">Messages from seekers</h2>
-			{#if data.inbox.length === 0}
-				<Card>
-					<p class="body">No seeker messages yet.</p>
-				</Card>
-			{:else}
-				<ul class="inbox-list">
-					{#each data.inbox as thread (thread.threadId)}
-						<ThreadListItem
-							threadId={thread.threadId}
-							counterpartName={thread.counterpartName}
-							lastMessagePreview={thread.lastMessagePreview}
-							lastActivityAt={thread.lastActivityAt}
-							unreadCount={thread.unreadCount}
-						/>
-					{/each}
-				</ul>
-			{/if}
-		</section>
-
-		<section class="section" aria-labelledby="analytics-heading">
-			{#if data.analytics}
-				<ProviderAnalyticsSection analytics={data.analytics} rangeDays={data.rangeDays} />
-			{/if}
-		</section>
 	{/if}
 </main>
 
 <style>
 	.page {
-		max-width: 40rem;
+		max-width: 65rem;
 		margin: 0 auto;
-		padding: var(--space-xl) var(--space-md);
+		padding: var(--space-xl) var(--space-md) 6rem;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-xl);
+		overflow-wrap: anywhere;
 	}
-	.intro {
-		margin: 0;
-		color: var(--color-stone);
-	}
+	.dashboard-grid,
+	.main-column,
+	.status-column,
 	.section {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-content: start;
+		min-width: 0;
+	}
+	.dashboard-grid,
+	.main-column {
+		gap: var(--space-xl);
+	}
+	.status-column {
 		gap: var(--space-md);
+	}
+	.section {
+		gap: var(--space-md);
+	}
+	.muted {
+		margin: 0;
+		color: var(--color-stone);
 	}
 	.billing-link-row {
 		margin: calc(-1 * var(--space-sm)) 0 0;
-	}
-	.action-row {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-sm);
-		margin-top: var(--space-md);
-		align-items: center;
-	}
-	.unpublish-form {
-		display: grid;
-		gap: var(--space-md);
-		width: 100%;
-		margin-top: var(--space-md);
-	}
-	.confirm-copy {
-		margin: 0;
-		color: var(--color-stone);
-	}
-	.error {
-		margin: 0 0 var(--space-sm);
-		color: var(--color-peach-deep);
 	}
 	.inbox-list {
 		list-style: none;
@@ -309,17 +338,57 @@
 		display: grid;
 		gap: var(--space-md);
 	}
-	.verify-row {
+	.active-week {
+		padding: var(--space-lg);
+		border-radius: var(--radius-lg);
+		border: 1px solid var(--color-divider);
+	}
+	.tile {
+		display: grid;
+		gap: var(--space-sm);
+		padding: var(--space-lg);
+		border-radius: var(--radius-lg);
+		background: var(--color-paper);
+		box-shadow: var(--shadow-ambient-rest);
+	}
+	.tile :global(.billing-status .card) {
+		box-shadow: none;
+		background: transparent;
+	}
+	.tile :global(.billing-status .card-body) {
+		padding: 0;
+	}
+	.tile-title {
+		margin: 0;
+		font-family: var(--font-body-family);
+		font-size: 1.0625rem;
+		font-weight: 600;
+		color: var(--color-ink);
+	}
+	.tile-actions {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-md);
-		align-items: flex-start;
-		justify-content: space-between;
+		align-items: center;
+		gap: var(--space-sm) var(--space-md);
 	}
-	.verify-copy {
-		margin: 0 0 var(--space-md);
+	.tile-link {
+		justify-self: start;
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+	}
+	.quiet-link {
+		justify-self: start;
 		color: var(--color-stone);
-		max-width: 52ch;
+		font-weight: 500;
+	}
+	.unpublish-form {
+		display: grid;
+		gap: var(--space-sm);
+	}
+	.error {
+		margin: 0;
+		color: var(--color-peach-deep);
 	}
 	.visually-hidden {
 		position: absolute;
@@ -332,17 +401,10 @@
 		white-space: nowrap;
 		border: 0;
 	}
-	@media (min-width: 768px) {
-		.verify-row {
-			flex-direction: row;
-		}
-	}
-	@media (max-width: 480px) {
-		.verify-row {
-			flex-direction: column;
-		}
-		.verify-row :global(.btn) {
-			width: 100%;
+	@media (min-width: 960px) {
+		.dashboard-grid {
+			grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
+			align-items: start;
 		}
 	}
 </style>

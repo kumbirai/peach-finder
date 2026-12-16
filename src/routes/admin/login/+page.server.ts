@@ -2,25 +2,36 @@ import { fail, redirect, type Actions } from '@sveltejs/kit';
 import type { Role } from '$lib/server/shared/auth-context';
 import { getDb } from '$lib/server/db';
 import { bucketSpec, consumeRateLimit } from '$lib/server/shared/rate-limit';
+import { rateLimitMessage } from '$lib/server/shared/rate-limit-message';
 import {
 	ADMIN_IDLE_MS,
 	clearAdminLoginChallenge,
 	completeAdminLogin,
 	issueAdminLoginChallenge,
 	readAdminLoginChallenge,
+	safeReturnPath,
 	setSessionCookie,
+	totpSetupQrSvg,
 	verifyAdminPassword
 } from '$lib/server/modules/identity-and-access';
 
 export const _requiredRole: Role = 'anonymous';
 
-export function load({ locals, url }) {
-	if (locals.auth.role === 'admin') {
-		redirect(303, url.searchParams.get('returnTo') ?? '/admin');
+function adminReturnPath(value: string | null): string {
+	const path = safeReturnPath(value ?? '/admin');
+	const pathname = path.split(/[?#]/, 1)[0];
+	if (pathname === '/admin' || (pathname?.startsWith('/admin/') && pathname !== '/admin/login')) {
+		return path;
 	}
-	return {
-		returnTo: url.searchParams.get('returnTo') ?? '/admin'
-	};
+	return '/admin';
+}
+
+export function load({ locals, url }) {
+	const returnTo = adminReturnPath(url.searchParams.get('returnTo'));
+	if (locals.auth.role === 'admin') {
+		redirect(303, returnTo);
+	}
+	return { returnTo };
 }
 
 function clientIp(request: Request): string {
@@ -32,14 +43,14 @@ export const actions: Actions = {
 		const db = getDb();
 		const now = new Date();
 		const data = await request.formData();
-		const returnTo = String(data.get('returnTo') ?? '/admin');
+		const returnTo = adminReturnPath(String(data.get('returnTo') ?? '/admin'));
 
 		const limited =
 			process.env.ALLOW_DEV_HELPERS === '1'
 				? { ok: true as const, value: undefined }
 				: await consumeRateLimit(db, bucketSpec('auth_login'), `ip:${clientIp(request)}`, now);
 		if (!limited.ok) {
-			return fail(429, { message: 'Too many attempts. Try again in a moment.' });
+			return fail(429, { message: rateLimitMessage(limited.error) });
 		}
 
 		const result = await verifyAdminPassword(db, {
@@ -65,10 +76,19 @@ export const actions: Actions = {
 				now,
 				secure
 			);
+			// Served as an image, so the markup never interprets generated SVG.
+			let qrImageUrl: string | undefined;
+			try {
+				const svg = await totpSetupQrSvg(result.value.enrollment.otpauthUrl);
+				qrImageUrl = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
+			} catch {
+				qrImageUrl = undefined;
+			}
 			return {
 				step: 'enroll' as const,
 				returnTo,
 				otpauthUrl: result.value.enrollment.otpauthUrl,
+				qrImageUrl,
 				secretBase32: result.value.enrollment.secretBase32,
 				backupCodes: result.value.enrollment.backupCodes
 			};
@@ -91,7 +111,7 @@ export const actions: Actions = {
 		const db = getDb();
 		const now = new Date();
 		const data = await request.formData();
-		const returnTo = String(data.get('returnTo') ?? '/admin');
+		const returnTo = adminReturnPath(String(data.get('returnTo') ?? '/admin'));
 		const challenge = readAdminLoginChallenge(cookies, now);
 		if (!challenge) {
 			return fail(403, { message: 'Your login session expired. Start again.' });
@@ -107,7 +127,7 @@ export const actions: Actions = {
 						now
 					);
 		if (!limited.ok) {
-			return fail(429, { message: 'Too many attempts. Try again in a moment.' });
+			return fail(429, { message: rateLimitMessage(limited.error) });
 		}
 
 		const code = String(data.get('totpCode') ?? data.get('backupCode') ?? '').trim();

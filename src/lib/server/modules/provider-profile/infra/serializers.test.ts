@@ -7,6 +7,8 @@ import {
 	isCoarseResponseTimeBucket
 } from '../../direct-messaging/domain/presence-contract';
 
+const AVAILABILITY_EXPIRY_MINUTES = 240;
+
 const baseView = {
 	id: asId<'ProviderProfileId'>('01900000-0000-7000-8000-000000000101'),
 	ownerId: '01900000-0000-7000-8000-000000000001',
@@ -33,7 +35,7 @@ const baseView = {
 
 describe('toPublicProfile', () => {
 	it('omits phone for anonymous viewers when phone_visible is off', () => {
-		const dto = toPublicProfile(baseView, anonymousAuth('127.0.0.1'));
+		const dto = toPublicProfile(baseView, anonymousAuth('127.0.0.1'), AVAILABILITY_EXPIRY_MINUTES);
 		expect(dto.phone).toBeUndefined();
 		expect('phone' in dto).toBe(false);
 		expect(JSON.stringify(dto)).not.toContain('"phone"');
@@ -47,17 +49,23 @@ describe('toPublicProfile', () => {
 			sessionId: asId<'SessionId'>('01900000-0000-7000-8000-000000000701'),
 			ipAddress: '127.0.0.1'
 		});
-		const dto = toPublicProfile(baseView, seeker);
+		const dto = toPublicProfile(baseView, seeker, AVAILABILITY_EXPIRY_MINUTES);
 		expect(dto.phone).toBe('+27821234001');
+		expect(dto.phoneVisibleTo).toBe('signed_in_seekers');
 	});
 
 	it('includes phone for anonymous viewers when phone_visible is on', () => {
-		const dto = toPublicProfile({ ...baseView, phoneVisible: true }, anonymousAuth('127.0.0.1'));
+		const dto = toPublicProfile(
+			{ ...baseView, phoneVisible: true },
+			anonymousAuth('127.0.0.1'),
+			AVAILABILITY_EXPIRY_MINUTES
+		);
 		expect(dto.phone).toBe('+27821234001');
+		expect(dto.phoneVisibleTo).toBe('all_visitors');
 	});
 
 	it('TC-PRIV-02a: exposes area only and never a street address field', () => {
-		const dto = toPublicProfile(baseView, anonymousAuth('127.0.0.1'));
+		const dto = toPublicProfile(baseView, anonymousAuth('127.0.0.1'), AVAILABILITY_EXPIRY_MINUTES);
 		expect(dto.area).toEqual({ name: 'Rosebank', slug: 'rosebank' });
 		expect('address' in dto).toBe(false);
 		expect('street' in dto).toBe(false);
@@ -67,20 +75,29 @@ describe('toPublicProfile', () => {
 
 	it('TC-VIEW-02a: serializes coarse presence buckets only', () => {
 		for (const onlineStatus of ['online', 'today', 'this_week', 'a_while_ago'] as const) {
-			const dto = toPublicProfile({ ...baseView, onlineStatus }, anonymousAuth('127.0.0.1'));
+			const dto = toPublicProfile(
+				{ ...baseView, onlineStatus },
+				anonymousAuth('127.0.0.1'),
+				AVAILABILITY_EXPIRY_MINUTES
+			);
 			expect(isCoarsePresenceBucket(dto.onlineStatus)).toBe(true);
 			expect(JSON.stringify(dto)).not.toMatch(/lastSeen|last_seen|lastActive|last_active/);
 		}
 	});
 
 	it('TC-VIEW-02b: omits fabricated response-time claims when data is absent', () => {
-		const dto = toPublicProfile({ ...baseView, responseTime: null }, anonymousAuth('127.0.0.1'));
+		const dto = toPublicProfile(
+			{ ...baseView, responseTime: null },
+			anonymousAuth('127.0.0.1'),
+			AVAILABILITY_EXPIRY_MINUTES
+		);
 		expect(dto.responseTime).toBeNull();
 		expect(isCoarseResponseTimeBucket(dto.responseTime)).toBe(false);
 
 		const withClaim = toPublicProfile(
 			{ ...baseView, responseTime: 'within_30_min' },
-			anonymousAuth('127.0.0.1')
+			anonymousAuth('127.0.0.1'),
+			AVAILABILITY_EXPIRY_MINUTES
 		);
 		expect(isCoarseResponseTimeBucket(withClaim.responseTime)).toBe(true);
 	});

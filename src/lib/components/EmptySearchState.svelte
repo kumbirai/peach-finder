@@ -4,10 +4,16 @@
 
 	let {
 		appliedIntents = [],
+		query = '',
+		clearQueryHref = '/',
+		clearEverythingHref = '/',
 		relaxationActionLabel = null,
 		relaxationHref = null
 	}: {
 		appliedIntents?: AppliedIntent[];
+		query?: string;
+		clearQueryHref?: string;
+		clearEverythingHref?: string;
 		relaxationActionLabel?: string | null;
 		relaxationHref?: string | null;
 	} = $props();
@@ -23,26 +29,33 @@
 		</svg>
 	</div>
 
-	<h2 class="headline">No one matches those filters yet</h2>
+	<h2 class="headline">
+		{query
+			? 'No therapists match your search'
+			: appliedIntents.length
+				? 'No one matches those filters yet'
+				: 'No therapists to show'}
+	</h2>
 
 	{#if appliedIntents.length > 0}
 		<p class="body">
-			Nothing matched with
-			<span class="filters" data-testid="constraining-filters">{filterSummary}</span>. Try removing
-			one filter — we&rsquo;ll keep availability first when results return.
-		</p>
-	{:else}
-		<p class="body">
-			Try a nearby area or broaden your search. We&rsquo;ll keep availability first when results
-			return.
+			Applied filters
+			<span class="filters" data-testid="constraining-filters">{filterSummary}</span>.
 		</p>
 	{/if}
 
-	{#if relaxationHref && relaxationActionLabel}
-		<div data-testid="relaxation-action">
-			<Button href={relaxationHref} variant="secondary">{relaxationActionLabel}</Button>
-		</div>
-	{/if}
+	<div class="actions">
+		{#if query}
+			<Button href={clearQueryHref} variant="primary">Clear search</Button>
+		{:else if relaxationHref && relaxationActionLabel}
+			<div data-testid="relaxation-action">
+				<Button href={relaxationHref} variant="primary">{relaxationActionLabel}</Button>
+			</div>
+		{/if}
+		{#if appliedIntents.length > 0}
+			<a class="text-link clear-everything" href={clearEverythingHref}>Clear everything</a>
+		{/if}
+	</div>
 </div>
 
 <style>
@@ -56,6 +69,17 @@
 		background: var(--color-paper);
 		border-radius: var(--radius-lg);
 		box-shadow: var(--shadow-ambient-rest);
+	}
+	.actions {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--space-sm);
+	}
+	.clear-everything {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
 	}
 	.icon-wrap {
 		width: 4rem;

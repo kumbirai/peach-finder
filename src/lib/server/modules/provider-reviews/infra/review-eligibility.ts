@@ -1,5 +1,5 @@
 import type { Database } from '../../../db';
-import { getThreadCreatedAtForPair } from '../../direct-messaging/infra/thread-eligibility';
+import { getThreadCreatedAtForPair } from '../../direct-messaging';
 import type { ProviderProfileId, UserId } from '../../../shared/ids';
 import {
 	resolveReviewEligibility,

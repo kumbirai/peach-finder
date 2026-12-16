@@ -58,6 +58,8 @@ import { purgeDormantThreads } from '../lib/server/modules/direct-messaging';
 import { runAvailabilityLifecycleTick } from '../lib/server/modules/provider-availability';
 import {
 	handleAvailabilityExpiryWarned,
+	handleAvailabilityWindowChanged,
+	isAvailabilityWindowEvent,
 	handleMessageSent,
 	flushDueNotificationBatchWindows,
 	handleUserBlocked as handleNotifUserBlocked,
@@ -224,6 +226,12 @@ async function handleJob(job: { data: OutboxJob; retrycount?: number }): Promise
 			event.eventName === 'AvailabilityExpiryWarned'
 		) {
 			await handleAvailabilityExpiryWarned(db, event as never);
+		}
+		if (
+			subscriber === 'user-notifications.renewal-retire' &&
+			isAvailabilityWindowEvent(event.eventName)
+		) {
+			await handleAvailabilityWindowChanged(db, event as never);
 		}
 		if (subscriber === 'user-notifications.new-message' && event.eventName === 'MessageSent') {
 			await handleMessageSent(db, event as never);

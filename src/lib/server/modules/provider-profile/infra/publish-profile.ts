@@ -16,7 +16,12 @@ export async function publishProfileForOwner(
 	userId: UserId,
 	correlationId: string,
 	now: Date
-): Promise<Result<{ profileId: ProviderProfileId; alreadyPublished: boolean }, UseCaseError>> {
+): Promise<
+	Result<
+		{ profileId: ProviderProfileId; alreadyPublished: boolean; firstPublication: boolean },
+		UseCaseError
+	>
+> {
 	const rows = await db
 		.select({
 			id: providerProfiles.id,
@@ -35,7 +40,7 @@ export async function publishProfileForOwner(
 	const profileId = profile.id as ProviderProfileId;
 
 	if (profile.publishState === 'published') {
-		return Ok({ profileId, alreadyPublished: true });
+		return Ok({ profileId, alreadyPublished: true, firstPublication: false });
 	}
 
 	const readiness = await loadReadiness(db, profileId, profile.intro, profile.areaId != null);
@@ -57,6 +62,7 @@ export async function publishProfileForOwner(
 	}
 
 	let alreadyPublished = false;
+	let firstPublication = false;
 
 	await db.transaction(async (tx) => {
 		const lockedRows = await tx.execute<{
@@ -126,9 +132,10 @@ export async function publishProfileForOwner(
 			}
 		};
 		await publish(tx, event);
+		firstPublication = !locked.first_published_at;
 	});
 
-	return Ok({ profileId, alreadyPublished });
+	return Ok({ profileId, alreadyPublished, firstPublication });
 }
 
 async function loadReadiness(

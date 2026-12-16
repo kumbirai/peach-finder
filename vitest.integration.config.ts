@@ -1,9 +1,11 @@
+import { sveltekit } from '@sveltejs/kit/vite';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 const loaded = loadEnv('test', process.cwd(), '');
 
 export default defineConfig({
+	plugins: [sveltekit()],
 	test: {
 		expect: { requireAssertions: true },
 		environment: 'node',

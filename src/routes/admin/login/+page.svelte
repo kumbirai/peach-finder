@@ -16,6 +16,7 @@
 					step?: 'enroll' | 'totp';
 					returnTo?: string;
 					otpauthUrl?: string;
+					qrImageUrl?: string;
 					secretBase32?: string;
 					backupCodes?: string[];
 			  }
@@ -25,6 +26,7 @@
 	let step = $state<'password' | 'enroll' | 'totp'>('password');
 	let returnTo = $state(untrack(() => data.returnTo));
 	let otpauthUrl = $state<string | undefined>();
+	let qrImageUrl = $state<string | undefined>();
 	let secretBase32 = $state<string | undefined>();
 	let backupCodes = $state<string[]>([]);
 
@@ -33,6 +35,7 @@
 			step = 'enroll';
 			returnTo = form.returnTo ?? data.returnTo;
 			otpauthUrl = form.otpauthUrl;
+			qrImageUrl = form.qrImageUrl;
 			secretBase32 = form.secretBase32;
 			backupCodes = form.backupCodes ?? [];
 		} else if (form?.step === 'totp') {
@@ -76,14 +79,21 @@
 		<section class="panel" aria-labelledby="enroll-heading">
 			<h2 id="enroll-heading" class="headline">Set up authenticator</h2>
 			<p class="body">
-				TOTP enrollment is mandatory before your first admin session. Scan the setup URI in your
-				authenticator app, then enter the six-digit code to finish.
+				TOTP enrollment is mandatory before your first admin session. Scan the setup code, or enter
+				the manual secret, then enter the six-digit code to finish.
 			</p>
-			{#if otpauthUrl}
-				<p class="mono label">{otpauthUrl}</p>
+			{#if qrImageUrl}
+				<p class="label">Scan this setup code</p>
+				<img class="setup-qr" src={qrImageUrl} alt="Authenticator setup QR code" />
 			{/if}
 			{#if secretBase32}
 				<p class="label">Manual secret: <span class="mono">{secretBase32}</span></p>
+			{/if}
+			{#if otpauthUrl}
+				<details>
+					<summary class="label">Setup link</summary>
+					<p class="mono label">{otpauthUrl}</p>
+				</details>
 			{/if}
 			{#if backupCodes.length}
 				<div class="backup">
@@ -101,7 +111,8 @@
 					id="admin-enroll-totp"
 					label="Authenticator code"
 					name="totpCode"
-					autocomplete="off"
+					inputmode="numeric"
+					autocomplete="one-time-code"
 				/>
 				<Button type="submit" variant="primary">Enroll and sign in</Button>
 			</form>
@@ -109,7 +120,13 @@
 	{:else}
 		<form class="form" method="POST" action="?/totp" use:enhance>
 			<input type="hidden" name="returnTo" value={returnTo} />
-			<Input id="admin-totp" label="Authenticator code" name="totpCode" autocomplete="off" />
+			<Input
+				id="admin-totp"
+				label="Authenticator code"
+				name="totpCode"
+				inputmode="numeric"
+				autocomplete="one-time-code"
+			/>
 			<Input id="admin-backup" label="Or backup code" name="backupCode" autocomplete="off" />
 			<Button type="submit" variant="primary">Verify and sign in</Button>
 		</form>
@@ -137,6 +154,11 @@
 	.panel {
 		margin-top: var(--space-lg);
 	}
+	.setup-qr {
+		display: block;
+		width: 11rem;
+		height: auto;
+	}
 
 	.headline {
 		font-family: var(--font-display-family);
@@ -154,7 +176,7 @@
 		padding: var(--space-md);
 		border-radius: var(--radius-md);
 		background: var(--color-paper);
-		box-shadow: var(--shadow-rest);
+		box-shadow: var(--shadow-ambient-rest);
 	}
 
 	.backup ul {

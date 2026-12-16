@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { page } from '$app/state';
+	import { onMount, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import Button from '$lib/components/Button.svelte';
+	import { formatRand } from '$lib/format-rand';
 	import Card from '$lib/components/Card.svelte';
-	import Navigation from '$lib/components/Navigation.svelte';
 	import PhoneVisibilitySetting from '$lib/components/provider/PhoneVisibilitySetting.svelte';
 	import PhotoUploader from '$lib/components/onboarding/PhotoUploader.svelte';
 
@@ -14,11 +15,22 @@
 		data: {
 			profile: {
 				profileId: string;
+				publishState: string;
 				phoneVisible: boolean;
 				intro: string | null;
 				identityBadgeNotice: { suppressed: boolean; message: string | null };
 				photos: Array<{ id: string; photoId: string; isPrimary: boolean; cardUrl: string }>;
+				areaName: string | null;
+				services: Array<{
+					id: string;
+					name: string;
+					durationMinutes: number;
+					priceCents: number;
+					missingSearchTag: boolean;
+				}>;
 			};
+			languageNames: string[];
+			serviceTagNames: Record<string, string>;
 			introMaxLength: number;
 		};
 		form?: {
@@ -29,12 +41,23 @@
 		};
 	} = $props();
 
+	const sectionSaved = $derived(page.url.searchParams.get('saved'));
+	const published = $derived(data.profile.publishState === 'published');
 	const introSaved = $derived(form?.saved === true && form?.intro !== undefined);
 
 	const saveMessage = $derived(
-		introSaved ? 'Saved — your profile is live now.' : (form?.message ?? null)
+		introSaved
+			? published
+				? 'Introduction saved to your live listing.'
+				: 'Introduction saved.'
+			: (form?.message ?? null)
 	);
 	let introValue = $state(untrack(() => data.profile.intro ?? ''));
+	let formReady = $state(false);
+
+	onMount(() => {
+		formReady = true;
+	});
 
 	$effect(() => {
 		if (form?.intro !== undefined) {
@@ -47,12 +70,13 @@
 	<title>Edit profile — Peach Finder</title>
 </svelte:head>
 
-<Navigation current="provider" />
-
-<main class="page">
+<main class="page" data-form-ready={formReady ? 'true' : undefined}>
+	<a class="back-link" href="/provider/dashboard">Back to dashboard</a>
 	<h1 class="headline">Edit your profile</h1>
 	<p class="body intro">
-		Every change saves straight to your live listing. Nothing goes into review or draft.
+		{published
+			? 'Saved changes appear on your live listing immediately.'
+			: 'Update your listing before you make it visible again.'}
 	</p>
 
 	{#if data.profile.identityBadgeNotice.suppressed && data.profile.identityBadgeNotice.message}
@@ -105,23 +129,139 @@
 	</section>
 
 	<section class="section" aria-labelledby="more-heading">
-		<h2 id="more-heading" class="title">More profile details</h2>
+		<h2 id="more-heading" class="title">Services, languages and area</h2>
 		<Card>
-			<p class="body">Update services, languages, and area from the onboarding checklist.</p>
-			<Button href="/provider/onboarding" variant="secondary">Open profile checklist</Button>
+			{#if sectionSaved === 'services' || sectionSaved === 'languages' || sectionSaved === 'area'}
+				<p class="success label" role="status">
+					{published ? 'Changes saved to your live listing.' : 'Changes saved.'}
+				</p>
+			{/if}
+			<dl class="detail-rows">
+				<div class="detail-row">
+					<dt class="detail-label">Services and prices</dt>
+					<dd class="detail-value">
+						{#if data.profile.services.length === 0}
+							<span class="muted">No services yet</span>
+						{:else}
+							<ul class="detail-list">
+								{#each data.profile.services as service (service.id)}
+									<li>
+										{service.name} · {service.durationMinutes} min · {formatRand(
+											service.priceCents
+										)}
+										{#if service.missingSearchTag}
+											<span class="tag-warning">not tagged for search</span>
+										{:else if data.serviceTagNames[service.id]}
+											<span class="muted">· tag: {data.serviceTagNames[service.id]}</span>
+										{/if}
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					</dd>
+					<a
+						class="text-link detail-edit"
+						href="/provider/onboarding?step=services&edit=1"
+						aria-label="Edit services and prices"
+					>
+						Edit
+					</a>
+				</div>
+				<div class="detail-row">
+					<dt class="detail-label">Languages</dt>
+					<dd class="detail-value">
+						{data.languageNames.length ? data.languageNames.join(', ') : 'None chosen'}
+					</dd>
+					<a
+						class="text-link detail-edit"
+						href="/provider/onboarding?step=languages&edit=1"
+						aria-label="Edit languages"
+					>
+						Edit
+					</a>
+				</div>
+				<div class="detail-row">
+					<dt class="detail-label">Area</dt>
+					<dd class="detail-value">{data.profile.areaName ?? 'Not set'}</dd>
+					<a
+						class="text-link detail-edit"
+						href="/provider/onboarding?step=area&edit=1"
+						aria-label="Edit area"
+					>
+						Edit
+					</a>
+				</div>
+			</dl>
 		</Card>
 	</section>
 
-	<p class="body actions">
+	<p class="footer-actions">
 		<Button href="/provider/profile/preview" variant="secondary">Preview as seeker</Button>
-		<Button href={`/provider/${data.profile.profileId}`} variant="ghost">Open live profile</Button>
-		<Button href="/provider/dashboard" variant="ghost">Back to dashboard</Button>
+		<a class="text-link" href={`/provider/${data.profile.profileId}`}>Open live profile</a>
 	</p>
 </main>
 
 <style>
+	.detail-rows {
+		display: grid;
+		margin: 0;
+	}
+	.detail-row {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: var(--space-xs) var(--space-md);
+		padding: var(--space-md) 0;
+		border-bottom: 1px solid var(--color-divider);
+	}
+	.detail-row:first-child {
+		padding-top: 0;
+	}
+	.detail-row:last-child {
+		border-bottom: 0;
+		padding-bottom: 0;
+	}
+	.detail-label {
+		grid-column: 1;
+		font-weight: 600;
+		color: var(--color-ink);
+	}
+	.detail-value {
+		grid-column: 1;
+		margin: 0;
+		color: var(--color-ink);
+	}
+	.detail-edit {
+		grid-column: 2;
+		grid-row: 1 / span 2;
+		align-self: center;
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+	}
+	.detail-list {
+		display: grid;
+		gap: 2px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.muted {
+		color: var(--color-stone);
+	}
+	.tag-warning {
+		color: var(--color-peach-deep);
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+	.footer-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-md);
+		margin: 0;
+	}
 	.page {
-		max-width: 40rem;
+		max-width: 45rem;
 		margin: 0 auto;
 		padding: var(--space-xl) var(--space-md);
 		display: grid;
@@ -146,7 +286,7 @@
 	.textarea {
 		width: 100%;
 		padding: var(--space-md);
-		border: 1px solid var(--color-stone-light);
+		border: 1px solid var(--color-divider);
 		border-radius: 14px;
 		font: inherit;
 		line-height: 1.5;
@@ -175,11 +315,5 @@
 	.error {
 		margin: 0 0 var(--space-sm);
 		color: var(--color-peach-deep);
-	}
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-sm);
-		margin: 0;
 	}
 </style>

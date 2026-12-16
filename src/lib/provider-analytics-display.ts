@@ -5,9 +5,31 @@ export function sparklineValueFromTrendLabel(displayValue: string): number {
 	return 2;
 }
 
+/**
+ * How a demanded tag relates to the provider: tagged, offered as a service but not tagged (so
+ * seekers cannot find them for it, B-03), or not offered at all.
+ */
+export type DemandTagOwnership = 'mine' | 'offered_untagged' | 'missing';
+
+export function demandTagOwnership(
+	tagId: string,
+	isMine: boolean,
+	untaggedServiceTagIds: readonly string[]
+): DemandTagOwnership {
+	if (isMine) return 'mine';
+	return untaggedServiceTagIds.includes(tagId) ? 'offered_untagged' : 'missing';
+}
+
 /** FR-ANLY-04 — client mirror of server demand-tag ownership labels (Never-Color-Alone). */
-export function demandTagOwnershipLabel(isMine: boolean): string {
-	return isMine ? 'Your tag' : 'Not on your profile';
+export function demandTagOwnershipLabel(ownership: DemandTagOwnership): string {
+	switch (ownership) {
+		case 'mine':
+			return 'Your tag';
+		case 'offered_untagged':
+			return "You offer this service but haven't tagged it — add the tag so seekers can find you";
+		case 'missing':
+			return 'Not on your profile';
+	}
 }
 
 export type ChartAnnotationMarkerView = {

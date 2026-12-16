@@ -8,6 +8,7 @@ import {
 	SEED_VIEW_05_REPLY_BODY,
 	SEED_VIEW_05_REVIEW_COUNT
 } from '../../scripts/seed-core';
+import { SEED_SAFE02_REVIEW_BODY } from '../../scripts/seed-blocking-constants';
 
 test.describe('US-VIEW-05 reviews I can weigh', () => {
 	test('TC-VIEW-05a: review list fields and newest-first ordering', async ({ browser }) => {
@@ -19,17 +20,19 @@ test.describe('US-VIEW-05 reviews I can weigh', () => {
 		const apiBody = (await apiRes.json()) as {
 			data: Array<{ reviewerName: string; dateLabel: string }>;
 		};
-		expect(apiBody.data).toHaveLength(SEED_VIEW_05_REVIEW_COUNT);
+		const liveReviewCount = SEED_VIEW_05_REVIEW_COUNT + 1;
+		expect(apiBody.data).toHaveLength(liveReviewCount);
 		expect(apiBody.data[0]?.reviewerName).toBe(SEED_VIEW_05_NEWEST_REVIEWER_LABEL);
+		expect(JSON.stringify(apiBody)).toContain(SEED_SAFE02_REVIEW_BODY);
 		expect(JSON.stringify(apiBody)).not.toMatch(/T\d{2}:\d{2}/);
 
 		await page.goto(`/provider/${SEED_CORE_PRIMARY_PROFILE_ID}`);
 		await expect(page.getByTestId('profile-reviews')).toBeVisible();
 		await expect(page.getByTestId('profile-rating')).toContainText('4.9');
-		await expect(page.getByTestId('profile-rating')).toContainText('128 reviews');
+		await expect(page.getByTestId('profile-rating')).toContainText(`${liveReviewCount} reviews`);
 
 		const reviewItems = page.getByTestId('profile-review-item');
-		await expect(reviewItems).toHaveCount(SEED_VIEW_05_REVIEW_COUNT);
+		await expect(reviewItems).toHaveCount(liveReviewCount);
 		await expect(reviewItems.first().getByTestId('profile-review-name')).toHaveText(
 			SEED_VIEW_05_NEWEST_REVIEWER_LABEL
 		);

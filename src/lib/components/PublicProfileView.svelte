@@ -1,11 +1,20 @@
 <script lang="ts">
+	import { formatRand } from '$lib/format-rand';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { detectImageError } from '$lib/actions/detect-image-error';
+	import { observeVisibility } from '$lib/actions/observe-visibility';
 	import AvailabilityPill from '$lib/components/AvailabilityPill.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import ProfileContactBar from '$lib/components/ProfileContactBar.svelte';
 	import ProfileSafetyActions from '$lib/components/ProfileSafetyActions.svelte';
 	import { resolveCallHref, buildServiceMessageHref } from '$lib/contact-actions';
-	import { formatOnlineStatus, formatRatingLabel, formatResponseTime } from '$lib/profile-display';
+	import {
+		formatOnlineStatus,
+		formatPhoneContactExplanation,
+		formatRatingLabel,
+		formatResponseTime
+	} from '$lib/profile-display';
 	import type { PublicProfile } from '$lib/types/profile';
 
 	let {
@@ -15,7 +24,10 @@
 		shareUrl,
 		actions,
 		messageDraftKey,
-		showMessage = true
+		showMessage = true,
+		readOnly = false,
+		sectionIdSuffix = '',
+		reviewEligibility = null
 	}: {
 		profile: PublicProfile;
 		previewMode?: boolean;
@@ -24,12 +36,82 @@
 		actions?: { message: string; review: string; report: string; block: string };
 		messageDraftKey?: string;
 		showMessage?: boolean;
+		readOnly?: boolean;
+		/** Disambiguates section heading ids when multiple views share one profile id (e.g. preview). */
+		sectionIdSuffix?: string;
+		/** Signed-in seekers only; null for visitors, who see the gated "Write a review" link. */
+		reviewEligibility?: { eligible: boolean; reason: string | null } | null;
 	} = $props();
 
+	/** Sections sit one level below the profile name, whichever level that is (L-05). */
+	const sectionHeading = $derived(primaryHeading ? 'h2' : 'h3');
+	const availableNow = $derived(profile.availability.state === 'available');
+	const priceFromCents = $derived(
+		profile.services.length > 0
+			? Math.min(...profile.services.map((service) => service.priceCents))
+			: null
+	);
+
+	const sectionKey = $derived(`${profile.id}${sectionIdSuffix}`);
+
+	let reviewItems = $state.raw<PublicProfile['reviews']>([]);
+	let reviewCursor = $state<string | null>(null);
+	let loadingMoreReviews = $state(false);
+	let reviewProgress = $derived(
+		'state' in profile.rating
+			? null
+			: `Showing ${reviewItems.length} of ${profile.rating.count} review${profile.rating.count === 1 ? '' : 's'}`
+	);
+
+	$effect(() => {
+		reviewItems = [...profile.reviews];
+		reviewCursor = profile.reviewsNextCursor ?? null;
+	});
+
+	async function loadMoreReviews(): Promise<void> {
+		if (!reviewCursor || loadingMoreReviews || previewMode) return;
+		loadingMoreReviews = true;
+		try {
+			const response = await fetch(
+				`/api/reviews/provider/${profile.id}?cursor=${encodeURIComponent(reviewCursor)}`
+			);
+			const json = (await response.json()) as {
+				data?: PublicProfile['reviews'];
+				meta?: { nextCursor?: string | null };
+			};
+			if (!response.ok || !json.data?.length) return;
+			reviewItems = [...reviewItems, ...json.data];
+			reviewCursor = json.meta?.nextCursor ?? null;
+		} finally {
+			loadingMoreReviews = false;
+		}
+	}
+
 	let selectedPhotoIndex = $state(0);
+	const failedPhotoIds = new SvelteSet<string>();
+	let contactVisible = $state(true);
+	let stickyContactEnabled = $state(false);
+
+	$effect(() => {
+		if (typeof window === 'undefined') return;
+		const mq = window.matchMedia('(max-width: 767px)');
+		const sync = () => {
+			stickyContactEnabled = mq.matches;
+		};
+		sync();
+		mq.addEventListener('change', sync);
+		return () => mq.removeEventListener('change', sync);
+	});
 
 	const photos = $derived(profile.photos);
 	const selectedPhoto = $derived(photos[selectedPhotoIndex] ?? photos[0]);
+	const selectedPhotoFailed = $derived(
+		selectedPhoto ? failedPhotoIds.has(selectedPhoto.id) : false
+	);
+
+	function markPhotoFailed(photoId: string): void {
+		failedPhotoIds.add(photoId);
+	}
 
 	const callHref = $derived(resolveCallHref(profile.phone, previewMode));
 	const messageHref = $derived(
@@ -47,7 +129,22 @@
 
 	const ratingLabel = $derived(formatRatingLabel(profile.rating));
 	const onlineLabel = $derived(formatOnlineStatus(profile.onlineStatus));
+	const showActivityBadge = $derived(
+		profile.badges.activeThisWeek &&
+			profile.onlineStatus !== 'online' &&
+			profile.onlineStatus !== 'today'
+	);
 	const responseLabel = $derived(formatResponseTime(profile.responseTime));
+	const showOnlineInStats = $derived(onlineLabel && !showActivityBadge);
+	const phoneAsTextOnly = $derived(Boolean(callHref) && !previewMode);
+	const phoneContactCopy = $derived(
+		profile.phone
+			? formatPhoneContactExplanation(
+					profile.displayName.split(' ')[0] ?? profile.displayName,
+					profile.phoneVisibleTo ?? 'all_visitors'
+				)
+			: null
+	);
 </script>
 
 <article
@@ -55,37 +152,53 @@
 	data-preview={previewMode ? 'true' : undefined}
 	data-testid="profile-view"
 >
-	<section class="gallery" aria-label="Photos">
-		{#if selectedPhoto}
-			<img class="hero" src={selectedPhoto.url} alt="" data-testid="profile-hero-photo" />
+	<div class="gallery" role="group" aria-label="Photos">
+		{#if selectedPhoto && !selectedPhotoFailed}
+			<img
+				class="hero"
+				src={selectedPhoto.url}
+				alt=""
+				data-testid="profile-hero-photo"
+				use:detectImageError={() => markPhotoFailed(selectedPhoto.id)}
+			/>
 		{:else}
 			<div class="hero placeholder" data-testid="profile-photo-placeholder">
 				<svg width="72" height="72" viewBox="0 0 24 24" fill="none" aria-hidden="true">
 					<circle cx="12" cy="8" r="4" stroke="#B34625" stroke-width="1.5" />
 					<path d="M4 20c0-4.4 3.6-7 8-7s8 2.6 8 7" stroke="#B34625" stroke-width="1.5" />
 				</svg>
-				<span class="ph-label">Photo placeholder</span>
+				<span class="ph-label">No photo available</span>
 			</div>
 		{/if}
 		{#if photos.length > 1}
-			<div class="gallery-thumbs" role="list" aria-label="Photo thumbnails">
+			<ul class="gallery-thumbs" aria-label="Photo thumbnails">
 				{#each photos as photo, index (photo.id)}
-					<button
-						type="button"
-						class="thumb"
-						class:selected={index === selectedPhotoIndex}
-						aria-label="Show photo {index + 1} of {photos.length}"
-						aria-current={index === selectedPhotoIndex ? 'true' : undefined}
-						onclick={() => {
-							selectedPhotoIndex = index;
-						}}
-					>
-						<img src={photo.url} alt="" />
-					</button>
+					<li>
+						<button
+							type="button"
+							class="thumb"
+							class:selected={index === selectedPhotoIndex}
+							aria-label="Show photo {index + 1} of {photos.length}"
+							aria-current={index === selectedPhotoIndex ? 'true' : undefined}
+							onclick={() => {
+								selectedPhotoIndex = index;
+							}}
+						>
+							{#if failedPhotoIds.has(photo.id)}
+								<div class="thumb-placeholder" aria-hidden="true"></div>
+							{:else}
+								<img
+									src={photo.url}
+									alt=""
+									use:detectImageError={() => markPhotoFailed(photo.id)}
+								/>
+							{/if}
+						</button>
+					</li>
 				{/each}
-			</div>
+			</ul>
 		{/if}
-	</section>
+	</div>
 
 	<header class="profile-header">
 		{#if primaryHeading}
@@ -98,19 +211,25 @@
 			{#if profile.badges.identityVerified}
 				<Badge kind="verified" />
 			{/if}
-			{#if profile.badges.activeThisWeek}
+			{#if showActivityBadge}
 				<Badge kind="active-week" />
 			{/if}
 		</div>
 
 		<p class="stats" data-testid="profile-stats">
-			<span class="stars" aria-label="Rating {ratingLabel}" data-testid="profile-rating">
-				&#9733; <strong>{ratingLabel}</strong>
-			</span>
-			{#if profile.availability.state === 'available'}
-				<AvailabilityPill setAt={profile.availability.setAt} />
+			{#if 'state' in profile.rating}
+				<span data-testid="profile-rating">No reviews yet</span>
+			{:else}
+				<span class="stars" aria-label="Rating {ratingLabel}" data-testid="profile-rating">
+					&#9733; <strong>{ratingLabel}</strong>
+				</span>
 			{/if}
-			{#if onlineLabel}
+			{#if availableNow}
+				<AvailabilityPill setAt={profile.availability.setAt} />
+			{:else}
+				<span class="away" data-testid="profile-availability-away">Away right now</span>
+			{/if}
+			{#if showOnlineInStats}
 				<span data-testid="profile-online-status"><strong>{onlineLabel}</strong></span>
 			{/if}
 			{#if responseLabel}
@@ -120,47 +239,71 @@
 				<span>{profile.area.name}</span>
 			{/if}
 		</p>
+		{#if !readOnly && (showMessage || callHref)}
+			<div class="inline-contact" use:observeVisibility={(visible) => (contactVisible = visible)}>
+				{@render contact(false)}
+			</div>
+		{/if}
 	</header>
 
 	{#if actions && !previewMode && shareUrl}
-		<ProfileSafetyActions
-			{shareUrl}
-			shareTitle={profile.displayName}
-			{reviewHref}
-			{reportHref}
-			{blockHref}
-		/>
+		<ProfileSafetyActions {shareUrl} shareTitle={profile.displayName} {reportHref} {blockHref} />
 	{/if}
 
-	<section class="section" aria-labelledby="about-heading-{profile.id}">
-		<h3 id="about-heading-{profile.id}" class="title">About</h3>
+	<section class="section" aria-labelledby="about-heading-{sectionKey}">
+		<svelte:element this={sectionHeading} id="about-heading-{sectionKey}" class="title">
+			About
+		</svelte:element>
 		<p data-testid="profile-intro">{profile.intro}</p>
 	</section>
 
 	{#if profile.services.length}
-		<section class="section" aria-labelledby="services-heading-{profile.id}">
-			<h3 id="services-heading-{profile.id}" class="title">Services</h3>
+		<section class="section" aria-labelledby="services-heading-{sectionKey}">
+			<svelte:element this={sectionHeading} id="services-heading-{sectionKey}" class="title">
+				Services
+			</svelte:element>
 			<ul class="services" data-testid="profile-services">
 				{#each profile.services as service (service.id)}
-					<li class="service-row">
-						<div class="service-details">
-							<strong>{service.name}</strong>
-							{#if service.description}
-								<span class="service-description"> — {service.description}</span>
-							{/if}
-							<span class="service-price">
-								R{(service.priceCents / 100).toFixed(0)} · {service.durationMinutes} min
+					<li>
+						{#snippet serviceDetails()}
+							<span class="service-details">
+								<strong>{service.name}</strong>
+								{#if service.description}
+									<span class="service-description">{service.description}</span>
+								{/if}
 							</span>
-						</div>
+							<span class="service-price">
+								{formatRand(service.priceCents)} · {service.durationMinutes} min
+							</span>
+						{/snippet}
 						{#if !previewMode && showMessage && actions}
-							<Button
+							<!-- The whole row starts a message about this service (M-15). -->
+							<a
+								class="service-row service-row--link"
 								href={buildServiceMessageHref(profile.id, service.name)}
-								variant="secondary"
-								ariaLabel={`Message about ${service.name}`}
-								{...messageDraftKey ? { messageDraftKey } : {}}
+								aria-label={`Message about ${service.name}`}
+								data-message-draft-key={messageDraftKey}
 							>
-								Message
-							</Button>
+								{@render serviceDetails()}
+								<svg
+									class="service-chevron"
+									width="16"
+									height="16"
+									viewBox="0 0 16 16"
+									aria-hidden="true"
+								>
+									<path
+										d="M6 3l5 5-5 5"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="1.75"
+										stroke-linecap="round"
+										stroke-linejoin="round"
+									/>
+								</svg>
+							</a>
+						{:else}
+							<div class="service-row">{@render serviceDetails()}</div>
 						{/if}
 					</li>
 				{/each}
@@ -169,8 +312,10 @@
 	{/if}
 
 	{#if profile.tags.length}
-		<section class="section" aria-labelledby="tags-heading-{profile.id}">
-			<h3 id="tags-heading-{profile.id}" class="title">Specialties</h3>
+		<section class="section" aria-labelledby="tags-heading-{sectionKey}">
+			<svelte:element this={sectionHeading} id="tags-heading-{sectionKey}" class="title">
+				Specialties
+			</svelte:element>
 			<div class="tags" data-testid="profile-tags">
 				{#each profile.tags as tag (tag.id)}
 					<span class="tag label">{tag.name}</span>
@@ -180,25 +325,28 @@
 	{/if}
 
 	{#if profile.languages.length}
-		<section class="section" aria-labelledby="languages-heading-{profile.id}">
-			<h3 id="languages-heading-{profile.id}" class="title">Languages</h3>
+		<section class="section" aria-labelledby="languages-heading-{sectionKey}">
+			<svelte:element this={sectionHeading} id="languages-heading-{sectionKey}" class="title">
+				Languages
+			</svelte:element>
 			<p data-testid="profile-languages">{profile.languages.map((l) => l.name).join(', ')}</p>
 		</section>
 	{/if}
 
 	{#if profile.phone}
-		<section class="section" aria-labelledby="contact-heading-{profile.id}">
-			<h3 id="contact-heading-{profile.id}" class="title">Contact</h3>
-			<p class="contact-copy">
-				{profile.displayName.split(' ')[0]} has chosen to share a phone number with people browsing Peach
-				Finder.
-			</p>
+		<section class="section" aria-labelledby="contact-heading-{sectionKey}">
+			<svelte:element this={sectionHeading} id="contact-heading-{sectionKey}" class="title">
+				Contact
+			</svelte:element>
+			{#if phoneContactCopy}
+				<p class="contact-copy" data-testid="profile-phone-contact-copy">{phoneContactCopy}</p>
+			{/if}
 			<p class="phone-line" data-testid="profile-phone">
 				Phone:
-				{#if previewMode}
+				{#if previewMode || phoneAsTextOnly}
 					<strong class="phone-number">{profile.phone}</strong>
 				{:else}
-					<a class="phone-link" href="tel:{profile.phone}">
+					<a class="phone-link" href={callHref ?? `tel:${profile.phone}`}>
 						<strong>{profile.phone}</strong>
 					</a>
 				{/if}
@@ -206,16 +354,37 @@
 		</section>
 	{/if}
 
-	{#if profile.reviews.length}
-		<section class="section" aria-labelledby="reviews-heading-{profile.id}">
-			<h3 id="reviews-heading-{profile.id}" class="title">Reviews</h3>
+	{#if reviewItems.length || (actions && !previewMode) || reviewCursor}
+		{@const canWriteReview = reviewEligibility === null || reviewEligibility.eligible}
+		<section class="section" aria-labelledby="reviews-heading-{sectionKey}">
+			<svelte:element this={sectionHeading} id="reviews-heading-{sectionKey}" class="title">
+				Reviews
+			</svelte:element>
+			{#if reviewProgress}
+				<p class="review-progress" data-testid="profile-reviews-progress">{reviewProgress}</p>
+			{/if}
+			{#if reviewItems.length === 0}
+				<p class="muted">No reviews yet.</p>
+			{/if}
+			{#if actions && !previewMode}
+				{#if canWriteReview}
+					{#if reviewEligibility === null}
+						<p class="muted">Reviews come from seekers who've messaged this therapist.</p>
+					{/if}
+					<div class="review-cta">
+						<Button href={reviewHref} variant="secondary">Write a review</Button>
+					</div>
+				{:else if reviewEligibility?.reason}
+					<p class="muted" data-testid="profile-review-ineligible">{reviewEligibility.reason}</p>
+				{/if}
+			{/if}
 			<ul class="reviews" data-testid="profile-reviews">
-				{#each profile.reviews as review (review.id)}
+				{#each reviewItems as review (review.id)}
 					<li class="review-item" data-testid="profile-review-item">
 						<div class="review-meta">
-							<span class="review-name" data-testid="profile-review-name"
-								>{review.reviewerName}</span
-							>
+							<span class="review-name" data-testid="profile-review-name">
+								{review.reviewerName}
+							</span>
 							<span class="stars" aria-label="{review.rating} out of 5 stars">
 								{'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}
 							</span>
@@ -236,9 +405,26 @@
 					</li>
 				{/each}
 			</ul>
+			{#if reviewCursor && !previewMode}
+				<Button
+					type="button"
+					variant="secondary"
+					disabled={loadingMoreReviews}
+					testId="profile-reviews-load-more"
+					onclick={() => void loadMoreReviews()}
+				>
+					{loadingMoreReviews ? 'Loading…' : 'Load more reviews'}
+				</Button>
+			{/if}
 		</section>
 	{/if}
 
+	{#if stickyContactEnabled && !readOnly && !previewMode && (showMessage || callHref)}
+		{@render contact(true)}
+	{/if}
+</article>
+
+{#snippet contact(floating: boolean)}
 	<ProfileContactBar
 		{messageHref}
 		{callHref}
@@ -246,16 +432,23 @@
 		{showMessage}
 		providerProfileId={profile.id}
 		{previewMode}
-		{...messageDraftKey ? { messageDraftKey } : {}}
+		{floating}
+		docked={!contactVisible}
+		{messageDraftKey}
+		{availableNow}
+		{priceFromCents}
 	/>
-</article>
+{/snippet}
 
 <style>
 	.profile-view[data-preview='true'] {
 		background: var(--color-paper);
-		border-radius: var(--radius-card);
+		border-radius: var(--radius-lg);
 		overflow: hidden;
-		box-shadow: var(--shadow-card);
+		box-shadow: var(--shadow-ambient-rest);
+	}
+	.inline-contact {
+		margin-top: var(--space-md);
 	}
 	.gallery {
 		padding: 0 var(--space-lg);
@@ -282,8 +475,18 @@
 	.gallery-thumbs {
 		display: flex;
 		gap: var(--space-sm);
-		margin-top: var(--space-sm);
+		margin: var(--space-sm) 0 0;
+		padding: 0;
+		list-style: none;
 		overflow-x: auto;
+	}
+	.gallery-thumbs li {
+		flex: 0 0 auto;
+	}
+	@media (max-width: 767px) {
+		.profile-view {
+			padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+		}
 	}
 	.thumb {
 		width: 72px;
@@ -308,6 +511,11 @@
 		height: 100%;
 		object-fit: cover;
 		display: block;
+	}
+	.thumb-placeholder {
+		width: 100%;
+		height: 100%;
+		background: var(--color-blush);
 	}
 	.profile-header {
 		padding: var(--space-lg);
@@ -334,9 +542,20 @@
 	.stars {
 		color: var(--color-peach-deep);
 	}
+	/* Rules align with the text column rather than overhanging it (M-15). */
 	.section {
-		padding: var(--space-lg);
+		margin: 0 var(--space-lg);
+		padding: var(--space-lg) 0;
 		border-top: 1px solid var(--color-divider);
+	}
+	.muted {
+		color: var(--color-stone);
+	}
+	.review-cta {
+		margin: var(--space-sm) 0 var(--space-md);
+	}
+	.away {
+		color: var(--color-stone);
 	}
 	.section .title {
 		font-family: var(--font-body-family);
@@ -363,16 +582,35 @@
 	}
 	.service-row {
 		grid-template-columns: 1fr auto;
-		align-items: start;
-		gap: var(--space-sm);
+		align-items: center;
+		gap: var(--space-xs) var(--space-md);
+		min-height: 44px;
+		color: var(--color-ink);
 	}
-	@media (max-width: 560px) {
-		.service-row {
-			grid-template-columns: 1fr;
-		}
+	.service-row--link {
+		grid-template-columns: 1fr auto auto;
+		margin: 0 calc(-1 * var(--space-sm));
+		padding: var(--space-sm);
+		border-radius: var(--radius-md);
+		text-decoration: none;
+	}
+	.service-row--link:hover {
+		background: var(--color-blush);
+	}
+	.service-row--link:focus-visible {
+		outline: 2px solid var(--color-peach-deep);
+		outline-offset: 2px;
+	}
+	.service-details {
+		display: grid;
+		gap: 2px;
+	}
+	.service-chevron {
+		color: var(--color-stone);
 	}
 	.service-description {
 		color: var(--color-stone);
+		font-size: 0.875rem;
 	}
 	.service-price {
 		color: var(--color-stone);

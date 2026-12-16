@@ -1,4 +1,5 @@
 import type { AuthContext } from '../../../shared/auth-context';
+import { effectiveAvailabilityState } from '../../../shared/availability-window';
 import type { ProviderProfileId } from '../../../shared/ids';
 import { toRatingDisplay, type PublicReviewDto } from '../../provider-reviews';
 
@@ -25,7 +26,9 @@ export type PublicProfile = {
 	onlineStatus: string | null;
 	availability: { state: 'available' | 'not_available'; setAt: string | null };
 	phone?: string;
+	phoneVisibleTo?: 'all_visitors' | 'signed_in_seekers';
 	reviews: PublicReviewDto[];
+	reviewsNextCursor?: string | null;
 };
 
 export type ProfileViewRow = {
@@ -55,12 +58,24 @@ export type EnrichedProfileView = ProfileViewRow & {
 	displayName: string;
 	phone: string | null;
 	reviews: PublicReviewDto[];
+	reviewsNextCursor?: string | null;
 };
 
-export function toPublicProfile(view: EnrichedProfileView, viewer: AuthContext): PublicProfile {
+export function toPublicProfile(
+	view: EnrichedProfileView,
+	viewer: AuthContext,
+	availabilityExpiryMinutes: number,
+	now: Date = new Date()
+): PublicProfile {
 	const includePhone = view.phone !== null && (view.phoneVisible || viewer.role !== 'anonymous');
 
 	const rating = toRatingDisplay(view.ratingAverage, view.ratingCount);
+	const availabilityState = effectiveAvailabilityState(
+		view.availabilityState === 'available' ? 'available' : 'not_available',
+		view.availabilitySetAt,
+		now,
+		availabilityExpiryMinutes
+	);
 
 	return {
 		id: view.id,
@@ -76,10 +91,17 @@ export function toPublicProfile(view: EnrichedProfileView, viewer: AuthContext):
 		responseTime: view.responseTime,
 		onlineStatus: view.onlineStatus,
 		availability: {
-			state: view.availabilityState === 'available' ? 'available' : 'not_available',
-			setAt: view.availabilitySetAt?.toISOString() ?? null
+			state: availabilityState,
+			setAt:
+				availabilityState === 'available' ? (view.availabilitySetAt?.toISOString() ?? null) : null
 		},
-		...(includePhone ? { phone: view.phone! } : {}),
-		reviews: view.reviews
+		...(includePhone
+			? {
+					phone: view.phone!,
+					phoneVisibleTo: view.phoneVisible ? 'all_visitors' : 'signed_in_seekers'
+				}
+			: {}),
+		reviews: view.reviews,
+		...(view.reviewsNextCursor ? { reviewsNextCursor: view.reviewsNextCursor } : {})
 	};
 }

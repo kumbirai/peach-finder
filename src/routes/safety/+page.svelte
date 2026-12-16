@@ -1,5 +1,4 @@
 <script lang="ts">
-	import Navigation from '$lib/components/Navigation.svelte';
 	import { BADGE_EXPLANATIONS, BADGE_LABELS } from '$lib/trust-badges';
 
 	let { data }: { data: { html: string } } = $props();
@@ -12,8 +11,6 @@
 		content="What Peach Finder badges mean, meeting-safety basics, and how to report concerns."
 	/>
 </svelte:head>
-
-<Navigation current="search" variant="top" />
 
 <main class="page" data-testid="safety-page">
 	<header class="intro">

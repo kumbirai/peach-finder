@@ -33,6 +33,38 @@ export async function getReviewById(
 	return rows[0] ?? null;
 }
 
+export async function getReviewRecipientContext(db: Database, reviewId: ReviewId) {
+	const rows = await db
+		.select({ reviewerId: reviews.reviewerId, providerProfileId: reviews.providerProfileId })
+		.from(reviews)
+		.where(eq(reviews.id, reviewId))
+		.limit(1);
+	return rows[0] ?? null;
+}
+
+export async function getReviewModerationContext(db: Database, reviewId: ReviewId) {
+	const rows = await db
+		.select({ providerProfileId: reviews.providerProfileId })
+		.from(reviews)
+		.where(eq(reviews.id, reviewId))
+		.limit(1);
+	return rows[0] ?? null;
+}
+
+export async function getReviewReportContext(db: Database, reviewId: ReviewId) {
+	const rows = await db
+		.select({
+			providerProfileId: reviews.providerProfileId,
+			rating: reviews.rating,
+			body: reviews.body,
+			replyBody: reviews.replyBody
+		})
+		.from(reviews)
+		.where(eq(reviews.id, reviewId))
+		.limit(1);
+	return rows[0] ?? null;
+}
+
 export async function getSeekerReviewForProvider(
 	db: Database,
 	seekerId: UserId,

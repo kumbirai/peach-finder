@@ -1,17 +1,19 @@
 import { fail, redirect, type Actions } from '@sveltejs/kit';
 import type { Role } from '$lib/server/shared/auth-context';
+import { parseViewportBand } from '$lib/server/shared/journey-metrics';
+import { log } from '$lib/server/shared/logger';
 import { getDb } from '$lib/server/db';
-import { asId } from '$lib/server/shared/ids';
+import { asId, type ServiceId } from '$lib/server/shared/ids';
 import { listAreas } from '$lib/server/modules/platform-configuration';
 import {
-	addService,
+	saveService,
 	loadOwnerProfile,
 	listActiveLanguages,
 	listActiveServiceTags,
 	proposeServiceTag,
 	publishProfileForOwner,
 	setLanguages,
-	setServiceTags,
+	linkMatchedServiceTag,
 	updateArea,
 	updateIntro,
 	ONBOARDING_STEPS,
@@ -43,6 +45,15 @@ export async function load({ locals, url }) {
 	]);
 
 	const activeStep = parseStep(url.searchParams.get('step'), profile);
+	const editing = url.searchParams.get('edit') === '1' && profile.publishState !== 'draft';
+	if (editing && !['services', 'languages', 'area'].includes(activeStep)) {
+		redirect(303, '/provider/profile/edit');
+	}
+	const serviceId = url.searchParams.get('service');
+	const selectedService =
+		editing && activeStep === 'services'
+			? (profile.services.find((service) => service.id === serviceId) ?? null)
+			: null;
 	const missingSummary = profile.readiness.ready
 		? ''
 		: formatMissingFields(profile.readiness.missing);
@@ -55,6 +66,8 @@ export async function load({ locals, url }) {
 	return {
 		profile,
 		activeStep,
+		editing,
+		selectedService,
 		missingSummary,
 		proposalFlash,
 		areas: areas
@@ -87,49 +100,60 @@ export const actions: Actions = {
 		redirect(303, '/provider/onboarding?step=services');
 	},
 
-	saveService: async ({ request, locals }) => {
+	saveService: async ({ request, locals, url }) => {
 		const db = getDb();
 		const data = await request.formData();
 		const name = String(data.get('name') ?? '');
-		const durationMinutes = Number(data.get('durationMinutes') ?? 0);
-		const priceRands = Number(data.get('priceRands') ?? 0);
-		const priceCents = Math.round(priceRands * 100);
+		const duration = String(data.get('durationMinutes') ?? '');
+		const price = String(data.get('priceRands') ?? '');
 		const tagIds = data.getAll('tagIds').map(String);
-
-		const result = await addService(
+		const requestedId = data.get('serviceId');
+		let serviceId: ServiceId | undefined;
+		try {
+			for (const tagId of tagIds) asId<'ServiceTagId'>(tagId);
+			if (typeof requestedId === 'string' && requestedId) {
+				serviceId = asId<'ServiceId'>(requestedId);
+			}
+		} catch {
+			return fail(422, { message: 'Select a valid service and service tags.' });
+		}
+		const result = await saveService(
 			db,
 			locals.auth.userId!,
-			{ name, durationMinutes, priceCents },
+			{
+				name,
+				durationMinutes: Number(duration),
+				priceCents: price.trim() ? Math.round(Number(price) * 100) : NaN
+			},
 			crypto.randomUUID(),
-			new Date()
+			new Date(),
+			{ ...(serviceId ? { serviceId } : {}), tagIds, requireTag: true }
 		);
 		if (!result.ok) {
-			if (result.error.kind === 'validation_failed') {
-				return fail(422, {
-					issues: result.error.issues,
-					name,
-					durationMinutes: String(durationMinutes),
-					priceRands: String(priceRands)
-				});
-			}
-			return fail(400, { message: 'Could not save service.' });
+			const issues = result.error.kind === 'validation_failed' ? result.error.issues : [];
+			return fail(422, {
+				message: issues[0]?.message ?? 'Could not save service and tags.',
+				serviceDraft: { name, duration, price, tagIds }
+			});
 		}
-
-		const tagsResult = await setServiceTags(
-			db,
-			locals.auth.userId!,
-			tagIds,
-			crypto.randomUUID(),
-			new Date()
-		);
-		if (!tagsResult.ok) {
-			return fail(400, { message: 'Could not save service tags.' });
-		}
-
+		if (url.searchParams.get('edit') === '1')
+			redirect(303, '/provider/profile/edit?saved=services');
 		redirect(303, '/provider/onboarding?step=languages');
 	},
 
-	saveLanguages: async ({ request, locals }) => {
+	linkServiceTag: async ({ request, locals }) => {
+		const result = await linkMatchedServiceTag(
+			getDb(),
+			locals.auth.userId!,
+			String((await request.formData()).get('tagId') ?? ''),
+			crypto.randomUUID(),
+			new Date()
+		);
+		if (!result.ok) return fail(422, { message: 'That tag does not match one of your services.' });
+		return { message: 'Tag added. Seekers can now find you for this service.' };
+	},
+
+	saveLanguages: async ({ request, locals, url }) => {
 		const db = getDb();
 		const data = await request.formData();
 		const codes = data.getAll('codes').map(String);
@@ -146,10 +170,12 @@ export const actions: Actions = {
 			}
 			return fail(400, { message: 'Could not save languages.' });
 		}
+		if (url.searchParams.get('edit') === '1')
+			redirect(303, '/provider/profile/edit?saved=languages');
 		redirect(303, '/provider/onboarding?step=area');
 	},
 
-	saveArea: async ({ request, locals }) => {
+	saveArea: async ({ request, locals, url }) => {
 		const db = getDb();
 		const data = await request.formData();
 		const areaId = String(data.get('areaId') ?? '');
@@ -167,9 +193,10 @@ export const actions: Actions = {
 		} catch {
 			return fail(422, { issues: [{ path: 'areaId', message: 'Select a valid area.' }] });
 		}
+		if (url.searchParams.get('edit') === '1') redirect(303, '/provider/profile/edit?saved=area');
 		redirect(303, '/provider/onboarding?step=publish');
 	},
-	proposeTag: async ({ request, locals }) => {
+	proposeTag: async ({ request, locals, url }) => {
 		const db = getDb();
 		const data = await request.formData();
 		const name = String(data.get('name') ?? '');
@@ -187,11 +214,12 @@ export const actions: Actions = {
 		const trimmed = name.trim();
 		redirect(
 			303,
-			`/provider/onboarding?step=services&proposal=ok&proposedTag=${encodeURIComponent(trimmed)}`
+			`/provider/onboarding?step=services&proposal=ok&proposedTag=${encodeURIComponent(trimmed)}${url.searchParams.get('edit') === '1' ? '&edit=1' : ''}`
 		);
 	},
 
-	publish: async ({ locals }) => {
+	publish: async ({ locals, request }) => {
+		const form = await request.formData();
 		const db = getDb();
 		const result = await publishProfileForOwner(
 			db,
@@ -204,6 +232,12 @@ export const actions: Actions = {
 				return fail(422, { issues: result.error.issues });
 			}
 			return fail(400, { message: 'Could not publish your profile.' });
+		}
+		if (result.value.firstPublication) {
+			log('info', 'journey metric', {
+				event: 'first_publication',
+				viewport: parseViewportBand(form.get('viewport'))
+			});
 		}
 		redirect(303, '/provider/dashboard');
 	}

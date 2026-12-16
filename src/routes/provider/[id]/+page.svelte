@@ -1,5 +1,4 @@
 <script lang="ts">
-	import Navigation from '$lib/components/Navigation.svelte';
 	import PublicProfileView from '$lib/components/PublicProfileView.svelte';
 
 	let {
@@ -11,6 +10,7 @@
 			shareUrl: string;
 			actions: { message: string; review: string; report: string; block: string };
 			showMessage: boolean;
+			reviewEligibility: { eligible: boolean; reason: string | null } | null;
 			og: { title: string; description: string; image: string | null };
 			canonical: string;
 		};
@@ -29,8 +29,6 @@
 	{/if}
 </svelte:head>
 
-<Navigation current="search" />
-
 <main class="page">
 	<PublicProfileView
 		profile={data.profile}
@@ -38,6 +36,7 @@
 		shareUrl={data.shareUrl}
 		actions={data.actions}
 		showMessage={data.showMessage}
+		reviewEligibility={data.reviewEligibility}
 		messageDraftKey={`pf_message_draft_${data.providerProfileId}`}
 	/>
 </main>
@@ -46,6 +45,11 @@
 	.page {
 		max-width: 40rem;
 		margin: 0 auto;
-		padding-bottom: calc(7rem + env(safe-area-inset-bottom, 0px));
+		padding-bottom: var(--space-lg);
+	}
+	@media (max-width: 767px) {
+		:global(.app-shell:has([data-testid='profile-sticky-cta']) .site-footer) {
+			padding-bottom: calc(7rem + env(safe-area-inset-bottom, 0px));
+		}
 	}
 </style>

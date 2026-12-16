@@ -56,6 +56,30 @@ describe('US-DISC-07 empty result relaxation integration', () => {
 		});
 	});
 
+	it('selected area slug does not block price relaxation when results are empty', async () => {
+		await withTestDatabase(async (db) => {
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedCore(db);
+			const lexicon = await activeLexicon(db);
+			const viewer = anonymousAuth('127.0.0.1');
+
+			const empty = await runSearch(
+				db,
+				{
+					near: true,
+					areaSlug: 'rosebank',
+					priceMax: 10_000,
+					lexicon
+				},
+				viewer
+			);
+
+			expect(empty.cards).toHaveLength(0);
+			expect(empty.relaxation?.intentKey).toBe('priceMax:10000');
+		});
+	});
+
 	it('deterministic priority: near_me before price band on identical query', async () => {
 		await withTestDatabase(async (db) => {
 			await seedPlatform(db);

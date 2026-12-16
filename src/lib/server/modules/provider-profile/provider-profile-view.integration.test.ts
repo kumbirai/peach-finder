@@ -105,8 +105,10 @@ describe('US-VIEW-06 share profile integration', () => {
 			expect(metadata.title).toBe('Amara T.');
 			expect(metadata.description.length).toBeGreaterThan(0);
 			expect(metadata.description).toContain('Deep tissue');
-			expect(sharePhotoUrl).toBe('/placeholder-photo.svg');
-			expect(metadata.image).toBe('https://peachfinder.test/placeholder-photo.svg');
+			expect(sharePhotoUrl).toMatch(
+				/^\/media\/01900000-0000-7000-8000-000000000301\/[a-f0-9]{16}\/card_640\.webp$/
+			);
+			expect(metadata.image).toBe(`https://peachfinder.test${sharePhotoUrl}`);
 		});
 	});
 });

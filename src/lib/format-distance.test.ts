@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { formatDistanceKm } from './format-distance';
+import { formatDiscoveryDistanceLabel, formatDistanceKm } from './format-distance';
 
-describe('formatDistanceKm', () => {
-	it('formats sub-kilometre distances in metres', () => {
-		expect(formatDistanceKm(0.8)).toBe('800 m');
+describe('format-distance', () => {
+	it('formatDistanceKm rounds sub-kilometre distances', () => {
+		expect(formatDistanceKm(0.4)).toBe('400 m');
 	});
 
-	it('formats kilometres with one decimal under 10 km', () => {
-		expect(formatDistanceKm(2.1)).toBe('2.1 km');
+	it('formatDiscoveryDistanceLabel uses area wording for same-area matches', () => {
+		expect(formatDiscoveryDistanceLabel('Rosebank', 0)).toBe('Rosebank · In your selected area');
+		expect(formatDiscoveryDistanceLabel('Rosebank', 0.02)).toBe('Rosebank · In your selected area');
 	});
 
-	it('rounds longer distances', () => {
-		expect(formatDistanceKm(12.4)).toBe('12 km');
+	it('formatDiscoveryDistanceLabel marks farther distances as approximate', () => {
+		expect(formatDiscoveryDistanceLabel('Sandton', 2.4)).toBe('Sandton · approx. 2.4 km away');
 	});
 });

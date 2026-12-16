@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD, SEED_CORE_PRIMARY_PROFILE_ID } from '../../scripts/seed-core';
+import {
+	SEED_ADMIN_EMAIL,
+	SEED_ADMIN_PASSWORD,
+	SEED_CORE_PRIMARY_PROFILE_ID
+} from '../../scripts/seed-core';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import { restorePrimaryListing } from './restore-primary-listing';
 

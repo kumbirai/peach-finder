@@ -8,26 +8,32 @@ import {
 	newPkceVerifier,
 	oauthPkceCookieName,
 	oauthStateCookieName,
+	oauthUnavailableSignInPath,
 	pkceChallenge
 } from '$lib/server/modules/identity-and-access';
 
 export const _requiredRole: Role = 'anonymous';
 
 export const GET: RequestHandler = async ({ url, cookies }) => {
+	const returnTo = url.searchParams.get('returnTo') ?? '/';
+	const action = url.searchParams.get('action') ?? '';
+	const providerProfileId = url.searchParams.get('providerProfileId') ?? '';
 	if (!isGoogleOAuthConfigured()) {
-		return new Response('Google OAuth is not configured', { status: 503 });
+		redirect(
+			303,
+			oauthUnavailableSignInPath({
+				returnTo,
+				action,
+				providerProfileId
+			})
+		);
 	}
 
 	const state = newOAuthState();
 	const verifier = newPkceVerifier();
 	const challenge = pkceChallenge(verifier);
 
-	const returnTo = url.searchParams.get('returnTo') ?? '/';
-	const action = url.searchParams.get('action') ?? '';
-	const providerProfileId = url.searchParams.get('providerProfileId') ?? '';
-	const messageDraft = url.searchParams.get('draft') ?? '';
-
-	const payload = JSON.stringify({ state, returnTo, action, providerProfileId, messageDraft });
+	const payload = JSON.stringify({ state, returnTo, action, providerProfileId });
 	cookies.set(oauthStateCookieName(), payload, {
 		path: '/',
 		httpOnly: true,

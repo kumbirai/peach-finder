@@ -8,16 +8,22 @@ export function resolveCallHref(
 }
 
 /** First token of display name for personalised CTA copy (prototype: "Message Amara"). */
+const HONORIFIC = /^(dr|mr|mrs|ms|miss|mx|prof|sr|jr)\.?$/i;
+const INITIALISM = /^[A-Z]{1,3}\.?$/;
+
+/**
+ * "Message Amara" when the display name starts with a usable first name; plain "Message" when it
+ * starts with an honorific or initials ("Dr. Smith", "UI Seed"), which would read wrongly (M-16).
+ */
 export function messageButtonLabel(displayName: string): string {
-	const first = displayName.trim().split(/\s+/)[0];
-	return first ? `Message ${first}` : 'Message';
+	const first = displayName.trim().split(/\s+/)[0] ?? '';
+	if (!first || HONORIFIC.test(first) || INITIALISM.test(first)) return 'Message';
+	return `Message ${first}`;
 }
 
-/** Append session draft for US-ACC-02 continuity (mirrored in static/message-draft-nav.js). */
-export function appendMessageDraftToUrl(href: string, draft: string): string {
-	const url = new URL(href);
-	url.searchParams.set('draft', draft);
-	return url.href;
+/** Compose/sign-in URLs must not carry draft text (PF-03). Drafts live in sessionStorage only. */
+export function appendMessageDraftToUrl(href: string, _draft: string): string {
+	return href;
 }
 
 /** Service-context prefill for US-MSG-01 (FR-MSG-04). */

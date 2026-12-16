@@ -1,4 +1,4 @@
-export type OutboundDeliveryState = 'sent' | 'delivered' | 'read';
+export type OutboundDeliveryState = 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
 
 export type ThreadMessage = {
 	id: string;

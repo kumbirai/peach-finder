@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { assertPrimaryListingLive } from './live-backend-assert';
+import { registerAndPublishProvider } from './provider-session';
+import { registerAndVerifySeeker } from './seeker-session';
 import {
 	SEED_DUAL_ROLE_EMAIL,
 	SEED_DUAL_ROLE_PASSWORD,
@@ -14,40 +16,11 @@ async function signIn(
 	returnTo = '/profile'
 ) {
 	await page.goto(`/sign-in?returnTo=${encodeURIComponent(returnTo)}&flow=sign-in`);
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill(password);
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await expect(page).toHaveURL(new RegExp(returnTo.replace('/', '\\/')));
-}
-
-async function registerAndVerifySeeker(
-	page: import('@playwright/test').Page,
-	request: import('@playwright/test').APIRequestContext,
-	email: string,
-	password: string,
-	name: string
-) {
-	await page.goto('/sign-in?returnTo=/profile');
-	await page.getByLabel('Your name').fill(name);
-	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password').fill(password);
-	await page.locator('input[name="acceptedTerms"]').check();
-	await page.getByRole('button', { name: 'Create account' }).click();
-	await expect(page).toHaveURL(/\/profile/);
-	await page.waitForLoadState('domcontentloaded');
-
-	let tokenRes = await request.post('/api/dev/verification-token', { data: { email } });
-	if (!tokenRes.ok()) {
-		await page.waitForTimeout(500);
-		tokenRes = await request.post('/api/dev/verification-token', { data: { email } });
-	}
-	expect(tokenRes.ok()).toBe(true);
-	const { data } = (await tokenRes.json()) as { data: { token: string } };
-	await page.goto(`/verify-email?token=${data.token}&returnTo=/profile`, {
-		waitUntil: 'domcontentloaded'
-	});
-	await page.getByRole('button', { name: 'Verify email' }).click();
-	await expect(page).toHaveURL(/\/profile/);
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -123,26 +96,45 @@ test.describe('US-ACC-05 delete my account', () => {
 	});
 
 	test('TC-ACC-05b: provider deletion unpublishes immediately', async ({ page, request }) => {
-		await signIn(page, SEED_DUAL_ROLE_EMAIL, SEED_DUAL_ROLE_PASSWORD);
+		test.setTimeout(120_000);
+		const stamp = Date.now();
+		const password = 'password123';
+		const name = `Delete Pub ${stamp}`;
+		await registerAndPublishProvider(page, page.request, {
+			name,
+			email: `e2e-delete-pub-${stamp}@example.com`,
+			phone: `082${String(stamp).slice(-7)}`,
+			password
+		});
 
-		const beforeProfile = await request.get(`/api/provider/profile/${SEED_DUAL_ROLE_PROFILE_ID}`);
-		expect(beforeProfile.ok()).toBe(true);
+		const meRes = await page.request.get('/api/provider/me/profile');
+		expect(meRes.ok()).toBeTruthy();
+		const { profileId } = ((await meRes.json()) as { data: { profileId: string } }).data;
 
-		const before = await request.get('/api/discovery/search');
-		const beforeBody = (await before.json()) as { data: Array<{ providerProfileId: string }> };
-		expect(beforeBody.data.map((r) => r.providerProfileId)).toContain(SEED_DUAL_ROLE_PROFILE_ID);
+		await expect
+			.poll(async () => {
+				const search = await request.get(`/api/discovery/search?q=${encodeURIComponent(name)}`);
+				if (!search.ok()) return false;
+				const body = (await search.json()) as { data: Array<{ providerProfileId: string }> };
+				return body.data.some((row) => row.providerProfileId === profileId);
+			})
+			.toBe(true);
 
 		await page.goto('/profile?deleteConfirm=1');
 		const deleteRes = await page.request.delete('/api/identity/account', {
-			data: { password: SEED_DUAL_ROLE_PASSWORD, confirm: true }
+			data: { password, confirm: true }
 		});
 		expect(deleteRes.ok()).toBe(true);
 
-		const after = await request.get('/api/discovery/search');
+		const after = await request.get(`/api/discovery/search?q=${encodeURIComponent(name)}`);
+		expect(after.ok()).toBeTruthy();
 		const afterBody = (await after.json()) as { data: Array<{ providerProfileId: string }> };
-		expect(afterBody.data.map((r) => r.providerProfileId)).not.toContain(SEED_DUAL_ROLE_PROFILE_ID);
+		expect(afterBody.data.map((row) => row.providerProfileId)).not.toContain(profileId);
 
-		const afterProfile = await request.get(`/api/provider/profile/${SEED_DUAL_ROLE_PROFILE_ID}`);
+		const afterProfile = await request.get(`/api/provider/profile/${profileId}`);
 		expect(afterProfile.status()).toBe(404);
+
+		const seedProfile = await request.get(`/api/provider/profile/${SEED_DUAL_ROLE_PROFILE_ID}`);
+		expect(seedProfile.ok()).toBe(true);
 	});
 });

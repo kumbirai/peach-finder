@@ -1,5 +1,5 @@
 import sharp from 'sharp';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, notInArray, sql } from 'drizzle-orm';
 import type { Database } from '../src/lib/server/db';
 import { seedCore } from './seed-core';
 import { seedPlatform, loadConfigCache } from '../src/lib/server/modules/platform-configuration';
@@ -170,6 +170,18 @@ export async function seedVerification(db: Database): Promise<void> {
 	await db
 		.delete(verificationCases)
 		.where(eq(verificationCases.providerProfileId, SEED_DUAL_ROLE_PROFILE_ID));
+
+	await db
+		.delete(verificationCases)
+		.where(
+			and(
+				eq(verificationCases.status, 'pending'),
+				notInArray(verificationCases.id, [
+					SEED_VERIF_PENDING_OLD_CASE_ID,
+					SEED_VERIF_PENDING_NEW_CASE_ID
+				])
+			)
+		);
 
 	for (const profileId of [
 		SEED_VERIF_PENDING_OLD_PROFILE_ID,

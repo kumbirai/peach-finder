@@ -20,8 +20,12 @@ import {
 	CONFIG_FIELDS,
 	CONFIG_SECTION_LABELS,
 	defaultMapsToForLexiconType,
-	parseConfigFormValue
+	parseConfigFormValue,
+	RAND_CONFIG_KEYS
 } from '$lib/admin/platform-config-fields';
+
+/** Form field name for a setting in the single settings form. */
+const fieldName = (key: ConfigKey) => `value:${key}`;
 
 export const _requiredRole: Role = 'admin';
 
@@ -43,34 +47,65 @@ export const load: PageServerLoad = async () => {
 };
 
 export const actions: Actions = {
+	/**
+	 * Saves every changed setting from one form (A-05). Nothing is written while any field is
+	 * invalid, and price changes need an explicit confirmation.
+	 */
 	saveConfig: async ({ request, locals }) => {
 		const form = await request.formData();
-		const key = String(form.get('key') ?? '') as ConfigKey;
-		const raw = String(form.get('value') ?? '');
-		const parsed = parseConfigFormValue(key, raw);
-		if (!parsed.ok) {
-			return fail(422, { message: parsed.message, field: key });
+		const current = new Map((await listConfig()).map((row) => [row.key, row.value]));
+		const fieldErrors: Record<string, string> = {};
+		const changes: Array<{ key: ConfigKey; value: unknown }> = [];
+		for (const field of CONFIG_FIELDS) {
+			const raw = form.get(fieldName(field.key));
+			if (field.readOnly || raw === null) continue;
+			const parsed = parseConfigFormValue(field.key, String(raw));
+			if (!parsed.ok) {
+				fieldErrors[field.key] = parsed.message;
+				continue;
+			}
+			if (JSON.stringify(parsed.value) !== JSON.stringify(current.get(field.key))) {
+				changes.push({ key: field.key, value: parsed.value });
+			}
+		}
+		if (Object.keys(fieldErrors).length > 0) {
+			return fail(422, { message: 'Fix the highlighted settings, then save again.', fieldErrors });
+		}
+		if (changes.length === 0) {
+			return { saved: true, savedCount: 0 };
+		}
+		const pricingChanged = changes.some((change) => RAND_CONFIG_KEYS.has(change.key));
+		if (pricingChanged && form.get('confirmPricing') !== 'on') {
+			return fail(422, {
+				message: 'Confirm the new prices before saving — providers are billed at these amounts.',
+				needsPricingConfirmation: true
+			});
 		}
 
-		const result = await updateConfig(getDb(), {
-			key,
-			value: parsed.value,
-			actor: locals.auth,
-			clock: new SystemClock(),
-			correlationId: locals.correlationId
-		});
-		if (!result.ok) {
-			if (result.error.kind === 'validation_failed') {
-				const first = result.error.issues[0];
+		const savedKeys: ConfigKey[] = [];
+		for (const change of changes) {
+			const result = await updateConfig(getDb(), {
+				key: change.key,
+				value: change.value,
+				actor: locals.auth,
+				clock: new SystemClock(),
+				correlationId: locals.correlationId
+			});
+			if (!result.ok) {
+				const message =
+					result.error.kind === 'validation_failed'
+						? (result.error.issues[0]?.message ?? 'That value could not be saved.')
+						: 'That value could not be saved.';
 				return fail(422, {
-					message: first?.message ?? 'That value could not be saved.',
-					field: key
+					message: savedKeys.length
+						? `Saved ${savedKeys.length} setting(s); the rest were not saved.`
+						: 'Nothing was saved.',
+					fieldErrors: { [change.key]: message }
 				});
 			}
-			return fail(422, { message: 'That value could not be saved.', field: key });
+			savedKeys.push(change.key);
 		}
-
-		return { saved: true, key, value: result.value.value };
+		return { saved: true, savedCount: savedKeys.length };
 	},
 	createServiceTag: async ({ request }) => {
 		const form = await request.formData();

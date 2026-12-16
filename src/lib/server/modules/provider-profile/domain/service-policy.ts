@@ -28,7 +28,11 @@ export function validateServiceInput(input: ServiceInput): ValidationIssue[] {
 			message: 'Duration must be between 1 and 600 minutes.'
 		});
 	}
-	if (!Number.isInteger(input.priceCents) || input.priceCents < 0) {
+	if (
+		!Number.isInteger(input.priceCents) ||
+		input.priceCents < 0 ||
+		input.priceCents > 2_147_483_647
+	) {
 		issues.push({ path: 'priceCents', message: 'Enter a valid price.' });
 	}
 	return issues;

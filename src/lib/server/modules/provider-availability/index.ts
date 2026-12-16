@@ -26,3 +26,5 @@ export async function exportFor(userId: UserId): Promise<Record<string, never>> 
 	void userId;
 	return {};
 }
+
+export { getAvailabilityProjectionMirror } from './infra/availability-read';

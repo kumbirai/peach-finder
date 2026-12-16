@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { withTestDatabase } from '../../db/test-harness';
-import {
-	countExportAudits,
-	exportUserData,
-	loadConfigCache,
-	seedPlatform
-} from './index';
+import { countExportAudits, exportUserData, loadConfigCache, seedPlatform } from './index';
 import { seedCore, SEED_DUAL_ROLE_USER_ID } from '../../../../../scripts/seed-core';
 import { asId } from '../../shared/ids';
 import { createAuthContext } from '../../shared/auth-context';

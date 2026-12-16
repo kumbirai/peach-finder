@@ -1,5 +1,8 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
+	import Button from '$lib/components/Button.svelte';
 	import Card from '$lib/components/Card.svelte';
+	import Disclosure from '$lib/components/Disclosure.svelte';
 	import type {
 		ChartAnnotationMarker,
 		DashboardMetricView,
@@ -8,6 +11,7 @@
 	import {
 		chartAnnotationMarkerColor,
 		chartAnnotationMarkerSymbol,
+		demandTagOwnership,
 		demandTagOwnershipLabel,
 		sparklineMarkerX,
 		sparklineValueFromTrendLabel
@@ -15,11 +19,17 @@
 
 	let {
 		analytics,
-		rangeDays
+		rangeDays,
+		untaggedServiceTagIds = []
 	}: {
 		analytics: ProviderDashboardView;
 		rangeDays: 7 | 30 | 90;
+		/** Tags the provider's own services stand for but that are missing from the profile (B-03). */
+		untaggedServiceTagIds?: string[];
 	} = $props();
+
+	const SPARKLINE_WIDTH = 90;
+	const SPARKLINE_HEIGHT = 24;
 
 	const ranges: Array<{ days: 7 | 30 | 90; label: string }> = [
 		{ days: 7, label: '7 days' },
@@ -27,55 +37,130 @@
 		{ days: 90, label: '90 days' }
 	];
 
-	const topService = $derived(analytics.mostSearchedServices[0] ?? null);
+	const metricTiles = $derived([
+		{
+			key: 'profile-views',
+			label: 'Views',
+			chartLabel: 'Profile views trend with your activity markers',
+			metric: analytics.profileViews,
+			stroke: 'var(--color-peach-deep)'
+		},
+		{
+			key: 'search-appearances',
+			label: 'Appearances',
+			chartLabel: 'Search appearances trend with your activity markers',
+			metric: analytics.searchAppearances,
+			stroke: 'var(--color-pine)'
+		},
+		{
+			key: 'contact-requests',
+			label: 'Contacts',
+			chartLabel: 'Contact requests trend with your activity markers',
+			metric: analytics.contactRequests,
+			stroke: 'var(--color-peach-deep)'
+		}
+	]);
+
+	const demand = $derived(
+		analytics.mostSearchedServices.map((service) => ({
+			...service,
+			ownership: demandTagOwnership(service.tagId, service.isMine, untaggedServiceTagIds)
+		}))
+	);
+	const topService = $derived(demand[0] ?? null);
 	const trendDates = $derived(analytics.profileViews.trend.map((point) => point.date));
 
 	function rangeHref(days: 7 | 30 | 90): string {
 		return days === 30 ? '/provider/dashboard' : `/provider/dashboard?range=${days}`;
 	}
 
-	function sparklineD(metric: DashboardMetricView): string {
-		const values = metric.trend.map((point) => sparklineValueFromTrendLabel(point.value));
-		const max = Math.max(...values, 1);
-		const width = 90;
-		const height = 24;
-		const step = values.length > 1 ? width / (values.length - 1) : width;
-		const points = values.map((value, index) => {
-			const x = index * step;
-			const y = height - (value / max) * (height - 4) - 2;
-			return `${x} ${y}`;
-		});
-		if (points.length === 0) {
-			return `M0 ${height / 2} L${width} ${height / 2}`;
-		}
-		return `M${points.join(' L')}`;
+	function trendValues(metric: DashboardMetricView): number[] {
+		return metric.trend.map((point) => sparklineValueFromTrendLabel(point.value));
 	}
 
-	function markerY(metric: DashboardMetricView, markerDate: string): number {
-		const values = metric.trend.map((point) => sparklineValueFromTrendLabel(point.value));
-		const index = trendDates.indexOf(markerDate);
-		const height = 24;
-		if (index < 0) return height / 2;
+	function yFor(value: number, max: number): number {
+		return SPARKLINE_HEIGHT - (value / max) * (SPARKLINE_HEIGHT - 4) - 2;
+	}
+
+	function sparklineD(metric: DashboardMetricView): string {
+		const values = trendValues(metric);
+		if (values.length === 0) {
+			return `M0 ${SPARKLINE_HEIGHT / 2} L${SPARKLINE_WIDTH} ${SPARKLINE_HEIGHT / 2}`;
+		}
 		const max = Math.max(...values, 1);
-		const value = values[index] ?? 2;
-		return height - (value / max) * (height - 4) - 2;
+		const step = values.length > 1 ? SPARKLINE_WIDTH / (values.length - 1) : SPARKLINE_WIDTH;
+		return `M${values.map((value, index) => `${index * step} ${yFor(value, max)}`).join(' L')}`;
 	}
 
 	function markersForMetric(
 		metric: DashboardMetricView
 	): Array<ChartAnnotationMarker & { x: number; y: number }> {
-		const width = 90;
-		return analytics.chartAnnotations.markers
-			.map((marker) => {
-				const x = sparklineMarkerX(marker.date, trendDates, width);
-				if (x == null) return null;
-				return { ...marker, x, y: markerY(metric, marker.date) };
-			})
-			.filter(
-				(marker): marker is ChartAnnotationMarker & { x: number; y: number } => marker !== null
-			);
+		const values = trendValues(metric);
+		const max = Math.max(...values, 1);
+		return analytics.chartAnnotations.markers.flatMap((marker) => {
+			const x = sparklineMarkerX(marker.date, trendDates, SPARKLINE_WIDTH);
+			if (x == null) return [];
+			const index = trendDates.indexOf(marker.date);
+			return [{ ...marker, x, y: yFor(values[index] ?? 2, max) }];
+		});
 	}
 </script>
+
+{#snippet metricTile(tile: (typeof metricTiles)[number])}
+	<Card>
+		<p class="stat-label">{tile.label}</p>
+		<p class="stat-value headline" data-testid={`analytics-${tile.key}`}>
+			{tile.metric.currentTotal}
+		</p>
+		<p
+			class="comparison label"
+			class:comparison--muted={tile.metric.priorPeriodComparison.direction === 'insufficient'}
+			data-testid={`analytics-${tile.key}-comparison`}
+		>
+			{tile.metric.priorPeriodComparison.changeLabel}
+		</p>
+		<svg
+			class="sparkline"
+			width={SPARKLINE_WIDTH}
+			height={SPARKLINE_HEIGHT}
+			viewBox={`0 0 ${SPARKLINE_WIDTH} ${SPARKLINE_HEIGHT}`}
+			fill="none"
+			role="img"
+			aria-label={tile.chartLabel}
+			data-testid={`analytics-${tile.key}-chart`}
+		>
+			<path
+				d={sparklineD(tile.metric)}
+				stroke={tile.stroke}
+				stroke-width="2"
+				fill="none"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			/>
+			{#each markersForMetric(tile.metric) as marker (`${tile.key}-${marker.date}-${marker.type}`)}
+				<g data-testid={`analytics-chart-marker-${marker.type}-${marker.date}`}>
+					<title>{marker.label} on {marker.date}</title>
+					<text
+						x={marker.x}
+						y={marker.y - 4}
+						text-anchor="middle"
+						font-size="8"
+						fill={chartAnnotationMarkerColor(marker.type)}
+					>
+						{chartAnnotationMarkerSymbol(marker.type)}
+					</text>
+				</g>
+			{/each}
+		</svg>
+	</Card>
+{/snippet}
+
+{#snippet addTagForm(tagId: string)}
+	<form method="POST" action="?/linkServiceTag" use:enhance>
+		<input type="hidden" name="tagId" value={tagId} />
+		<Button variant="secondary" type="submit">Add tag</Button>
+	</form>
+{/snippet}
 
 <section class="section" aria-labelledby="analytics-heading" data-testid="provider-analytics">
 	<div class="section-header">
@@ -97,14 +182,14 @@
 		</div>
 	</div>
 
-	<details class="definitions" data-testid="analytics-definitions">
-		<summary class="definitions-summary label">How these numbers are counted</summary>
+	<Disclosure summary="How these numbers are counted" framed testId="analytics-definitions">
 		<ul class="definitions-list body">
-			<li><strong>Profile views:</strong> {analytics.definitions.profileView}</li>
-			<li><strong>Search appearances:</strong> {analytics.definitions.searchAppearance}</li>
-			<li><strong>Contact requests:</strong> {analytics.definitions.contactRequest}</li>
+			<li><strong>Views:</strong> {analytics.definitions.profileView}</li>
+			<li><strong>Appearances:</strong> {analytics.definitions.searchAppearance}</li>
+			<li><strong>Contacts:</strong> {analytics.definitions.contactRequest}</li>
+			<li>Counts under 5 show as “&lt; 5” to protect seekers' privacy.</li>
 		</ul>
-	</details>
+	</Disclosure>
 
 	{#if analytics.chartAnnotations.summaries.length > 0}
 		<ul
@@ -129,146 +214,27 @@
 	{/if}
 
 	<div class="stat-row">
+		{#each metricTiles as tile (tile.key)}
+			{@render metricTile(tile)}
+		{/each}
 		<Card>
-			<p class="stat-label">Profile views</p>
-			<p class="stat-value headline" data-testid="analytics-profile-views">
-				{analytics.profileViews.currentTotal}
-			</p>
-			<p class="comparison label" data-testid="analytics-profile-views-comparison">
-				{analytics.profileViews.priorPeriodComparison.changeLabel}
-			</p>
-			<svg
-				width="90"
-				height="24"
-				viewBox="0 0 90 24"
-				fill="none"
-				role="img"
-				aria-label="Profile views trend with your activity markers"
-				data-testid="analytics-profile-views-chart"
-			>
-				<path
-					d={sparklineD(analytics.profileViews)}
-					stroke="#B34625"
-					stroke-width="2"
-					fill="none"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-				/>
-				{#each markersForMetric(analytics.profileViews) as marker (`profile-${marker.date}-${marker.type}`)}
-					<g data-testid={`analytics-chart-marker-${marker.type}-${marker.date}`}>
-						<title>{marker.label} on {marker.date}</title>
-						<text
-							x={marker.x}
-							y={marker.y - 4}
-							text-anchor="middle"
-							font-size="8"
-							fill={chartAnnotationMarkerColor(marker.type)}
-						>
-							{chartAnnotationMarkerSymbol(marker.type)}
-						</text>
-					</g>
-				{/each}
-			</svg>
-		</Card>
-		<Card>
-			<p class="stat-label">Search appearances</p>
-			<p class="stat-value headline" data-testid="analytics-search-appearances">
-				{analytics.searchAppearances.currentTotal}
-			</p>
-			<p class="comparison label" data-testid="analytics-search-appearances-comparison">
-				{analytics.searchAppearances.priorPeriodComparison.changeLabel}
-			</p>
-			<svg
-				width="90"
-				height="24"
-				viewBox="0 0 90 24"
-				fill="none"
-				role="img"
-				aria-label="Search appearances trend with your activity markers"
-				data-testid="analytics-search-appearances-chart"
-			>
-				<path
-					d={sparklineD(analytics.searchAppearances)}
-					stroke="#2F5D50"
-					stroke-width="2"
-					fill="none"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-				/>
-				{#each markersForMetric(analytics.searchAppearances) as marker (`search-${marker.date}-${marker.type}`)}
-					<g data-testid={`analytics-chart-marker-${marker.type}-${marker.date}`}>
-						<title>{marker.label} on {marker.date}</title>
-						<text
-							x={marker.x}
-							y={marker.y - 4}
-							text-anchor="middle"
-							font-size="8"
-							fill={chartAnnotationMarkerColor(marker.type)}
-						>
-							{chartAnnotationMarkerSymbol(marker.type)}
-						</text>
-					</g>
-				{/each}
-			</svg>
-		</Card>
-		<Card>
-			<p class="stat-label">Contact requests</p>
-			<p class="stat-value headline" data-testid="analytics-contact-requests">
-				{analytics.contactRequests.currentTotal}
-			</p>
-			<p class="comparison label" data-testid="analytics-contact-requests-comparison">
-				{analytics.contactRequests.priorPeriodComparison.changeLabel}
-			</p>
-			<svg
-				width="90"
-				height="24"
-				viewBox="0 0 90 24"
-				fill="none"
-				role="img"
-				aria-label="Contact requests trend with your activity markers"
-				data-testid="analytics-contact-requests-chart"
-			>
-				<path
-					d={sparklineD(analytics.contactRequests)}
-					stroke="#B34625"
-					stroke-width="2"
-					fill="none"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-				/>
-				{#each markersForMetric(analytics.contactRequests) as marker (`contact-${marker.date}-${marker.type}`)}
-					<g data-testid={`analytics-chart-marker-${marker.type}-${marker.date}`}>
-						<title>{marker.label} on {marker.date}</title>
-						<text
-							x={marker.x}
-							y={marker.y - 4}
-							text-anchor="middle"
-							font-size="8"
-							fill={chartAnnotationMarkerColor(marker.type)}
-						>
-							{chartAnnotationMarkerSymbol(marker.type)}
-						</text>
-					</g>
-				{/each}
-			</svg>
-		</Card>
-		<Card>
-			<p class="stat-label">Most searched service</p>
+			<p class="stat-label">Top search</p>
 			{#if topService}
 				<p
 					class="stat-value text"
 					data-testid="analytics-most-searched-service"
-					class:mine={topService.isMine}
-					class:not-mine={!topService.isMine}
+					class:mine={topService.ownership === 'mine'}
 				>
 					{topService.tag}
 				</p>
 				<p
 					class="comparison label"
-					class:mine={topService.isMine}
+					class:mine={topService.ownership === 'mine'}
 					data-testid="analytics-most-searched-ownership"
 				>
-					{demandTagOwnershipLabel(topService.isMine)}
+					{topService.ownership === 'offered_untagged'
+						? 'Offered, not tagged'
+						: demandTagOwnershipLabel(topService.ownership)}
 				</p>
 			{:else}
 				<p class="stat-value text" data-testid="analytics-most-searched-service">—</p>
@@ -276,26 +242,28 @@
 		</Card>
 	</div>
 
-	{#if analytics.mostSearchedServices.length > 0}
+	{#if demand.length > 0}
 		<div class="demand-signals" data-testid="analytics-demand-signals">
 			<h3 class="demand-heading label">Demand signals you can act on</h3>
 			<p class="body demand-copy">
-				Platform-wide most-searched services. Tags you already offer are highlighted so you can spot
-				gaps.
+				The services seekers search for most across Peach Finder, and whether you can be found for
+				them.
 			</p>
 			<ul class="tag-list" aria-label="Top searched services">
-				{#each analytics.mostSearchedServices as service (service.tagId)}
+				{#each demand as service (service.tagId)}
 					<li
 						class="tag-item"
-						class:mine={service.isMine}
-						class:not-mine={!service.isMine}
+						class:mine={service.ownership === 'mine'}
 						data-testid={`analytics-demand-tag-${service.tagId}`}
 					>
 						<div class="tag-main">
 							<span class="tag-name">{service.tag}</span>
 							<span class="ownership label" data-testid="analytics-demand-ownership">
-								{demandTagOwnershipLabel(service.isMine)}
+								{demandTagOwnershipLabel(service.ownership)}
 							</span>
+							{#if service.ownership === 'offered_untagged'}
+								{@render addTagForm(service.tagId)}
+							{/if}
 						</div>
 						<span class="rank label">#{service.demandRank}</span>
 					</li>
@@ -344,24 +312,14 @@
 	.range-btn[aria-current='true'] {
 		background: var(--color-paper);
 		color: var(--color-ink);
-		box-shadow: var(--shadow-rest);
+		box-shadow: var(--shadow-ambient-rest);
 	}
 	.range-btn:focus-visible {
 		outline: 2px solid var(--color-peach-deep);
 		outline-offset: 2px;
 	}
-	.definitions {
-		border: 1px solid var(--color-divider);
-		border-radius: var(--radius-card-nested);
-		padding: var(--space-sm) var(--space-md);
-		background: var(--color-paper);
-	}
-	.definitions-summary {
-		cursor: pointer;
-		color: var(--color-stone);
-	}
 	.definitions-list {
-		margin: var(--space-sm) 0 0;
+		margin: 0;
 		padding-left: 1.25rem;
 		color: var(--color-stone);
 		display: grid;
@@ -399,6 +357,8 @@
 	.stat-label {
 		margin: 0 0 var(--space-xs);
 		color: var(--color-stone);
+		hyphens: auto;
+		overflow-wrap: normal;
 	}
 	.stat-value {
 		margin: 0;
@@ -406,16 +366,13 @@
 		font-variant-numeric: tabular-nums;
 	}
 	.stat-value.text {
-		font-family: var(--font-body);
+		font-family: var(--font-body-family);
 		font-size: 1rem;
 		font-weight: 600;
 		line-height: 1.35;
 	}
 	.stat-value.mine {
 		color: var(--color-pine);
-	}
-	.stat-value.not-mine {
-		color: var(--color-peach-deep);
 	}
 	.comparison {
 		margin: var(--space-xs) 0 var(--space-sm);
@@ -424,12 +381,19 @@
 	.comparison.mine {
 		color: var(--color-pine);
 	}
+	.comparison--muted {
+		font-style: italic;
+	}
+	.sparkline {
+		display: block;
+		max-width: 100%;
+	}
 	.demand-signals {
 		border: 1px solid var(--color-divider);
-		border-radius: var(--radius-card);
+		border-radius: var(--radius-lg);
 		padding: var(--space-md);
 		background: var(--color-paper);
-		box-shadow: var(--shadow-rest);
+		box-shadow: var(--shadow-ambient-rest);
 	}
 	.demand-heading {
 		margin: 0;
@@ -463,16 +427,16 @@
 		display: grid;
 		gap: 2px;
 	}
+	.tag-main {
+		justify-items: start;
+	}
 	.tag-name {
 		font-weight: 600;
-		color: var(--color-peach-deep);
+		color: var(--color-ink);
 	}
 	.tag-item.mine .tag-name,
 	.tag-item.mine .ownership {
 		color: var(--color-pine);
-	}
-	.tag-item.not-mine .tag-name {
-		color: var(--color-peach-deep);
 	}
 	.ownership {
 		color: var(--color-stone);
@@ -480,11 +444,6 @@
 	.rank {
 		color: var(--color-stone);
 		flex-shrink: 0;
-	}
-	@media (min-width: 768px) {
-		.stat-row {
-			grid-template-columns: repeat(4, minmax(0, 1fr));
-		}
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.range-btn {

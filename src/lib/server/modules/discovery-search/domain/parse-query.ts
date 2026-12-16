@@ -24,13 +24,100 @@ export type ParseConfig = {
 	highlyRatedMinReviews: number;
 };
 
+/** An active service area a seeker can name in a query ("in Sandton"). */
+export type SearchArea = {
+	slug: string;
+	name: string;
+};
+
 const DEFAULT_PARSE_CONFIG: ParseConfig = {
 	highlyRatedMinAverage: 4.5,
 	highlyRatedMinReviews: 3
 };
 
-const STOPWORDS = new Set(['who', 'the', 'a', 'an', 'and', 'or', 'with', 'for', 'in', 'on', 'at']);
-const VERTICAL_NOISE = new Set(['massage', 'therapist', 'therapy']);
+const STOPWORDS = new Set([
+	'who',
+	'the',
+	'a',
+	'an',
+	'and',
+	'or',
+	'with',
+	'for',
+	'in',
+	'on',
+	'at',
+	'near',
+	'around',
+	'close',
+	'to',
+	'by',
+	'please'
+]);
+const VERTICAL_NOISE = new Set([
+	'massage',
+	'massages',
+	'therapist',
+	'therapists',
+	'therapy',
+	'masseuse',
+	'masseur'
+]);
+const MAX_PHRASE_TOKENS = 4;
+
+/** Rand amounts: "R700", "R 1 200", "R1,200", "700 rand". */
+const AMOUNT = String.raw`(?:r\s?(\d{1,3}(?:[ ,]\d{3})+|\d+)|(\d{1,3}(?:[ ,]\d{3})+|\d+)\s?rand)`;
+const PRICE_RANGE = new RegExp(
+	String.raw`\b(?:between\s+)?${AMOUNT}\s*(?:-|–|to|and)\s*${AMOUNT}(?![\w])`,
+	'i'
+);
+const PRICE_MAX = new RegExp(
+	String.raw`(?:\b(?:under|below|less\s+than|cheaper\s+than|up\s+to|at\s+most|max(?:imum)?|no\s+more\s+than)|<)\s*${AMOUNT}(?![\w])`,
+	'i'
+);
+const PRICE_MIN = new RegExp(
+	String.raw`\b(?:over|above|more\s+than|at\s+least|min(?:imum)?|from)\s*${AMOUNT}(?![\w])`,
+	'i'
+);
+
+type PriceBounds = { minCents: number | null; maxCents: number | null };
+
+function amountToCents(match: RegExpExecArray, offset: number): number | null {
+	const digits = (match[offset] ?? match[offset + 1] ?? '').replace(/[ ,]/g, '');
+	const rands = Number(digits);
+	return Number.isSafeInteger(rands) && rands > 0 ? rands * 100 : null;
+}
+
+/** Pulls price phrases out of the raw query so the remaining words can be tokenised. */
+function extractPrice(raw: string): { rest: string; bounds: PriceBounds } {
+	const bounds: PriceBounds = { minCents: null, maxCents: null };
+	let rest = raw;
+	const range = PRICE_RANGE.exec(rest);
+	if (range) {
+		const low = amountToCents(range, 1);
+		const high = amountToCents(range, 3);
+		if (low != null && high != null) {
+			bounds.minCents = Math.min(low, high);
+			bounds.maxCents = Math.max(low, high);
+			rest = rest.replace(range[0], ' ');
+		}
+	}
+	const max = bounds.maxCents == null ? PRICE_MAX.exec(rest) : null;
+	if (max) {
+		bounds.maxCents = amountToCents(max, 1);
+		rest = rest.replace(max[0], ' ');
+	}
+	const min = bounds.minCents == null ? PRICE_MIN.exec(rest) : null;
+	if (min) {
+		bounds.minCents = amountToCents(min, 1);
+		rest = rest.replace(min[0], ' ');
+	}
+	return { rest, bounds };
+}
+
+export function formatRandIntent(cents: number): string {
+	return `R${Math.round(cents / 100)}`;
+}
 
 function normalize(raw: string): string[] {
 	return raw
@@ -45,10 +132,21 @@ function findLongestMatch(
 	index: number,
 	lexicon: LexiconEntry[]
 ): LexiconEntry | null {
-	for (let len = Math.min(4, tokens.length - index); len >= 1; len--) {
+	for (let len = Math.min(MAX_PHRASE_TOKENS, tokens.length - index); len >= 1; len--) {
 		const phrase = tokens.slice(index, index + len).join(' ');
 		const hit = lexicon.find((e) => e.term.toLowerCase() === phrase);
 		if (hit) return hit;
+	}
+	return null;
+}
+
+type AreaMatch = { area: SearchArea; tokenCount: number };
+
+function findAreaMatch(tokens: string[], index: number, areas: SearchArea[]): AreaMatch | null {
+	for (let len = Math.min(MAX_PHRASE_TOKENS, tokens.length - index); len >= 1; len--) {
+		const phrase = tokens.slice(index, index + len).join(' ');
+		const area = areas.find((candidate) => normalize(candidate.name).join(' ') === phrase);
+		if (area) return { area, tokenCount: len };
 	}
 	return null;
 }
@@ -88,7 +186,7 @@ function applyMapsTo(sq: StructuredQuery, entry: LexiconEntry, config: ParseConf
 			sq.minRatingCount = minCount;
 			sq.appliedIntents.push({
 				key: 'highlyRated',
-				label: `Highly rated (${value}+)`,
+				label: ratingIntentLabel(value, minCount, true),
 				source: 'query'
 			});
 			break;
@@ -110,28 +208,56 @@ export function parseQuery(
 	rawQuery: string,
 	lexicon: LexiconEntry[],
 	manual: ManualFilters,
-	config: ParseConfig = DEFAULT_PARSE_CONFIG
+	config: ParseConfig = DEFAULT_PARSE_CONFIG,
+	areas: SearchArea[] = []
 ): StructuredQuery {
 	const sq = emptyStructuredQuery();
-	const tokens = normalize(rawQuery);
+	const { rest, bounds } = extractPrice(rawQuery);
+	const tokens = normalize(rest);
 	const leftovers: string[] = [];
 	let i = 0;
 	while (i < tokens.length) {
-		if (STOPWORDS.has(tokens[i]!) || VERTICAL_NOISE.has(tokens[i]!)) {
-			i++;
-			continue;
-		}
 		const match = findLongestMatch(tokens, i, lexicon);
 		if (match) {
 			applyMapsTo(sq, match, config);
-			const phraseLen = match.term.split(/\s+/).length;
-			i += phraseLen;
+			i += match.term.split(/\s+/).length;
+			continue;
+		}
+		const areaMatch = sq.areaSlug == null ? findAreaMatch(tokens, i, areas) : null;
+		if (areaMatch) {
+			sq.areaSlug = areaMatch.area.slug;
+			sq.appliedIntents.push({
+				key: `area:${areaMatch.area.slug}`,
+				label: areaMatch.area.name,
+				source: 'query'
+			});
+			i += areaMatch.tokenCount;
+			continue;
+		}
+		if (STOPWORDS.has(tokens[i]!) || VERTICAL_NOISE.has(tokens[i]!)) {
+			i++;
 			continue;
 		}
 		leftovers.push(tokens[i]!);
 		i++;
 	}
 	sq.freeText = leftovers.join(' ');
+	if (bounds.minCents != null) {
+		sq.priceMin = bounds.minCents;
+		sq.appliedIntents.push({
+			key: `priceMin:${bounds.minCents}`,
+			label: `From ${formatRandIntent(bounds.minCents)}`,
+			source: 'query'
+		});
+	}
+	if (bounds.maxCents != null) {
+		sq.priceMax = bounds.maxCents;
+		sq.appliedIntents.push({
+			key: `priceMax:${bounds.maxCents}`,
+			label: `Under ${formatRandIntent(bounds.maxCents)}`,
+			source: 'query'
+		});
+	}
 
 	if (manual.availableNow) {
 		sq.availableNow = true;
@@ -199,9 +325,7 @@ export function parseQuery(
 		) {
 			sq.appliedIntents.push({
 				key: isHighlyRated ? 'highlyRated' : 'rating',
-				label: isHighlyRated
-					? `Highly rated (${manual.minRating}+)`
-					: `Rating ${manual.minRating}+`,
+				label: ratingIntentLabel(sq.minRating, sq.minRatingCount, isHighlyRated),
 				source: 'manual'
 			});
 		}
@@ -210,7 +334,7 @@ export function parseQuery(
 		sq.priceMin = manual.priceMin;
 		sq.appliedIntents.push({
 			key: `priceMin:${manual.priceMin}`,
-			label: `From R${Math.round(manual.priceMin / 100)}`,
+			label: `From ${formatRandIntent(manual.priceMin)}`,
 			source: 'manual'
 		});
 	}
@@ -218,7 +342,7 @@ export function parseQuery(
 		sq.priceMax = manual.priceMax;
 		sq.appliedIntents.push({
 			key: `priceMax:${manual.priceMax}`,
-			label: `Under R${Math.round(manual.priceMax / 100)}`,
+			label: `Under ${formatRandIntent(manual.priceMax)}`,
 			source: 'manual'
 		});
 	}
@@ -230,6 +354,17 @@ export function parseQuery(
 	}
 
 	return sq;
+}
+
+export function ratingIntentLabel(
+	minRating: number,
+	minCount: number,
+	highlyRated: boolean
+): string {
+	const reviews = `${minCount} review${minCount === 1 ? '' : 's'}`;
+	if (highlyRated) return `Highly rated (${minRating}+, ${reviews})`;
+	if (minCount > 1) return `Rating ${minRating}+ (${reviews})`;
+	return `Rating ${minRating}+`;
 }
 
 export function dedupeIntents(intents: AppliedIntent[]): AppliedIntent[] {

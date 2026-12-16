@@ -1,4 +1,6 @@
+import { formatBillingDate } from '../../../../format-datetime';
 import type { BillingContinuity } from './trial-eligibility';
+import { formatRand } from '../../../../format-rand';
 
 export type ProviderBillingStatusView = {
 	state: string;
@@ -15,16 +17,8 @@ export type ProviderBillingStatusView = {
 	billingContinuity: BillingContinuity;
 };
 
-export function formatBillingDate(iso: string): string {
-	return new Date(iso).toLocaleDateString('en-ZA', {
-		day: 'numeric',
-		month: 'long',
-		year: 'numeric'
-	});
-}
-
 export function formatListingPrice(cents: number): string {
-	return `R${Math.round(cents / 100).toLocaleString('en-ZA')}`;
+	return formatRand(cents);
 }
 
 export function buildProviderBillingStatusView(input: {

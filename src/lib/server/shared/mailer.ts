@@ -39,7 +39,7 @@ export function smtpEmailSender(settings: SmtpSettings, transport: SmtpTransport
 				to: message.to,
 				subject: message.subject,
 				text: message.text,
-				html: message.html
+				...(message.html !== undefined ? { html: message.html } : {})
 			});
 		}
 	};

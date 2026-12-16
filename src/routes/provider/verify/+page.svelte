@@ -2,7 +2,6 @@
 	import { goto } from '$app/navigation';
 	import Button from '$lib/components/Button.svelte';
 	import Card from '$lib/components/Card.svelte';
-	import Navigation from '$lib/components/Navigation.svelte';
 	import IdentityDocUploader from '$lib/components/provider/IdentityDocUploader.svelte';
 	import VerificationStatusBanner from '$lib/components/provider/VerificationStatusBanner.svelte';
 	import type { VerificationOwnerStatus } from '$lib/server/modules/trust-and-safety/domain/verification-status';
@@ -70,12 +69,8 @@
 	<title>Identity verification — Peach Finder</title>
 </svelte:head>
 
-<Navigation current="provider" />
-
 <main class="page">
-	<p class="back-row">
-		<Button variant="secondary" href="/provider/dashboard">Back to dashboard</Button>
-	</p>
+	<a class="back-link" href="/provider/dashboard">Back to dashboard</a>
 
 	<h1 class="headline">Identity verification</h1>
 
@@ -97,7 +92,6 @@
 					may be hidden until an admin re-reviews your profile.
 				</p>
 			{:else}
-				<p class="field-label" id="id-upload-label">Government-issued ID (photo)</p>
 				<IdentityDocUploader
 					disabled={submitting}
 					onChange={(state) => {
@@ -132,21 +126,11 @@
 
 <style>
 	.page {
-		max-width: 40rem;
+		max-width: 45rem;
 		margin: 0 auto;
 		padding: var(--space-xl) var(--space-md);
 		display: grid;
 		gap: var(--space-lg);
-	}
-	.back-row {
-		margin: 0;
-	}
-	.field-label {
-		display: block;
-		margin: 0 0 var(--space-sm);
-		font-size: 0.875rem;
-		font-weight: 600;
-		color: var(--color-ink);
 	}
 	.privacy-copy {
 		margin: var(--space-md) 0 0;

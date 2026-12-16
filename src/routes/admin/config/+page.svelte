@@ -6,6 +6,7 @@
 		CONFIG_SECTION_LABELS,
 		LEXICON_ENTRY_TYPE_LABELS,
 		configValueToFormString,
+		RAND_CONFIG_KEYS,
 		type ConfigFieldMeta,
 		type ConfigSectionId
 	} from '$lib/admin/platform-config-fields';
@@ -18,13 +19,41 @@
 	let lexiconServiceTagId = $state('');
 	let lexiconLanguageCode = $state('en');
 	let lexiconSynonymOf = $state('');
-	let savingKey = $state<string | null>(null);
+	let saving = $state(false);
+	let confirmPricing = $state(false);
+	/** What the form shows; compared with the stored value to list unsaved changes (A-05). */
+	let drafts = $state<Record<string, string>>({});
 
 	const configByKey = $derived(new Map(data.config.map((row) => [row.key, row])));
 
 	function fieldValue(field: ConfigFieldMeta): string {
 		const row = configByKey.get(field.key);
 		return configValueToFormString(field.key, row?.value);
+	}
+
+	const editableFields = $derived(data.configFields.filter((field) => !field.readOnly));
+
+	// Reset the drafts to the stored values whenever they change, e.g. after a save.
+	$effect.pre(() => {
+		drafts = Object.fromEntries(editableFields.map((field) => [field.key, fieldValue(field)]));
+		confirmPricing = false;
+	});
+
+	const pendingChanges = $derived(
+		editableFields.flatMap((field) => {
+			const draft = drafts[field.key];
+			const saved = fieldValue(field);
+			return draft !== undefined && draft.trim() !== saved.trim()
+				? [{ key: field.key, label: field.label, from: saved, to: draft.trim() }]
+				: [];
+		})
+	);
+	const pricingChanged = $derived(
+		pendingChanges.some((change) => RAND_CONFIG_KEYS.has(change.key))
+	);
+
+	function displayValue(field: ConfigFieldMeta, value: string): string {
+		return RAND_CONFIG_KEYS.has(field.key) ? `R${value}` : value || '—';
 	}
 
 	function fieldsForSection(section: ConfigSectionId): ConfigFieldMeta[] {
@@ -44,7 +73,7 @@
 	}
 </script>
 
-<main class="admin-panel admin-panel--top" data-testid="admin-platform-config">
+<main class="admin-panel admin-panel--top admin-config-page" data-testid="admin-platform-config">
 	<h1 class="headline">Platform config</h1>
 	<p class="body intro">
 		Runtime settings, service-tag vocabulary, and search lexicon — effective within five minutes, no
@@ -56,7 +85,9 @@
 	{/if}
 	{#if form?.saved}
 		<p class="form-message form-message--success" role="status" data-testid="config-save-success">
-			Saved {form.key}.
+			{form.savedCount === 0
+				? 'No changes to save.'
+				: `Saved ${form.savedCount} setting${form.savedCount === 1 ? '' : 's'}.`}
 		</p>
 	{/if}
 	{#if form?.tagCreated}
@@ -69,69 +100,111 @@
 		<p class="form-message form-message--success" role="status">Lexicon entry added.</p>
 	{/if}
 
-	{#each sectionKeys() as section (section)}
-		<section class="config-section" aria-labelledby={`section-${section}`}>
-			<h2 class="section-title" id={`section-${section}`}>{CONFIG_SECTION_LABELS[section]}</h2>
-			<div class="config-grid">
-				{#each fieldsForSection(section) as field (field.key)}
-					<form
-						class="config-card"
-						method="POST"
-						action="?/saveConfig"
-						data-testid={`config-field-${field.key}`}
-						use:enhance={() => {
-							savingKey = field.key;
-							return async ({ update }) => {
-								await update();
-								savingKey = null;
-							};
-						}}
-					>
-						<input type="hidden" name="key" value={field.key} />
-						<div class="config-card__header">
-							<h3 class="config-card__label">{field.label}</h3>
+	<form
+		class="settings-form"
+		method="POST"
+		action="?/saveConfig"
+		data-testid="config-settings-form"
+		use:enhance={() => {
+			saving = true;
+			return async ({ update }) => {
+				await update({ reset: false });
+				saving = false;
+			};
+		}}
+	>
+		{#each sectionKeys() as section (section)}
+			<section class="config-section" aria-labelledby={`section-${section}`}>
+				<h2 class="section-title" id={`section-${section}`}>{CONFIG_SECTION_LABELS[section]}</h2>
+				<div class="config-grid">
+					{#each fieldsForSection(section) as field (field.key)}
+						{@const error = form?.fieldErrors?.[field.key] ?? ''}
+						<div class="config-card" data-testid={`config-field-${field.key}`}>
 							{#if field.readOnly}
-								<span class="status-chip">Read-only</span>
+								<div class="config-card__header">
+									<p class="config-card__label">{field.label}</p>
+									<span class="status-chip">Read-only</span>
+								</div>
+								<p class="config-card__value">{displayValue(field, fieldValue(field))}</p>
+							{:else if field.inputType === 'textarea'}
+								<label class="config-card__label" for={`value-${field.key}`}>{field.label}</label>
+								<textarea
+									id={`value-${field.key}`}
+									class="textarea"
+									name={`value:${field.key}`}
+									rows="5"
+									aria-invalid={error ? 'true' : undefined}
+									bind:value={() => drafts[field.key] ?? '', (next) => (drafts[field.key] = next)}
+								></textarea>
+								{#if error}<p class="field-error" role="alert">{error}</p>{/if}
+							{:else if field.inputType === 'rands'}
+								<label class="config-card__label" for={`value-${field.key}`}>{field.label}</label>
+								<div class="currency-input" class:currency-input--error={Boolean(error)}>
+									<span class="currency-input__prefix" aria-hidden="true">R</span>
+									<input
+										id={`value-${field.key}`}
+										name={`value:${field.key}`}
+										inputmode="decimal"
+										autocomplete="off"
+										aria-invalid={error ? 'true' : undefined}
+										aria-describedby={`help-${field.key}`}
+										bind:value={() => drafts[field.key] ?? '', (next) => (drafts[field.key] = next)}
+									/>
+								</div>
+								{#if error}<p class="field-error" role="alert">{error}</p>{/if}
+							{:else}
+								<Input
+									id={`value-${field.key}`}
+									name={`value:${field.key}`}
+									label={field.label}
+									type="text"
+									bind:value={() => drafts[field.key] ?? '', (next) => (drafts[field.key] = next)}
+									{error}
+								/>
 							{/if}
+							{#if field.help}
+								<p class="config-card__help" id={`help-${field.key}`}>{field.help}</p>
+							{/if}
+							<p class="config-card__key">{field.key}</p>
 						</div>
-						<p class="config-card__key">{field.key}</p>
-						{#if field.help}
-							<p class="config-card__help">{field.help}</p>
-						{/if}
+					{/each}
+				</div>
+			</section>
+		{/each}
 
-						{#if field.inputType === 'textarea'}
-							<label class="textarea-label" for={`value-${field.key}`}>{field.label}</label>
-							<textarea
-								id={`value-${field.key}`}
-								class="textarea"
-								name="value"
-								rows="5"
-								disabled={field.readOnly}
-								value={fieldValue(field)}></textarea>
-						{:else}
-							<Input
-								id={`value-${field.key}`}
-								name="value"
-								label={field.label}
-								type="text"
-								value={fieldValue(field)}
-								disabled={Boolean(field.readOnly)}
-								error={form?.field === field.key ? (form.message ?? '') : ''}
-							/>
-						{/if}
-
-						{#if !field.readOnly}
-							<div class="config-card__actions">
-								<Button type="submit" variant="secondary" disabled={savingKey === field.key}>
-									{savingKey === field.key ? 'Saving…' : 'Save'}
-								</Button>
-							</div>
-						{/if}
-					</form>
-				{/each}
-			</div>
-		</section>
-	{/each}
+		<div class="save-bar" data-testid="config-save-bar">
+			{#if pendingChanges.length > 0}
+				<details class="pending-changes">
+					<summary>
+						{pendingChanges.length} unsaved change{pendingChanges.length === 1 ? '' : 's'}
+					</summary>
+					<ul>
+						{#each pendingChanges as change (change.key)}
+							<li>
+								<strong>{change.label}:</strong>
+								{change.from || '—'} → {change.to || '—'}
+							</li>
+						{/each}
+					</ul>
+				</details>
+			{:else}
+				<p class="pending-changes">All settings saved.</p>
+			{/if}
+			{#if pricingChanged || form?.needsPricingConfirmation}
+				<label class="confirm-pricing">
+					<input type="checkbox" name="confirmPricing" bind:checked={confirmPricing} />
+					I've checked the new prices. Providers are billed these amounts.
+				</label>
+			{/if}
+			<Button
+				type="submit"
+				variant="primary"
+				disabled={saving || pendingChanges.length === 0 || (pricingChanged && !confirmPricing)}
+			>
+				{saving ? 'Saving…' : 'Save changes'}
+			</Button>
+		</div>
+	</form>
 
 	<section class="config-section" aria-labelledby="section-service-tags">
 		<h2 class="section-title" id="section-service-tags">Service tag vocabulary</h2>
@@ -288,6 +361,30 @@
 </main>
 
 <style>
+	.config-card,
+	.field,
+	.select,
+	.textarea {
+		min-width: 0;
+	}
+	.select,
+	.textarea {
+		max-width: 100%;
+	}
+	.config-card__header,
+	.inline-form__actions,
+	.tag-row,
+	.lexicon-row {
+		flex-wrap: wrap;
+	}
+	.config-section {
+		overflow-wrap: anywhere;
+	}
+	.admin-config-page {
+		max-width: 100%;
+		overflow-x: clip;
+	}
+
 	.admin-panel {
 		padding: 0 var(--space-lg) var(--space-xl);
 	}
@@ -348,12 +445,96 @@
 		background: var(--color-paper);
 		border-radius: var(--radius-md);
 		padding: var(--space-md);
-		box-shadow: var(--shadow-rest);
+		box-shadow: var(--shadow-ambient-rest);
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-sm);
 	}
 
+	.settings-form {
+		display: grid;
+		gap: var(--space-lg);
+	}
+	/* One save for every setting, always within reach (A-05). */
+	.save-bar {
+		position: sticky;
+		bottom: 0;
+		z-index: 5;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: flex-end;
+		gap: var(--space-sm) var(--space-md);
+		padding: var(--space-md);
+		border-top: 1px solid var(--color-divider);
+		background: var(--color-cream);
+	}
+	.pending-changes {
+		margin: 0 auto 0 0;
+		color: var(--color-stone);
+	}
+	.pending-changes summary {
+		cursor: pointer;
+		color: var(--color-ink);
+		font-weight: 600;
+	}
+	.pending-changes ul {
+		margin: var(--space-xs) 0 0;
+		padding-left: var(--space-md);
+	}
+	.confirm-pricing {
+		display: flex;
+		align-items: center;
+		gap: var(--space-sm);
+		min-height: 44px;
+		color: var(--color-ink);
+	}
+	.confirm-pricing input {
+		width: 20px;
+		height: 20px;
+		accent-color: var(--color-peach-deep);
+	}
+	.currency-input {
+		display: flex;
+		align-items: center;
+		min-height: 48px;
+		border: 1px solid var(--color-stone);
+		border-radius: var(--radius-md);
+		background: var(--color-paper);
+	}
+	.currency-input:focus-within {
+		border-color: var(--color-peach-deep);
+		box-shadow: 0 0 0 3px var(--color-focus-ring);
+	}
+	.currency-input--error {
+		border-color: var(--color-error);
+	}
+	.currency-input__prefix {
+		padding: 0 var(--space-xs) 0 var(--space-md);
+		color: var(--color-stone);
+		font-weight: 600;
+	}
+	.currency-input input {
+		flex: 1;
+		min-width: 0;
+		min-height: 46px;
+		padding: 0 var(--space-md) 0 0;
+		border: none;
+		background: transparent;
+		color: var(--color-ink);
+		font: inherit;
+		outline: none;
+	}
+	.config-card__value {
+		margin: 0;
+		color: var(--color-ink);
+		font-weight: 600;
+	}
+	.field-error {
+		margin: 0;
+		color: var(--color-error);
+		font-size: var(--font-label-size);
+	}
 	.config-card__header {
 		display: flex;
 		justify-content: space-between;
@@ -380,7 +561,6 @@
 		color: var(--color-stone);
 	}
 
-	.config-card__actions,
 	.inline-form__actions {
 		margin-top: var(--space-xs);
 		display: flex;
@@ -438,13 +618,6 @@
 		box-shadow: 0 0 0 3px var(--color-focus-ring);
 	}
 
-	.textarea-label {
-		font-family: var(--font-label-family);
-		font-size: var(--font-label-size);
-		font-weight: var(--font-label-weight);
-		color: var(--color-ink);
-	}
-
 	.textarea {
 		background: var(--color-paper);
 		border: 1px solid var(--color-stone);
@@ -482,7 +655,7 @@
 		padding: var(--space-md);
 		border-radius: var(--radius-md);
 		background: var(--color-paper);
-		box-shadow: var(--shadow-rest);
+		box-shadow: var(--shadow-ambient-rest);
 		min-height: 44px;
 	}
 

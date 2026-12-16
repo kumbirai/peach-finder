@@ -4,6 +4,7 @@ import { getDb } from '$lib/server/db';
 import { listProviderInbox } from '$lib/server/modules/direct-messaging';
 import {
 	getOwnedProfileDashboard,
+	linkMatchedServiceTag,
 	loadOwnerProfile,
 	publishProfileForOwner,
 	unpublishProfileForOwnerDb
@@ -14,13 +15,31 @@ import {
 	setAvailabilityForOwner
 } from '$lib/server/modules/provider-availability';
 import {
-	listUnreadInAppNotifications,
-	markAvailabilityRenewalReadForOwner,
-	markInAppNotificationsRead
+	findUnreadInAppNotificationByCategory,
+	markAvailabilityRenewalReadForOwner
 } from '$lib/server/modules/user-notifications';
 import { getOwnVerificationStatus } from '$lib/server/modules/trust-and-safety';
 import { getBillingStatusForOwner } from '$lib/server/modules/listing-billing';
 import { getDashboardForOwner, parseDashboardRange } from '$lib/server/modules/provider-analytics';
+import { getConfig } from '$lib/server/modules/platform-configuration';
+
+type AvailabilityView = {
+	state: 'not_available' | 'available' | 'expiry_warned';
+	expiresAt: string | null;
+};
+
+/**
+ * The "expires soon" prompt reflects the current availability window only: it appears inside the
+ * configured reminder lead before expiry and never from a reminder left over from an earlier
+ * window (H-04).
+ */
+function renewalPromptFor(availability: AvailabilityView, now: Date): { expiresAt: string } | null {
+	if (availability.state === 'not_available' || !availability.expiresAt) return null;
+	const expiresAtMs = new Date(availability.expiresAt).getTime();
+	const leadMs = getConfig('provider-availability.reminder_lead_minutes') * 60_000;
+	if (now.getTime() < expiresAtMs - leadMs || now.getTime() >= expiresAtMs) return null;
+	return { expiresAt: availability.expiresAt };
+}
 
 export const _requiredRole: Role = 'provider';
 
@@ -42,7 +61,8 @@ export async function load({ locals, url }) {
 				expiresInSeconds: null
 			},
 			activeThisWeek: null,
-			renewalNotification: null,
+			renewalPrompt: null,
+			untaggedServiceTagIds: [],
 			verification: null,
 			billing: null,
 			billingState: null,
@@ -65,7 +85,8 @@ export async function load({ locals, url }) {
 				expiresInSeconds: null
 			},
 			activeThisWeek: null,
-			renewalNotification: null,
+			renewalPrompt: null,
+			untaggedServiceTagIds: [],
 			verification: null,
 			billing: null,
 			billingState: null,
@@ -73,14 +94,15 @@ export async function load({ locals, url }) {
 		};
 	}
 
-	const [inbox, transparencyResult, notifications, verification, billing, analytics] =
+	const userId = locals.auth.userId!;
+	const [inbox, transparencyResult, trialEndingNotification, verification, billing, analytics] =
 		await Promise.all([
-			listProviderInbox(db, locals.auth.userId!),
-			getAvailabilityTransparencyForOwner(db, locals.auth.userId!, new Date()),
-			listUnreadInAppNotifications(db, locals.auth.userId!, 5),
+			listProviderInbox(db, userId),
+			getAvailabilityTransparencyForOwner(db, userId, new Date()),
+			findUnreadInAppNotificationByCategory(db, userId, 'billing_trial_ending'),
 			getOwnVerificationStatus(db, dashboard.profileId),
-			getBillingStatusForOwner(db, locals.auth.userId!),
-			getDashboardForOwner(db, locals.auth.userId!, rangeDays)
+			getBillingStatusForOwner(db, userId),
+			getDashboardForOwner(db, userId, rangeDays)
 		]);
 
 	const availability =
@@ -98,13 +120,7 @@ export async function load({ locals, url }) {
 			? transparencyResult.value.activeThisWeek
 			: null;
 
-	const renewalNotification =
-		availability.state !== 'not_available'
-			? (notifications.find((n) => n.category === 'availability_expiry_warning') ?? null)
-			: null;
-
-	const trialEndingNotification =
-		notifications.find((n) => n.category === 'billing_trial_ending') ?? null;
+	const renewalPrompt = renewalPromptFor(availability, new Date());
 
 	return {
 		profile: dashboard,
@@ -116,7 +132,10 @@ export async function load({ locals, url }) {
 		})),
 		availability,
 		activeThisWeek,
-		renewalNotification,
+		renewalPrompt,
+		untaggedServiceTagIds: ownerProfile.services.flatMap((service) =>
+			service.missingSearchTag && service.matchedTagId ? [service.matchedTagId] : []
+		),
 		trialEndingNotification,
 		verification,
 		billing: billing?.dashboard ?? null,
@@ -127,6 +146,18 @@ export async function load({ locals, url }) {
 }
 
 export const actions: Actions = {
+	linkServiceTag: async ({ request, locals }) => {
+		const result = await linkMatchedServiceTag(
+			getDb(),
+			locals.auth.userId!,
+			String((await request.formData()).get('tagId') ?? ''),
+			crypto.randomUUID(),
+			new Date()
+		);
+		if (!result.ok) return fail(422, { message: 'That tag does not match one of your services.' });
+		return { message: 'Tag added. Seekers can now find you for this service.' };
+	},
+
 	unpublish: async ({ locals }) => {
 		const db = getDb();
 		const profileId = await unpublishProfileForOwnerDb(
@@ -176,6 +207,7 @@ export const actions: Actions = {
 		if (!result.ok) {
 			return fail(400, { message: 'Could not update your availability.' });
 		}
+		await markAvailabilityRenewalReadForOwner(db, locals.auth.userId!, now);
 
 		const refreshed = await getAvailabilityTransparencyForOwner(db, locals.auth.userId!, now);
 		if (!refreshed.ok) {
@@ -188,33 +220,27 @@ export const actions: Actions = {
 		};
 	},
 
-	renewAvailability: async ({ locals, request }) => {
+	renewAvailability: async ({ locals }) => {
 		const db = getDb();
 		const now = new Date();
 		const correlationId = crypto.randomUUID();
-		const form = await request.formData();
-		const notificationId = form.get('notificationId');
 
 		const result = await setAvailabilityForOwner(db, locals.auth.userId!, correlationId, now);
 		if (!result.ok) {
 			return fail(400, { message: 'Could not renew your availability.' });
 		}
 
-		if (typeof notificationId === 'string' && notificationId.length > 0) {
-			await markInAppNotificationsRead(db, locals.auth.userId!, [notificationId], now);
-		} else {
-			await markAvailabilityRenewalReadForOwner(db, locals.auth.userId!, now);
-		}
+		await markAvailabilityRenewalReadForOwner(db, locals.auth.userId!, now);
 
 		const refreshed = await getAvailabilityTransparencyForOwner(db, locals.auth.userId!, now);
 		if (!refreshed.ok) {
-			return { availability: result.value, renewalNotification: null };
+			return { availability: result.value, renewalPrompt: null };
 		}
 
 		return {
 			availability: refreshed.value.availability,
 			activeThisWeek: refreshed.value.activeThisWeek,
-			renewalNotification: null
+			renewalPrompt: null
 		};
 	}
 };

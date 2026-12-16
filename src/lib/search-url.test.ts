@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	parseOptionalCoord,
 	parseOptionalFiniteNumber,
 	removeIntentFromState,
 	structuredQueryToParams
@@ -12,6 +13,15 @@ describe('search-url', () => {
 		expect(parseOptionalFiniteNumber('notanumber')).toBeNull();
 		expect(parseOptionalFiniteNumber('4.5')).toBe(4.5);
 	});
+	it('retains zero coordinates and enforces the latitude and longitude bounds', () => {
+		expect(parseOptionalCoord('0', 90)).toBe(0);
+		expect(parseOptionalCoord('90', 90)).toBe(90);
+		expect(parseOptionalCoord('-90.01', 90)).toBeNull();
+		expect(parseOptionalCoord('180')).toBe(180);
+		expect(parseOptionalCoord('180.01')).toBeNull();
+		expect(parseOptionalCoord('   ')).toBeNull();
+	});
+
 	it('serializes structured search state to URL params', () => {
 		const params = structuredQueryToParams({
 			q: 'massage therapist',
@@ -36,8 +46,28 @@ describe('search-url', () => {
 		expect(params.get('minReviews')).toBeNull();
 		expect(params.get('priceMax')).toBe('40000');
 		expect(params.get('near')).toBe('1');
-		expect(params.get('lat')).toBe('-26.1448');
-		expect(params.get('lng')).toBe('28.0416');
+		expect(params.get('lat')).toBeNull();
+		expect(params.get('lng')).toBeNull();
+		expect(params.get('area')).toBeNull();
+	});
+
+	it('keeps a coarse area and omits device coordinates from shareable URLs', () => {
+		const params = structuredQueryToParams({
+			q: '',
+			verified: false,
+			available: false,
+			langs: [],
+			tags: [],
+			minRating: null,
+			minReviews: null,
+			priceMin: null,
+			priceMax: null,
+			near: true,
+			lat: -26.144812,
+			lng: 28.041634,
+			areaSlug: 'rosebank'
+		});
+		expect(params.toString()).toBe('near=1&area=rosebank');
 	});
 
 	it('serializes minReviews when preserving highly rated threshold', () => {
@@ -150,5 +180,6 @@ describe('search-url', () => {
 		expect(next.lat).toBeNull();
 		expect(next.lng).toBeNull();
 		expect(next.areaSlug).toBeNull();
+		expect(structuredQueryToParams(next).toString()).toBe('near=0');
 	});
 });

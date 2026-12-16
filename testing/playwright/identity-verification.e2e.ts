@@ -27,6 +27,7 @@ async function tinyJpeg(label: string): Promise<Buffer> {
 
 async function signInProvider(page: import('@playwright/test').Page) {
 	await page.goto('/sign-in?flow=sign-in&returnTo=/provider/dashboard');
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Email').fill(SEED_DUAL_ROLE_EMAIL);
 	await page.getByLabel('Password').fill(SEED_DUAL_ROLE_PASSWORD);
 	await page.getByRole('button', { name: 'Sign in' }).click();
@@ -83,10 +84,7 @@ test.describe('US-VERIF-02 a human decides; the badge follows', () => {
 });
 
 test.describe('US-ADMIN-02 work the identity queue', () => {
-	test('TC-ADMIN-02a: oldest pending case first with profile and documents', async ({
-		page,
-		request
-	}) => {
+	test('TC-ADMIN-02a: oldest pending case first with profile and documents', async ({ page }) => {
 		await signInAdmin(page);
 		await page.goto('/admin/identity');
 		await expect(page.getByTestId('admin-identity-queue')).toBeVisible();
@@ -164,10 +162,7 @@ test.describe('US-ADMIN-02 work the identity queue', () => {
 		await expect(page.getByTestId('trust-badge-verified')).toBeVisible();
 	});
 
-	test('TC-ADMIN-02c: rejecting the remaining case requires a reason', async ({
-		page,
-		request
-	}) => {
+	test('TC-ADMIN-02c: rejecting the remaining case requires a reason', async ({ page }) => {
 		test.setTimeout(60_000);
 		await signInAdmin(page);
 		await page.goto('/admin/identity');
@@ -182,7 +177,7 @@ test.describe('US-ADMIN-02 work the identity queue', () => {
 			await rejectRow.getByTestId('identity-reject-open').click();
 		}
 
-		const blocked = await request.post(
+		const blocked = await page.request.post(
 			`/admin/api/trust/verification/${SEED_VERIF_PENDING_NEW_CASE_ID}/reject`,
 			{ data: { reason: '' } }
 		);
@@ -192,7 +187,7 @@ test.describe('US-ADMIN-02 work the identity queue', () => {
 		await rejectRow.getByTestId('identity-reject-confirm').click();
 		await expect(rejectRow).toHaveCount(0, { timeout: 15_000 });
 
-		const queue = await request.get('/admin/api/trust/verification/queue');
+		const queue = await page.request.get('/admin/api/trust/verification/queue');
 		expect(queue.ok()).toBeTruthy();
 		const body = (await queue.json()) as { data: { queue: Array<{ caseId: string }> } };
 		expect(body.data.queue.some((item) => item.caseId === SEED_VERIF_PENDING_NEW_CASE_ID)).toBe(
@@ -200,7 +195,7 @@ test.describe('US-ADMIN-02 work the identity queue', () => {
 		);
 	});
 
-	test('has no critical or serious axe violations on identity queue', async ({ page, request }) => {
+	test('has no critical or serious axe violations on identity queue', async ({ page }) => {
 		await signInAdmin(page);
 		await page.goto('/admin/identity');
 		await assertPrimaryListingLive(page.request);
@@ -233,6 +228,7 @@ test.describe('US-VERIF-01 submit my identity claim', () => {
 			const selfieBytes = await tinyJpeg('e2e-selfie');
 
 			const idUpload = await page.request.post('/api/media/identity-docs', {
+				headers: { Origin: new URL(page.url()).origin },
 				multipart: {
 					file: {
 						name: 'id.jpg',
@@ -246,6 +242,7 @@ test.describe('US-VERIF-01 submit my identity claim', () => {
 			const idBody = (await idUpload.json()) as { data: { photoId: string } };
 
 			const selfieUpload = await page.request.post('/api/media/identity-docs', {
+				headers: { Origin: new URL(page.url()).origin },
 				multipart: {
 					file: {
 						name: 'selfie.jpg',
@@ -339,6 +336,7 @@ test.describe('US-VERIF-02 decision outcomes', () => {
 			const selfieBytes = await tinyJpeg('verif-02b-selfie');
 
 			const idUpload = await page.request.post('/api/media/identity-docs', {
+				headers: { Origin: new URL(page.url()).origin },
 				multipart: {
 					file: { name: 'id.jpg', mimeType: 'image/jpeg', buffer: idBytes },
 					docKind: 'id'
@@ -348,6 +346,7 @@ test.describe('US-VERIF-02 decision outcomes', () => {
 			const idBody = (await idUpload.json()) as { data: { photoId: string } };
 
 			const selfieUpload = await page.request.post('/api/media/identity-docs', {
+				headers: { Origin: new URL(page.url()).origin },
 				multipart: {
 					file: { name: 'selfie.jpg', mimeType: 'image/jpeg', buffer: selfieBytes },
 					docKind: 'selfie'
@@ -379,7 +378,7 @@ test.describe('US-VERIF-02 decision outcomes', () => {
 		expect(profileBeforeBody.data.badges.identityVerified).toBe(false);
 
 		await signInAdmin(page);
-		const rejected = await request.post(
+		const rejected = await page.request.post(
 			`/admin/api/trust/verification/${statusBody.data.caseId}/reject`,
 			{ data: { reason: 'Selfie did not match the ID photo.' } }
 		);
@@ -414,6 +413,7 @@ test.describe('US-VERIF-02 decision outcomes', () => {
 		const idBytes = await tinyJpeg('resubmit-id');
 		const selfieBytes = await tinyJpeg('resubmit-selfie');
 		const idUpload = await page.request.post('/api/media/identity-docs', {
+			headers: { Origin: new URL(page.url()).origin },
 			multipart: {
 				file: { name: 'id.jpg', mimeType: 'image/jpeg', buffer: idBytes },
 				docKind: 'id'
@@ -423,6 +423,7 @@ test.describe('US-VERIF-02 decision outcomes', () => {
 		const idBody = (await idUpload.json()) as { data: { photoId: string } };
 
 		const selfieUpload = await page.request.post('/api/media/identity-docs', {
+			headers: { Origin: new URL(page.url()).origin },
 			multipart: {
 				file: { name: 'selfie.jpg', mimeType: 'image/jpeg', buffer: selfieBytes },
 				docKind: 'selfie'
@@ -438,7 +439,7 @@ test.describe('US-VERIF-02 decision outcomes', () => {
 		const resubmitBody = (await resubmit.json()) as { data: { caseId: string } };
 
 		await signInAdmin(page);
-		const approved = await request.post(
+		const approved = await page.request.post(
 			`/admin/api/trust/verification/${resubmitBody.data.caseId}/approve`,
 			{ data: {} }
 		);
@@ -487,7 +488,6 @@ test.describe('US-VERIF-02 decision outcomes', () => {
 test.describe('US-VERIF-03 badge suppression on identity-relevant changes', () => {
 	test('TC-VERIF-03a: verified provider name change hides badge, opens re-review, profile stays live', async ({
 		page,
-		request,
 		browser
 	}) => {
 		await signInProvider(page);
@@ -550,7 +550,7 @@ test.describe('US-VERIF-03 badge suppression on identity-relevant changes', () =
 		expect(seriousAxe).toEqual([]);
 
 		await signInAdmin(page);
-		const queue = await request.get('/admin/api/trust/verification/queue');
+		const queue = await page.request.get('/admin/api/trust/verification/queue');
 		expect(queue.ok()).toBeTruthy();
 		const queueBody = (await queue.json()) as {
 			data: { queue: Array<{ providerProfileId: string }> };

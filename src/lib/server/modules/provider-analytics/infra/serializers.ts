@@ -1,5 +1,5 @@
 export function formatCount(n: number): string {
-	return n < 5 ? '< 5' : String(n);
+	return n < PRIVACY_FLOOR ? `< ${PRIVACY_FLOOR}` : String(n);
 }
 
 export type MetricTrendPoint = {
@@ -10,8 +10,11 @@ export type MetricTrendPoint = {
 export type MetricComparison = {
 	priorTotal: string;
 	changeLabel: string;
-	direction: 'up' | 'down' | 'flat';
+	/** `insufficient` while the current count is shown bucketed ("< 5"): no trend is claimed. */
+	direction: 'up' | 'down' | 'flat' | 'insufficient';
 };
+
+const PRIVACY_FLOOR = 5;
 
 export type DashboardMetricView = {
 	currentTotal: string;
@@ -59,6 +62,14 @@ export type ChartAnnotationsView = {
 };
 
 export function buildComparison(currentCount: number, priorCount: number): MetricComparison {
+	// A bucketed value next to "Up from prior period" reads as a contradiction (H-11).
+	if (currentCount < PRIVACY_FLOOR) {
+		return {
+			priorTotal: formatCount(priorCount),
+			changeLabel: 'Too few to compare yet',
+			direction: 'insufficient'
+		};
+	}
 	if (currentCount === priorCount) {
 		return {
 			priorTotal: formatCount(priorCount),
@@ -67,7 +78,7 @@ export function buildComparison(currentCount: number, priorCount: number): Metri
 		};
 	}
 	// Privacy floor: percentages derived from sub-floor counts would leak 1–4 (FR-ANLY-03).
-	if (currentCount < 5 || priorCount < 5) {
+	if (priorCount < PRIVACY_FLOOR) {
 		return {
 			priorTotal: formatCount(priorCount),
 			changeLabel: currentCount > priorCount ? 'Up from prior period' : 'Down from prior period',

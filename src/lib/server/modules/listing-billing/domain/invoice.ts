@@ -1,3 +1,5 @@
+import { formatRand } from '../../../../format-rand';
+
 export type InvoiceLineItem = 'listing' | 'featuring';
 export type InvoiceStatus = 'pending' | 'paid' | 'failed' | 'refunded';
 
@@ -28,7 +30,7 @@ const STATUS_LABELS: Record<InvoiceStatus, string> = {
 };
 
 export function formatInvoiceAmount(cents: number): string {
-	return `R${Math.round(cents / 100).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+	return formatRand(cents);
 }
 
 export function toProviderInvoiceView(input: {

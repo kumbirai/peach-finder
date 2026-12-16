@@ -99,6 +99,7 @@ describe('US-PONB-08 preview as seeker', () => {
 			expect(anonymous.value.phone).toBeUndefined();
 			expect('phone' in anonymous.value).toBe(false);
 			expect(seeker.value.phone).toMatch(/^\+27/);
+			expect(seeker.value.phoneVisibleTo).toBe('signed_in_seekers');
 		});
 	});
 

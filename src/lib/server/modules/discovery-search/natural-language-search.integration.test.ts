@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { withTestDatabase } from '../../db/test-harness';
-import { seedPlatform, loadConfigCache } from '../platform-configuration';
-import { seedCore } from '../../../../../scripts/seed-core';
+import { seedPlatform, loadConfigCache, listActiveSearchAreas } from '../platform-configuration';
+import { seedCore, SEED_CORE_PRIMARY_PROFILE_ID } from '../../../../../scripts/seed-core';
 import { runSearch } from './app/search';
 import { anonymousAuth } from '../../shared/auth-context';
 import { lexiconEntries } from '../platform-configuration/infra/schema';
@@ -70,6 +70,29 @@ describe('US-DISC-02 natural-language search integration', () => {
 		});
 	});
 
+	it('finds an exact catalog service name on a listing without that tag', async () => {
+		await withTestDatabase(async (db) => {
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedCore(db);
+			await db.execute(sql`
+				UPDATE provider_profile.service SET name = 'Sports massage'
+				WHERE provider_profile_id = ${SEED_CORE_PRIMARY_PROFILE_ID}::uuid
+			`);
+
+			const lexicon = await activeLexicon(db);
+			const viewer = anonymousAuth('127.0.0.1');
+			const results = await runSearch(db, { q: 'Sports massage', lexicon }, viewer);
+			const sportsTag = results.appliedIntents.find((intent) => intent.key.startsWith('tag:'));
+			expect(sportsTag).toBeDefined();
+			expect(
+				results.cards.some((card) => card.providerProfileId === SEED_CORE_PRIMARY_PROFILE_ID)
+			).toBe(true);
+			const canonical = await runSearch(db, { tag: [sportsTag!.key.slice(4)], lexicon }, viewer);
+			expect(canonical.cards).toEqual(results.cards);
+		});
+	});
+
 	it('TC-DISC-02b: identical ordering for two anonymous sessions', async () => {
 		await withTestDatabase(async (db) => {
 			await seedPlatform(db);
@@ -126,6 +149,68 @@ describe('US-DISC-02 natural-language search integration', () => {
 			expect(invalid.cards.map((c) => c.providerProfileId)).toEqual(
 				baseline.cards.map((c) => c.providerProfileId)
 			);
+		});
+	});
+
+	it('B-01: a place and a price in the query become filters, not literal text', async () => {
+		await withTestDatabase(async (db) => {
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedCore(db);
+			const lexicon = await activeLexicon(db);
+			const areas = await listActiveSearchAreas(db);
+			const viewer = anonymousAuth('127.0.0.1');
+
+			const result = await runSearch(
+				db,
+				{ q: 'swedish massage in sandton under R700', lexicon, areas },
+				viewer
+			);
+
+			expect(result.cards.length).toBeGreaterThan(0);
+			expect(result.cards.map((card) => card.displayName)).toContain('Naledi S.');
+			// Therapists within the local radius of Sandton lead; farther ones follow.
+			const firstFar = result.cards.findIndex((card) => card.outsideLocalRadius);
+			const local = firstFar === -1 ? result.cards : result.cards.slice(0, firstFar);
+			expect(local.length).toBeGreaterThan(0);
+			expect(result.cards.slice(local.length).every((card) => card.outsideLocalRadius)).toBe(true);
+			expect(result.cards.every((card) => (card.priceFromCents ?? 0) <= 70_000)).toBe(true);
+			expect(result.proximityLabel).toBe('Near Sandton');
+			expect(result.totalCount).toBeGreaterThanOrEqual(result.cards.length);
+			expect(result.appliedIntents.map((intent) => intent.key)).toEqual(
+				expect.arrayContaining(['area:sandton', 'priceMax:70000'])
+			);
+		});
+	});
+
+	it('B-01: words left over after parsing rank results instead of excluding them', async () => {
+		await withTestDatabase(async (db) => {
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedCore(db);
+			const lexicon = await activeLexicon(db);
+			const viewer = anonymousAuth('127.0.0.1');
+
+			const parsed = await runSearch(db, { q: 'swedish zzzunmatched', lexicon }, viewer);
+			expect(parsed.cards.length).toBeGreaterThan(0);
+
+			const canonicalResidue = await runSearch(
+				db,
+				{
+					q: 'zzzunmatched',
+					tag: ['01900000-0000-7000-8000-000000000202'],
+					freeTextMode: 'rank',
+					lexicon
+				},
+				viewer
+			);
+			expect(canonicalResidue.cards.map((card) => card.providerProfileId)).toEqual(
+				parsed.cards.map((card) => card.providerProfileId)
+			);
+
+			const plainText = await runSearch(db, { q: 'zzzunmatched', lexicon }, viewer);
+			expect(plainText.cards).toHaveLength(0);
+			expect(plainText.totalCount).toBe(0);
 		});
 	});
 });

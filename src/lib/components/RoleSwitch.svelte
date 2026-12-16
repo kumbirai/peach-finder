@@ -34,7 +34,7 @@
 		border: 1px solid var(--color-divider);
 		border-radius: var(--radius-pill);
 		padding: 4px;
-		box-shadow: var(--shadow-rest);
+		box-shadow: var(--shadow-ambient-rest);
 	}
 	.role-btn {
 		border: none;
@@ -53,8 +53,8 @@
 		align-items: center;
 		justify-content: center;
 		transition:
-			background 150ms var(--ease-out-expo),
-			color 150ms var(--ease-out-expo);
+			background 150ms var(--motion-ease-out-expo),
+			color 150ms var(--motion-ease-out-expo);
 	}
 	.role-btn.active {
 		background: var(--color-ink);

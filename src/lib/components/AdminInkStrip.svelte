@@ -2,10 +2,12 @@
 	let { title = 'peach·finder Admin' }: { title?: string } = $props();
 </script>
 
-<div class="strip" data-admin-ink-strip>
+<header class="strip" data-admin-ink-strip>
 	<span class="mark">{title}</span>
-	<span class="subdomain">TOTP session</span>
-</div>
+	<form method="POST" action="/api/identity/logout?returnTo=/admin/login">
+		<button type="submit" class="sign-out">Sign out</button>
+	</form>
+</header>
 
 <style>
 	.strip {
@@ -26,16 +28,29 @@
 		color: var(--color-paper);
 	}
 
-	.subdomain {
-		color: rgba(255, 252, 249, 0.65);
-		font-weight: 400;
-	}
-
 	@media (max-width: 560px) {
 		.strip {
 			flex-direction: column;
 			align-items: flex-start;
 			gap: 2px;
 		}
+	}
+	.strip form {
+		margin: 0;
+	}
+	.sign-out {
+		min-height: 44px;
+		padding: 0 var(--space-sm);
+		border: none;
+		background: transparent;
+		color: var(--color-paper);
+		font: inherit;
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+		cursor: pointer;
+	}
+	.sign-out:focus-visible {
+		outline: 2px solid var(--color-paper);
+		outline-offset: 2px;
 	}
 </style>

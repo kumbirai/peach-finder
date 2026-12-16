@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Button from '$lib/components/Button.svelte';
 	import { messageButtonLabel } from '$lib/contact-actions';
+	import { formatRand } from '$lib/format-rand';
 
 	let {
 		messageHref,
@@ -9,17 +10,27 @@
 		displayName,
 		showMessage = true,
 		providerProfileId,
-		previewMode = false
+		previewMode = false,
+		docked = true,
+		floating = false,
+		availableNow = false,
+		priceFromCents = null
 	}: {
 		messageHref: string;
-		messageDraftKey?: string;
+		messageDraftKey?: string | undefined;
 		callHref?: string | undefined;
 		displayName: string;
 		showMessage?: boolean;
 		providerProfileId?: string;
 		previewMode?: boolean;
+		docked?: boolean;
+		floating?: boolean;
+		availableNow?: boolean;
+		priceFromCents?: number | null;
 	} = $props();
 
+	let focused = $state(false);
+	const active = $derived(!floating || docked || focused);
 	const messageLabel = $derived(messageButtonLabel(displayName));
 
 	async function recordTapToCall(): Promise<void> {
@@ -36,7 +47,34 @@
 	}
 </script>
 
-<div class="sticky-cta" role="group" aria-label="Contact actions" data-testid="profile-sticky-cta">
+<div
+	class="sticky-cta"
+	class:floating
+	inert={!active}
+	onfocusin={() => (focused = true)}
+	onfocusout={(event) => {
+		if (
+			!(event.relatedTarget instanceof Node) ||
+			!event.currentTarget.contains(event.relatedTarget)
+		)
+			focused = false;
+	}}
+	role="group"
+	aria-label="Contact actions"
+	data-testid={floating ? 'profile-sticky-cta' : 'profile-inline-cta'}
+>
+	{#if floating && (availableNow || priceFromCents != null)}
+		<p class="summary">
+			{#if availableNow}
+				<span class="summary__status">
+					<span class="dot" aria-hidden="true"></span>Available now
+				</span>
+			{/if}
+			{#if priceFromCents != null}
+				<span class="summary__price">From {formatRand(priceFromCents)}</span>
+			{/if}
+		</p>
+	{/if}
 	{#if callHref}
 		<Button
 			href={callHref}
@@ -55,31 +93,66 @@
 
 <style>
 	.sticky-cta {
-		position: sticky;
-		bottom: 0;
 		display: flex;
 		gap: var(--space-sm);
-		padding: var(--space-md) var(--space-lg);
-		background: var(--color-paper);
-		box-shadow: var(--shadow-sheet);
-		z-index: 12;
 	}
 	.sticky-cta :global(.btn) {
+		min-inline-size: 0;
+		padding-inline: var(--space-md);
+		text-align: center;
+		overflow-wrap: anywhere;
+	}
+	.sticky-cta :global(.btn-primary) {
 		flex: 1;
 	}
+	.sticky-cta :global(.btn:only-child) {
+		flex: 1;
+	}
+	.floating {
+		display: none;
+	}
+	.summary {
+		display: none;
+	}
 	@media (max-width: 767px) {
-		.sticky-cta {
+		.floating {
 			position: fixed;
 			left: 0;
 			right: 0;
-			bottom: calc(58px + env(safe-area-inset-bottom, 0px));
-			max-width: 40rem;
-			margin: 0 auto;
-		}
-	}
-	@media (min-width: 768px) {
-		.sticky-cta {
 			bottom: 0;
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			padding: var(--space-sm) var(--space-md)
+				calc(var(--space-sm) + env(safe-area-inset-bottom, 0px));
+			background: var(--color-paper);
+			box-shadow: var(--shadow-sheet);
+			z-index: 31;
+		}
+		.floating[inert] {
+			visibility: hidden;
+		}
+		.floating .summary {
+			display: flex;
+			flex-basis: 100%;
+			gap: var(--space-md);
+			margin: 0;
+			color: var(--color-stone);
+			font-family: var(--font-label-family);
+			font-size: var(--font-label-size);
+			font-weight: 600;
+		}
+		.summary__status {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			color: var(--color-peach-deep);
+		}
+		.dot {
+			width: 8px;
+			height: 8px;
+			border-radius: 50%;
+			background: currentColor;
 		}
 	}
 </style>

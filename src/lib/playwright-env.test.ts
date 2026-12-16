@@ -106,12 +106,19 @@ describe('playwright-env', () => {
 	});
 
 	it('bypasses seeker login rate limits when ALLOW_DEV_HELPERS is enabled', () => {
-		const source = readFileSync(
-			join(process.cwd(), 'src/routes/sign-in/+page.server.ts'),
-			'utf8'
-		);
+		const source = readFileSync(join(process.cwd(), 'src/routes/sign-in/+page.server.ts'), 'utf8');
 		expect(source).toContain("process.env.ALLOW_DEV_HELPERS === '1'");
 		expect(source).toMatch(/login:[\s\S]*ALLOW_DEV_HELPERS === '1'/);
+	});
+
+	it('bypasses verify-email rate limits when ALLOW_DEV_HELPERS is enabled', () => {
+		const source = readFileSync(
+			join(process.cwd(), 'src/routes/verify-email/+page.server.ts'),
+			'utf8'
+		);
+		expect(source).toMatch(/confirm:[\s\S]*ALLOW_DEV_HELPERS === '1'/);
+		expect(source).toMatch(/resend:[\s\S]*ALLOW_DEV_HELPERS === '1'/);
+		expect(source).toContain("bucketSpec('verify_email')");
 	});
 
 	it('keeps the projection-repair e2e bound to the live reconcile helper', () => {

@@ -1,3 +1,15 @@
+/* Height of the slim mobile brand header; sticky page elements sit below it (H-02). */
+:root {
+	--mobile-header-height: 52px;
+	--sticky-offset: 0px;
+}
+
+@media (max-width: 767px) {
+	:root {
+		--sticky-offset: var(--mobile-header-height);
+	}
+}
+
 html,
 body {
 	margin: 0;
@@ -7,6 +19,8 @@ body {
 	font-size: var(--font-body-size);
 	font-weight: var(--font-body-weight);
 	line-height: var(--font-body-line-height);
+	/* Plus Jakarta Sans sets a narrow space at 13–15 px; open it slightly so words stay distinct. */
+	word-spacing: 0.04em;
 }
 
 *,
@@ -18,6 +32,12 @@ body {
 :focus-visible {
 	outline: 2px solid var(--color-peach-deep);
 	outline-offset: 2px;
+}
+
+h1,
+h2,
+h3 {
+	text-wrap: balance;
 }
 
 .display {
@@ -55,4 +75,51 @@ body {
 	font-weight: var(--font-label-weight);
 	line-height: var(--font-label-line-height);
 	letter-spacing: var(--font-label-letter-spacing);
+}
+
+/* Inline navigation or in-text action: never a browser-default blue link (M-05). */
+.text-link {
+	color: var(--color-peach-deep);
+	font-weight: 600;
+	text-decoration: none;
+	text-underline-offset: 0.2em;
+}
+
+.text-link:hover {
+	text-decoration: underline;
+}
+
+/* "← Back to …" link that sits above a page title, flush with the content column (M-06, M-07). */
+.back-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	min-height: 44px;
+	color: var(--color-stone);
+	font-family: var(--font-label-family);
+	font-size: 0.875rem;
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.back-link::before {
+	content: '←' / '';
+}
+
+.back-link:hover {
+	color: var(--color-ink);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
 }

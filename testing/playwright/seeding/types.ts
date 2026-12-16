@@ -1,11 +1,17 @@
+import type { ProfilePhotoFixture } from '../fixtures/profile-photo';
+
 export type SeedPersonaRole = 'provider' | 'seeker';
 
 export type SeedPersonaSpec = {
 	key: string;
-	role: SeedPersonaRole;
 	displayName: string;
 	password: string;
-};
+} & (
+	| { role: 'provider'; photos: readonly [ProfilePhotoFixture, ...ProfilePhotoFixture[]] }
+	| {
+			role: 'seeker';
+	  }
+);
 
 export type SeededPersona = {
 	key: string;

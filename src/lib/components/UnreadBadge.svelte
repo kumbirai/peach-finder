@@ -1,20 +1,30 @@
 <script lang="ts">
 	let {
 		count,
-		label = 'unread'
+		label = 'unread',
+		variant = 'inline'
 	}: {
 		count: number;
 		label?: string;
+		/** `icon` pins a compact count to the top-right of a tab icon (P-07). */
+		variant?: 'inline' | 'icon';
 	} = $props();
 
+	const cap = $derived(variant === 'icon' ? 9 : 99);
 	const visible = $derived(count > 0);
-	const display = $derived(count > 99 ? '99+' : String(count));
+	const display = $derived(count > cap ? `${cap}+` : String(count));
+	const accessibleLabel = $derived(
+		count > cap ? `${display} ${label} (${count} total)` : `${display} ${label}`
+	);
 </script>
 
 {#if visible}
-	<span class="unread-badge" data-testid="unread-badge" aria-label="{count} {label}">
-		<span class="unread-dot" aria-hidden="true"></span>
-		<span class="unread-count label">{display}</span>
+	<span class="unread-badge unread-badge--{variant}" data-testid="unread-badge">
+		{#if variant === 'inline'}
+			<span class="unread-dot" aria-hidden="true"></span>
+		{/if}
+		<span class="unread-count label" aria-hidden="true">{display}</span>
+		<span class="visually-hidden">{accessibleLabel}</span>
 	</span>
 {/if}
 
@@ -35,5 +45,22 @@
 		color: var(--color-peach-deep);
 		font-weight: 600;
 		min-width: 1ch;
+	}
+	.unread-badge--icon {
+		position: absolute;
+		top: -6px;
+		left: calc(100% - 8px);
+		min-width: 18px;
+		height: 18px;
+		padding: 0 5px;
+		justify-content: center;
+		border-radius: var(--radius-pill);
+		background: var(--color-peach-deep);
+		box-shadow: 0 0 0 2px var(--color-paper);
+	}
+	.unread-badge--icon .unread-count {
+		color: var(--color-paper);
+		font-size: 0.6875rem;
+		line-height: 1;
 	}
 </style>

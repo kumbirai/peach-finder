@@ -7,6 +7,7 @@ import {
 	consumeOtpRequestRateLimits,
 	consumeRateLimit
 } from '$lib/server/shared/rate-limit';
+import { rateLimitMessage } from '$lib/server/shared/rate-limit-message';
 import { normalizePhoneE164 } from '$lib/server/modules/identity-and-access/domain/phone-policy';
 import { requireActiveRegistrationArea } from '$lib/server/modules/identity-and-access/app/provider-registration-area';
 import { listAreas } from '$lib/server/modules/platform-configuration';
@@ -65,7 +66,7 @@ export const actions: Actions = {
 							now
 						);
 			if (!limited.ok) {
-				return fail(429, { message: 'Too many attempts. Try again in a moment.' });
+				return fail(429, { message: rateLimitMessage(limited.error) });
 			}
 		}
 
@@ -148,7 +149,7 @@ export const actions: Actions = {
 		);
 		if (!limited.ok) {
 			return fail(429, {
-				message: 'Too many attempts. Try again in a moment.',
+				message: rateLimitMessage(limited.error),
 				step: 'verify' as const,
 				otpId,
 				userId: String(data.get('userId') ?? ''),

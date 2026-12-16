@@ -2,9 +2,9 @@ import { and, eq } from 'drizzle-orm';
 import type { Database } from '../../../db';
 import { getProfileOwnerIdDb } from '../../provider-profile';
 import { getPhotoOwner } from '../../media-processing';
-import { reviews } from '../../provider-reviews/infra/schema';
-import { listings } from '../../listing-billing/infra/schema';
-import { reports } from '../../trust-and-safety/infra/schema';
+import { getReviewModerationContext, getReviewRecipientContext } from '../../provider-reviews';
+import { listTrialEndingListings } from '../../listing-billing';
+import { getReportReporterId } from '../../trust-and-safety';
 import type { DomainEvent } from '../../../shared/events';
 import { type ProviderProfileId, type ReviewId, type UserId } from '../../../shared/ids';
 import { markProcessed } from '../../../shared/outbox';
@@ -27,6 +27,8 @@ import {
 } from '../domain/notification-routing';
 import { recordNotification } from './dispatch';
 import { notificationLog } from './schema';
+import { formatBillingDate } from '../../../../format-datetime';
+import { getConfig } from '../../platform-configuration';
 
 type HandlerContext = {
 	db: Database;
@@ -117,12 +119,8 @@ export async function handleReviewSubmitted(
 			);
 			if (!ownerId) return;
 
-			const reviewRows = await tx
-				.select({ reviewerId: reviews.reviewerId })
-				.from(reviews)
-				.where(eq(reviews.id, event.payload.reviewId as ReviewId))
-				.limit(1);
-			const reviewerId = reviewRows[0]?.reviewerId as UserId | undefined;
+			const review = await getReviewRecipientContext(tx, event.payload.reviewId as ReviewId);
+			const reviewerId = review?.reviewerId as UserId | undefined;
 			if (!reviewerId) return;
 
 			const reviewCopy = reviewReceivedCopy(event.payload.rating);
@@ -177,12 +175,7 @@ export async function handleReportResolved(
 	await withIdempotentDispatch(
 		{ db, event, subscriber: 'user-notifications.report-resolved' },
 		async (tx, now) => {
-			const reportRows = await tx
-				.select({ reporterId: reports.reporterId })
-				.from(reports)
-				.where(eq(reports.id, event.payload.reportId as never))
-				.limit(1);
-			const reporterId = reportRows[0]?.reporterId as UserId | undefined;
+			const reporterId = await getReportReporterId(tx, event.payload.reportId as never);
 			if (!reporterId) return;
 
 			const acted = event.payload.resolution === 'acted';
@@ -227,12 +220,8 @@ export async function handleModerationActionTaken(
 			} else if (event.payload.targetType === 'photo') {
 				userId = await getPhotoOwner(tx, event.payload.targetId as never);
 			} else if (event.payload.targetType === 'review') {
-				const rows = await tx
-					.select({ providerProfileId: reviews.providerProfileId })
-					.from(reviews)
-					.where(eq(reviews.id, event.payload.targetId))
-					.limit(1);
-				const profileId = rows[0]?.providerProfileId;
+				const review = await getReviewModerationContext(tx, event.payload.targetId as ReviewId);
+				const profileId = review?.providerProfileId;
 				if (profileId) {
 					userId = await getProfileOwnerIdDb(tx, profileId as ProviderProfileId);
 				}
@@ -295,7 +284,7 @@ export async function handlePaymentSucceeded(
 	await withIdempotentDispatch(
 		{ db, event, subscriber: 'user-notifications.billing' },
 		async (tx, now) => {
-			const profileId = await profileIdForSubscription(tx, event.payload.subscriptionId);
+			const profileId = event.payload.subscriptionId as ProviderProfileId;
 			if (!profileId) return;
 			const paymentCopy = billingPaymentCopy(true);
 			await notifyBillingOwner(
@@ -322,7 +311,7 @@ export async function handlePaymentFailed(
 	await withIdempotentDispatch(
 		{ db, event, subscriber: 'user-notifications.billing' },
 		async (tx, now) => {
-			const profileId = await profileIdForSubscription(tx, event.payload.subscriptionId);
+			const profileId = event.payload.subscriptionId as ProviderProfileId;
 			if (!profileId) return;
 			const paymentCopy = billingPaymentCopy(false);
 			await notifyBillingOwner(
@@ -349,9 +338,12 @@ export async function handleGraceEntered(
 	await withIdempotentDispatch(
 		{ db, event, subscriber: 'user-notifications.dunning' },
 		async (tx, now) => {
-			const profileId = await profileIdForSubscription(tx, event.payload.subscriptionId);
+			const profileId = event.payload.subscriptionId as ProviderProfileId;
 			if (!profileId) return;
-			const graceLabel = new Date(event.payload.graceEndsAt).toLocaleDateString();
+			const graceLabel = formatBillingDate(
+				event.payload.graceEndsAt,
+				getConfig('platform-configuration.operating_timezone')
+			);
 			const graceCopy = billingGraceCopy(graceLabel);
 			await notifyBillingOwner(
 				tx,
@@ -395,30 +387,12 @@ export async function handleListingLapsed(
 	);
 }
 
-async function profileIdForSubscription(
-	tx: import('../../../db').Transaction,
-	subscriptionId: string
-): Promise<string | null> {
-	const rows = await tx
-		.select({ providerProfileId: listings.providerProfileId })
-		.from(listings)
-		.where(eq(listings.providerProfileId, subscriptionId))
-		.limit(1);
-	return rows[0]?.providerProfileId ?? subscriptionId;
-}
-
 export async function dispatchTrialEndingReminders(db: Database, now: Date): Promise<number> {
 	const reminderDays = 3;
 	const horizon = new Date(now);
 	horizon.setUTCDate(horizon.getUTCDate() + reminderDays);
 
-	const dueRows = await db
-		.select({
-			providerProfileId: listings.providerProfileId,
-			trialEndsAt: listings.trialEndsAt
-		})
-		.from(listings)
-		.where(eq(listings.state, 'free_listed'));
+	const dueRows = await listTrialEndingListings(db);
 
 	let sent = 0;
 	for (const row of dueRows) {
@@ -441,7 +415,10 @@ export async function dispatchTrialEndingReminders(db: Database, now: Date): Pro
 			.limit(1);
 		if (existing.length > 0) continue;
 
-		const endsLabel = row.trialEndsAt.toLocaleDateString();
+		const endsLabel = formatBillingDate(
+			row.trialEndsAt,
+			getConfig('platform-configuration.operating_timezone')
+		);
 		const trialCopy = billingTrialEndingCopy(endsLabel);
 		await db.transaction(async (tx) => {
 			await recordNotification(tx, {
@@ -472,7 +449,10 @@ export async function dispatchGraceDunningReminder(
 		now: Date;
 	}
 ): Promise<void> {
-	const graceLabel = input.graceEndsAt.toLocaleDateString();
+	const graceLabel = formatBillingDate(
+		input.graceEndsAt,
+		getConfig('platform-configuration.operating_timezone')
+	);
 	const graceCopy = billingGraceCopy(graceLabel, input.dayInGrace);
 	await db.transaction(async (tx) => {
 		await notifyBillingOwner(

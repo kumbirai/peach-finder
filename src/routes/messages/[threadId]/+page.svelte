@@ -1,6 +1,6 @@
 <script lang="ts">
-	import Navigation from '$lib/components/Navigation.svelte';
 	import ThreadConversation from '$lib/components/ThreadConversation.svelte';
+	import type { CounterpartSummary } from '$lib/messaging/counterpart';
 	import type { ThreadMessage } from '$lib/messaging/types';
 
 	let {
@@ -11,7 +11,9 @@
 			viewerId: string;
 			counterpartName: string;
 			counterpartUserId: string;
+			counterpart: CounterpartSummary;
 			messages: ThreadMessage[];
+			olderCursor: string | null;
 			forcePolling: boolean;
 			backHref: string;
 			viewerRole: 'seeker' | 'provider';
@@ -23,17 +25,15 @@
 	<title>{data.counterpartName} — Peach Finder</title>
 </svelte:head>
 
-{#if data.viewerRole === 'seeker'}
-	<Navigation current="messages" />
-{/if}
-
 <main class="page">
 	<ThreadConversation
 		threadId={data.threadId}
 		viewerId={data.viewerId}
 		counterpartName={data.counterpartName}
 		counterpartUserId={data.counterpartUserId}
+		counterpart={data.counterpart}
 		initialMessages={data.messages}
+		olderCursor={data.olderCursor}
 		backHref={data.backHref}
 		forcePolling={data.forcePolling}
 		showQuickStartPrompts={data.viewerRole === 'seeker'}

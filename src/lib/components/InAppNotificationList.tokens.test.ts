@@ -10,7 +10,9 @@ describe('US-NOTIF-04 in-app notification list deep-link chrome', () => {
 		);
 		expect(source).toMatch(/prefers-reduced-motion/);
 		expect(source).toMatch(/data-testid="in-app-notifications-list"/);
-		expect(source).toMatch(/openHref/);
+		expect(source).toMatch(/<Card href=\{notification\.openHref\} reload>/);
+		const card = readFileSync(join(process.cwd(), 'src/lib/components/Card.svelte'), 'utf8');
+		expect(card).toMatch(/data-sveltekit-reload=\{reload \? '' : undefined\}/);
 		expect(source).toMatch(/actionLabel/);
 		expect(source).toMatch(/data-deep-link-path/);
 		expect(source).toMatch(/min-height: 44px/);

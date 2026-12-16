@@ -23,18 +23,19 @@ async function registerAndVerifySeeker(
 	password: string,
 	name: string
 ) {
-	await page.goto('/sign-in?returnTo=/profile');
+	await page.goto('/sign-in?flow=sign-up&returnTo=/profile');
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Your name').fill(name);
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill(password);
 	await page.locator('input[name="acceptedTerms"]').check();
 	await page.getByRole('button', { name: 'Create account' }).click();
-	await expect(page).toHaveURL(/\/profile/, { timeout: 15_000 });
+	await expect(page).toHaveURL((url) => url.pathname === '/profile', { timeout: 15_000 });
 
 	const token = await fetchDevVerificationToken(request, email);
 	await page.goto(`/verify-email?token=${token}&returnTo=/profile`);
 	await Promise.all([
-		expect(page).toHaveURL(/\/profile/, { timeout: 15_000 }),
+		expect(page).toHaveURL((url) => url.pathname === '/profile', { timeout: 15_000 }),
 		page.getByRole('button', { name: 'Verify email' }).click()
 	]);
 }

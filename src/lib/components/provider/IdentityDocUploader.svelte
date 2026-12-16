@@ -60,6 +60,20 @@
 		input.value = '';
 	}
 
+	const DOC_TILES: ReadonlyArray<{ kind: DocKind; label: string; hint: string }> = [
+		{
+			kind: 'id',
+			label: 'Government ID',
+			hint: 'A clear photo of your ID card, passport or driving licence.'
+		},
+		{
+			kind: 'selfie',
+			label: 'Selfie holding your ID',
+			hint: 'Your face and the ID together in one photo, in good light.'
+		}
+	];
+	const addedCount = $derived(Number(Boolean(idPhotoId)) + Number(Boolean(selfiePhotoId)));
+
 	function openPicker(kind: DocKind) {
 		if (disabled || uploadingKind) return;
 		if (kind === 'id') idInput?.click();
@@ -88,45 +102,53 @@
 	/>
 
 	<div class="upload-grid">
-		<button
-			type="button"
-			class="upload-dropzone"
-			class:upload-dropzone--ready={Boolean(idPhotoId)}
-			aria-pressed={Boolean(idPhotoId)}
-			disabled={disabled || uploadingKind !== null}
-			data-testid="verify-upload-id"
-			onclick={() => openPicker('id')}
-		>
-			<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-				<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-			</svg>
-			<span
-				>{uploadingKind === 'id' ? 'Uploading…' : idPhotoId ? 'ID photo added' : 'ID photo'}</span
-			>
-		</button>
-
-		<button
-			type="button"
-			class="upload-dropzone"
-			class:upload-dropzone--ready={Boolean(selfiePhotoId)}
-			aria-pressed={Boolean(selfiePhotoId)}
-			disabled={disabled || uploadingKind !== null}
-			data-testid="verify-upload-selfie"
-			onclick={() => openPicker('selfie')}
-		>
-			<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-				<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-			</svg>
-			<span
-				>{uploadingKind === 'selfie'
-					? 'Uploading…'
-					: selfiePhotoId
-						? 'Selfie added'
-						: 'Selfie'}</span
-			>
-		</button>
+		{#each DOC_TILES as tile (tile.kind)}
+			{@const added = tile.kind === 'id' ? Boolean(idPhotoId) : Boolean(selfiePhotoId)}
+			<div class="upload-tile">
+				<p class="tile-label" id={`verify-${tile.kind}-label`}>{tile.label}</p>
+				<p class="tile-hint" id={`verify-${tile.kind}-hint`}>{tile.hint}</p>
+				<button
+					type="button"
+					class="upload-dropzone"
+					class:upload-dropzone--ready={added}
+					aria-labelledby={`verify-${tile.kind}-label verify-${tile.kind}-state`}
+					aria-describedby={`verify-${tile.kind}-hint`}
+					disabled={disabled || uploadingKind !== null}
+					data-testid={`verify-upload-${tile.kind}`}
+					onclick={() => openPicker(tile.kind)}
+				>
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+						{#if added}
+							<path
+								d="M5 12.5l4.5 4.5L19 7.5"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							/>
+						{:else}
+							<path
+								d="M12 5v14M5 12h14"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+							/>
+						{/if}
+					</svg>
+					<span id={`verify-${tile.kind}-state`}>
+						{uploadingKind === tile.kind
+							? 'Uploading…'
+							: added
+								? 'Added — tap to replace'
+								: 'Add photo'}
+					</span>
+				</button>
+			</div>
+		{/each}
 	</div>
-
+	<p class="progress label" aria-live="polite" data-testid="verify-upload-progress">
+		{addedCount} of 2 added
+	</p>
 	{#if errorMessage}
 		<p class="error label" role="alert">{errorMessage}</p>
 	{/if}
@@ -136,6 +158,25 @@
 	.uploader {
 		display: grid;
 		gap: var(--space-sm);
+	}
+	.upload-tile {
+		display: grid;
+		gap: var(--space-xs);
+		align-content: start;
+	}
+	.tile-label {
+		margin: 0;
+		font-weight: 600;
+		color: var(--color-ink);
+	}
+	.tile-hint {
+		margin: 0;
+		color: var(--color-stone);
+		font-size: 0.875rem;
+	}
+	.progress {
+		margin: 0;
+		color: var(--color-stone);
 	}
 	.upload-grid {
 		display: grid;

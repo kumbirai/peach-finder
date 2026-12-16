@@ -29,6 +29,6 @@ export async function seedOnePersona(
 		}
 	};
 	await signOutIfNeeded(page);
-	if (spec.role === 'provider') return providerListing.seedProvider(ctx);
+	if (spec.role === 'provider') return providerListing.seedProvider(ctx, spec.photos);
 	return seekerAccount.seedSeeker(ctx);
 }

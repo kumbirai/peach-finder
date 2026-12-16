@@ -3,6 +3,9 @@ import { anonymousAuth, createAuthContext } from '../../../shared/auth-context';
 import { asId } from '../../../shared/ids';
 import { toSearchCard, toSuggestions } from './serializers';
 
+const EXPIRY_MINUTES = 240;
+const NOW = new Date('2026-09-04T19:00:00Z');
+
 const baseRow = {
 	providerProfileId: '01900000-0000-7000-8000-000000000101',
 	displayName: 'Amara T.',
@@ -48,24 +51,36 @@ describe('toSearchCard', () => {
 				isFeatured: false,
 				distanceKm: null
 			},
-			anonymousAuth('127.0.0.1')
+			anonymousAuth('127.0.0.1'),
+			EXPIRY_MINUTES,
+			NOW
 		);
 		expect(card.rating).toEqual({ state: 'new' });
 	});
 
 	it('TC-DISC-06c: featured providers serialize isFeatured for always-visible labelling', () => {
-		const card = toSearchCard(baseRow, anonymousAuth('127.0.0.1'));
+		const card = toSearchCard(baseRow, anonymousAuth('127.0.0.1'), EXPIRY_MINUTES, NOW);
 		expect(card.isFeatured).toBe(true);
 	});
 
 	it('TC-DISC-05: includes distance to provider area when coords are present', () => {
-		const card = toSearchCard({ ...baseRow, priceMinCents: 35_000 }, anonymousAuth('127.0.0.1'));
+		const card = toSearchCard(
+			{ ...baseRow, priceMinCents: 35_000 },
+			anonymousAuth('127.0.0.1'),
+			EXPIRY_MINUTES,
+			NOW
+		);
 		expect(card.distanceKm).toBe(2.1);
 		expect(card.areaName).toBe('Rosebank');
+		expect(card.outsideLocalRadius).toBe(false);
+		expect(
+			toSearchCard({ ...baseRow, distanceKm: 506 }, anonymousAuth('127.0.0.1'), EXPIRY_MINUTES, NOW)
+				.outsideLocalRadius
+		).toBe(true);
 	});
 
 	it('TC-DISC-08a: includes intro extract, languages, and gated message action', () => {
-		const card = toSearchCard(baseRow, anonymousAuth('127.0.0.1'));
+		const card = toSearchCard(baseRow, anonymousAuth('127.0.0.1'), EXPIRY_MINUTES, NOW);
 		expect(card.introExtract).toContain('Deep tissue specialist');
 		expect(card.languages).toEqual(['English', 'isiZulu']);
 		expect(card.messageHref).toContain('/sign-in?');
@@ -80,8 +95,20 @@ describe('toSearchCard', () => {
 				role: 'seeker',
 				sessionId: null,
 				ipAddress: '127.0.0.1'
-			})
+			}),
+			EXPIRY_MINUTES,
+			NOW
 		);
 		expect(card.messageHref).toBe('/messages/compose/01900000-0000-7000-8000-000000000101');
+	});
+
+	it('treats a persisted "available" state as expired once setAt + expiry has lapsed', () => {
+		const card = toSearchCard(
+			baseRow,
+			anonymousAuth('127.0.0.1'),
+			EXPIRY_MINUTES,
+			new Date(baseRow.availabilitySetAt!.getTime() + EXPIRY_MINUTES * 60_000)
+		);
+		expect(card.availability).toEqual({ state: 'not_available', setAt: null });
 	});
 });

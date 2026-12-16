@@ -2,7 +2,11 @@ import { fail, redirect, type Actions } from '@sveltejs/kit';
 import type { Role } from '$lib/server/shared/auth-context';
 import { getDb } from '$lib/server/db';
 import { bucketSpec, consumeRateLimit } from '$lib/server/shared/rate-limit';
-import { completePasswordReset } from '$lib/server/modules/identity-and-access';
+import { rateLimitMessage } from '$lib/server/shared/rate-limit-message';
+import {
+	completePasswordReset,
+	passwordConfirmationIssue
+} from '$lib/server/modules/identity-and-access';
 
 export const _requiredRole: Role = 'anonymous';
 
@@ -24,11 +28,9 @@ export const actions: Actions = {
 		const newPassword = String(data.get('newPassword') ?? '');
 		const confirmPassword = String(data.get('confirmPassword') ?? '');
 
-		if (newPassword !== confirmPassword) {
-			return fail(422, {
-				message: 'Passwords do not match.',
-				token
-			});
+		const mismatch = passwordConfirmationIssue(newPassword, confirmPassword);
+		if (mismatch) {
+			return fail(422, { message: mismatch.message, token, issues: [mismatch] });
 		}
 
 		const limited =
@@ -36,7 +38,7 @@ export const actions: Actions = {
 				? { ok: true as const, value: undefined }
 				: await consumeRateLimit(db, bucketSpec('reset_complete'), `ip:${clientIp(request)}`, now);
 		if (!limited.ok) {
-			return fail(429, { message: 'Too many attempts. Try again in a moment.', token });
+			return fail(429, { message: rateLimitMessage(limited.error), token });
 		}
 
 		const result = await completePasswordReset(db, token, newPassword, now);

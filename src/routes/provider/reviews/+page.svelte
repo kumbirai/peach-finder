@@ -1,7 +1,6 @@
 <script lang="ts">
 	import Button from '$lib/components/Button.svelte';
 	import Card from '$lib/components/Card.svelte';
-	import Navigation from '$lib/components/Navigation.svelte';
 	import ProviderReplyForm from '$lib/components/ProviderReplyForm.svelte';
 	import type { PublicReviewDto } from '$lib/server/modules/provider-reviews';
 	import { onMount } from 'svelte';
@@ -64,8 +63,6 @@
 <svelte:head>
 	<title>Reviews — Peach Finder</title>
 </svelte:head>
-
-<Navigation current="provider" />
 
 <main class="page" data-testid="provider-reviews-page" data-reviews-hydrated={hydrated}>
 	<header class="page-header">

@@ -141,7 +141,7 @@
 		background: var(--color-paper);
 		border-radius: var(--radius-md);
 		padding: var(--space-md);
-		box-shadow: var(--shadow-rest);
+		box-shadow: var(--shadow-ambient-rest);
 	}
 
 	.field-label {

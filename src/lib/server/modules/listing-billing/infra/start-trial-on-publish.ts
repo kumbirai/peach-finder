@@ -5,7 +5,7 @@ import {
 	getPhoneVerifiedAt,
 	getVerifiedPhoneHash,
 	wasPhoneUsedBefore
-} from '../../identity-and-access/infra/phone-registry-read';
+} from '../../identity-and-access';
 import { newId, type ProviderProfileId, type UserId } from '../../../shared/ids';
 import { asInstant } from '../../../shared/clock';
 import type { DomainEvent } from '../../../shared/events';

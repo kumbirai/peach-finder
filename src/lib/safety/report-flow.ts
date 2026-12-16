@@ -9,13 +9,13 @@ export const REPORT_REASON_OPTIONS = [
 export type ReportReasonValue = (typeof REPORT_REASON_OPTIONS)[number]['value'];
 
 export const PROFILE_REPORT_INTRO =
-	'Reporting sends this profile to Peach Finder’s safety team. Blocking also stops future messages between you.';
+	'Our safety team reviews every report. To also stop messages, block this person.';
 
 export const PROFILE_REPORT_SUCCESS_COPY =
-	'Report started. The safety team will review the relevant profile or conversation.';
+	'Report submitted. The safety team will review this profile.';
 
 export const THREAD_REPORT_SUCCESS_COPY =
-	'Report started. The safety team will review this conversation.';
+	'Report submitted. The safety team will review this conversation.';
 
 export function reportReasonLabels(): string[] {
 	return REPORT_REASON_OPTIONS.map((option) => option.label);

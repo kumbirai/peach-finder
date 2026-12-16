@@ -11,6 +11,15 @@ export default defineConfig(({ mode }) => {
 
 	return {
 		plugins: [sveltekit(), wsUpgradePlugin()],
+		server: {
+			watch: {
+				// Photo bytes, test logs, and seeding output sit in the repo.
+				ignored: (watchedPath: string) =>
+					watchedPath.includes('/.media-local/') ||
+					watchedPath.includes('/logs/') ||
+					watchedPath.includes('/seeding/.out/')
+			}
+		},
 		test: {
 			expect: { requireAssertions: true },
 			environment: 'node',

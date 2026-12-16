@@ -55,4 +55,16 @@ test.describe('US-DISC-07 empty results that help instead of a dead end', () => 
 		);
 		expect(serious).toEqual([]);
 	});
+
+	test('a selected area does not become an empty-result constraint', async ({ page }) => {
+		await page.goto('/?near=1&area=rosebank&priceMax=10000');
+		await expect(page.getByTestId('proximity-status')).toHaveText('Near Rosebank');
+		await expect(page.getByTestId('constraining-filters')).not.toContainText('Near me');
+		await expect(page.getByTestId('relaxation-action').getByRole('link')).toContainText(
+			/under r100/i
+		);
+		await page.getByTestId('relaxation-action').getByRole('link').click();
+		await expect(page.getByTestId('proximity-status')).toHaveText('Near Rosebank');
+		await expect(page.locator('article.card').first()).toBeVisible();
+	});
 });

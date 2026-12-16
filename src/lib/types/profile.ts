@@ -19,6 +19,8 @@ export type PublicProfile = {
 	onlineStatus: string | null;
 	availability: { state: 'available' | 'not_available'; setAt: string | null };
 	phone?: string;
+	/** Who can see the phone number when it is present on this view. */
+	phoneVisibleTo?: 'all_visitors' | 'signed_in_seekers';
 	reviews: Array<{
 		id: string;
 		rating: number;
@@ -28,4 +30,5 @@ export type PublicProfile = {
 		isEdited: boolean;
 		providerReply: { body: string } | null;
 	}>;
+	reviewsNextCursor?: string | null;
 };

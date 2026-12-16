@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Card from '$lib/components/Card.svelte';
+	import { formatNotificationDateTime } from '$lib/format-datetime';
 
 	type InAppNotification = {
 		id: string;
@@ -31,7 +32,7 @@
 		<ul class="notification-list" data-testid="in-app-notifications-list">
 			{#each notifications as notification (notification.id)}
 				<li>
-					<Card href={notification.openHref}>
+					<Card href={notification.openHref} reload>
 						<article
 							class="notification-item"
 							data-testid={`in-app-notification-${notification.id}`}
@@ -44,7 +45,7 @@
 								<span class="action-label">{notification.actionLabel}</span>
 							</p>
 							<time class="notification-time" datetime={notification.createdAt}>
-								{new Date(notification.createdAt).toLocaleString()}
+								{formatNotificationDateTime(notification.createdAt)}
 							</time>
 						</article>
 					</Card>
@@ -58,14 +59,14 @@
 	.in-app-notifications {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3);
+		gap: var(--space-md);
 	}
 
 	.title {
-		font-family: var(--font-sans);
-		font-size: var(--text-title-size);
-		font-weight: var(--text-title-weight);
-		line-height: var(--text-title-leading);
+		font-family: var(--font-title-family);
+		font-size: var(--font-title-size);
+		font-weight: var(--font-title-weight);
+		line-height: var(--font-title-line-height);
 		color: var(--color-ink);
 		margin: 0;
 	}
@@ -76,26 +77,26 @@
 		padding: 0;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3);
+		gap: var(--space-md);
 	}
 
 	.notification-item {
-		padding: var(--space-4);
+		padding: var(--space-lg);
 		min-height: 44px;
 	}
 
 	.notification-title {
-		margin: 0 0 var(--space-1);
+		margin: 0 0 var(--space-xs);
 		color: var(--color-ink);
 	}
 
 	.notification-body {
-		margin: 0 0 var(--space-2);
-		color: var(--color-ink-muted);
+		margin: 0 0 var(--space-sm);
+		color: var(--color-stone);
 	}
 
 	.notification-action {
-		margin: 0 0 var(--space-2);
+		margin: 0 0 var(--space-sm);
 		color: var(--color-peach-deep);
 		font-weight: 600;
 	}
@@ -106,15 +107,15 @@
 
 	.notification-time {
 		display: block;
-		font-size: var(--text-label-size);
-		line-height: var(--text-label-leading);
-		color: var(--color-ink-muted);
+		font-size: var(--font-label-size);
+		line-height: var(--font-label-line-height);
+		color: var(--color-stone);
 	}
 
 	.empty {
 		margin: 0;
-		padding: var(--space-4);
-		color: var(--color-ink-muted);
+		padding: var(--space-lg);
+		color: var(--color-stone);
 	}
 
 	@media (prefers-reduced-motion: reduce) {

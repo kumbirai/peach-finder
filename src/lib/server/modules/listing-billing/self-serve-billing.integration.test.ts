@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { withTestDatabase } from '../../db/test-harness';
 import {
 	seedCore,
@@ -7,12 +7,14 @@ import {
 	SEED_DUAL_ROLE_USER_ID
 } from '../../../../../scripts/seed-core';
 import { seedPlatform, loadConfigCache } from '../platform-configuration';
+import { encodeCursor } from '../../shared/api';
 import { asId, newId } from '../../shared/ids';
 import {
 	cancelListingRenewalForOwner,
 	completePaymentMethodForOwner,
 	getBillingHistoryForOwner,
 	getBillingPriceForOwner,
+	getPaidReceiptForOwner,
 	getSelfServeBillingForOwner,
 	initializePaymentMethodForOwner
 } from './index';
@@ -209,6 +211,53 @@ describe('US-BILL-03 self-serve billing integration', () => {
 					'Listing subscription'
 				]);
 			}
+		});
+	});
+	it('paginates same-millisecond invoices and limits receipt access to paid invoices owned by the viewer', async () => {
+		await withTestDatabase(async (db) => {
+			await seedPlatform(db);
+			await seedCore(db);
+			const ownerId = asId<'UserId'>(SEED_DUAL_ROLE_USER_ID);
+			const otherOwnerId = asId<'UserId'>('01900000-0000-7000-8000-000000000001');
+			const [earlierId, tiedId, laterId] = Array.from({ length: 3 }, () =>
+				newId<'InvoiceId'>()
+			).sort();
+			if (!earlierId || !tiedId || !laterId) throw new Error('Missing invoice fixture IDs');
+			await db.execute(sql`
+				insert into listing_billing.invoice
+					(id, provider_profile_id, line_item, amount_cents, status, issued_at)
+				values
+					(${earlierId}::uuid, ${SEED_DUAL_ROLE_PROFILE_ID}::uuid, 'listing', 1234, 'paid', '2026-09-04 12:00:00.123001+00'),
+					(${tiedId}::uuid, ${SEED_DUAL_ROLE_PROFILE_ID}::uuid, 'listing', 2000, 'failed', '2026-09-04 12:00:00.123001+00'),
+					(${laterId}::uuid, ${SEED_DUAL_ROLE_PROFILE_ID}::uuid, 'listing', 3000, 'paid', '2026-09-04 12:00:00.123009+00')
+			`);
+
+			let cursor: string | null = null;
+			for (const expectedId of [laterId, tiedId, earlierId]) {
+				const page = await getBillingHistoryForOwner(db, ownerId, { limit: 1.5, cursor });
+				if (!page.ok) throw new Error('Billing history could not be loaded');
+				expect(page.value.items.map((invoice) => invoice.id)).toEqual([expectedId]);
+				cursor = page.value.nextCursor;
+			}
+			expect(cursor).toBeNull();
+
+			for (const invalid of [
+				encodeCursor({ id: laterId, issuedAt: 'invalid date' }),
+				encodeCursor({ id: 'invalid UUID', issuedAt: '2026-09-04T12:00:00Z' })
+			]) {
+				const recovered = await getBillingHistoryForOwner(db, ownerId, {
+					limit: 1,
+					cursor: invalid
+				});
+				expect(recovered).toMatchObject({ ok: true, value: { items: [{ id: laterId }] } });
+			}
+
+			expect(await getPaidReceiptForOwner(db, ownerId, earlierId)).toMatchObject({
+				id: earlierId,
+				amountCents: 1234
+			});
+			expect(await getPaidReceiptForOwner(db, ownerId, tiedId)).toBeNull();
+			expect(await getPaidReceiptForOwner(db, otherOwnerId, earlierId)).toBeNull();
 		});
 	});
 });

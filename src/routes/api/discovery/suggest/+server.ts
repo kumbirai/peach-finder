@@ -21,6 +21,11 @@ export const GET: RequestHandler = async ({ url, getClientAddress }) => {
 	}
 
 	const q = url.searchParams.get('q') ?? '';
-	const data = await runSuggest(db, q);
+	const data = await runSuggest(
+		db,
+		q,
+		8,
+		url.searchParams.get('kind') === 'area' ? 'area' : undefined
+	);
 	return json(success(data));
 };

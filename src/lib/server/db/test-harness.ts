@@ -15,6 +15,7 @@ export async function withTestDatabase<T>(
 			.withDatabase('peach_finder')
 			.withUsername('postgres')
 			.withPassword('secret')
+			.withStartupTimeout(120_000)
 			.start();
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
@@ -22,7 +23,9 @@ export async function withTestDatabase<T>(
 	}
 
 	process.env.DATABASE_URL = container.getConnectionUri();
-	const sql = postgres(container.getConnectionUri(), { max: 5 });
+	// One connection, so each migration file runs in order on the same session, as the
+	// migrate script does.
+	const sql = postgres(container.getConnectionUri(), { max: 1 });
 	await sql.unsafe(`
 		DO $$
 		BEGIN

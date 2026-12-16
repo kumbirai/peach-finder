@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
 	THREAD_BLOCK_CONFIRM_COPY,
@@ -56,6 +58,17 @@ describe('thread-safety copy', () => {
 				busy: false
 			})
 		).toBe(true);
+	});
+
+	it('keeps report and block clicks inside the menu so the reason form stays open', () => {
+		const source = readFileSync(
+			join(process.cwd(), 'src/lib/components/ThreadSafetyPanel.svelte'),
+			'utf8'
+		);
+		expect(source).toMatch(
+			/onclick=\{\(event\) => \{\s*event\.stopPropagation\(\);\s*choosingReason = true;/
+		);
+		expect(source).toMatch(/event\.stopPropagation\(\);\s*void submitBlock\(\);/);
 	});
 
 	it('resets panel state when the safety menu closes', () => {

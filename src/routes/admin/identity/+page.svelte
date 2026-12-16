@@ -1,23 +1,40 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { tick } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Input from '$lib/components/Input.svelte';
 	import PublicProfileView from '$lib/components/PublicProfileView.svelte';
 	import type { PublicProfile } from '$lib/types/profile';
+	import Avatar from '$lib/components/Avatar.svelte';
+	import Disclosure from '$lib/components/Disclosure.svelte';
 
 	let { data, form } = $props();
 
-	let rejectOpenFor = $state<string | null>(untrack(() => data.rejectCaseId));
+	let dismissedRejectCaseId = $state<string | null>(null);
+	const rejectOpenFor = $derived(
+		data.rejectCaseId && data.rejectCaseId !== dismissedRejectCaseId ? data.rejectCaseId : null
+	);
+	let rejectReason = $state('');
+	let rejectOpener = $state<HTMLElement | null>(null);
 
 	$effect(() => {
-		rejectOpenFor = data.rejectCaseId;
+		const caseId = rejectOpenFor;
+		if (!caseId) return;
+		void tick().then(() => document.getElementById(`reject-${caseId}`)?.focus());
 	});
-	let rejectReason = $state('');
 	let docsNoteFor = $state<string | null>(null);
 	let docPreviewUrls = $state<Record<string, string>>({});
 	let docLoading = $state<string | null>(null);
 	let docError = $state<string | null>(null);
+
+	async function fetchDocUrl(photoId: string, force = false): Promise<string> {
+		if (!force && docPreviewUrls[photoId]) return docPreviewUrls[photoId]!;
+		const res = await fetch(`/admin/api/media/identity-doc-url/${photoId}`);
+		if (!res.ok) throw new Error('Could not open documents.');
+		const body = (await res.json()) as { data: { url: string } };
+		docPreviewUrls = { ...docPreviewUrls, [photoId]: body.data.url };
+		return body.data.url;
+	}
 
 	async function openDocuments(caseId: string, photoIds: string[]) {
 		docsNoteFor = docsNoteFor === caseId ? null : caseId;
@@ -29,17 +46,26 @@
 
 		docLoading = caseId;
 		try {
-			const next: Record<string, string> = { ...docPreviewUrls };
 			for (const photoId of photoIds) {
-				if (next[photoId]) continue;
-				const res = await fetch(`/admin/api/media/identity-doc-url/${photoId}`);
-				if (!res.ok) throw new Error('Could not open documents.');
-				const body = (await res.json()) as { data: { url: string } };
-				next[photoId] = body.data.url;
+				await fetchDocUrl(photoId, true);
 			}
-			docPreviewUrls = next;
 		} catch {
 			docError = 'Could not open documents. Try again in a moment.';
+		} finally {
+			docLoading = null;
+		}
+	}
+
+	async function refreshDocPreview(photoId: string): Promise<void> {
+		docError = null;
+		docLoading = photoId;
+		try {
+			const next = { ...docPreviewUrls };
+			delete next[photoId];
+			docPreviewUrls = next;
+			await fetchDocUrl(photoId, true);
+		} catch {
+			docError = 'This document link expired. We fetched a new link — try again.';
 		} finally {
 			docLoading = null;
 		}
@@ -64,7 +90,7 @@
 		</div>
 	</div>
 
-	{#if form?.message}
+	{#if form?.message && !rejectOpenFor}
 		<p class="form-message" role="alert">{form.message}</p>
 	{/if}
 	{#if docError}
@@ -76,6 +102,7 @@
 			<p class="body admin-empty">Identity queue is empty. Nothing pending review.</p>
 		{:else}
 			{#each data.queue as item (item.caseId)}
+				{@const profile = item.profile as PublicProfile}
 				<article class="queue-row" data-testid="identity-queue-case" data-case-id={item.caseId}>
 					<div class="queue-row__top">
 						<div>
@@ -109,6 +136,7 @@
 												<img
 													src={docPreviewUrls[photoId]}
 													alt={index === 0 ? 'Government ID' : 'Selfie'}
+													onerror={() => void refreshDocPreview(photoId)}
 												/>
 												<figcaption>{index === 0 ? 'ID photo' : 'Selfie'}</figcaption>
 											</figure>
@@ -120,8 +148,27 @@
 					</div>
 
 					<div class="profile-context" data-testid="identity-queue-profile">
-						<h2 class="profile-context__title">Live profile</h2>
-						<PublicProfileView profile={item.profile as PublicProfile} previewMode={true} />
+						<div class="profile-summary" data-testid="identity-profile-summary">
+							<Avatar
+								name={profile.displayName}
+								photoUrl={profile.photos.find((photo) => photo.isPrimary)?.url ??
+									profile.photos[0]?.url ??
+									null}
+								size={56}
+							/>
+							<div>
+								<p class="profile-summary__name">{profile.displayName}</p>
+								<p class="profile-summary__meta">
+									{profile.area?.name ?? 'No area set'} ·
+									{profile.services.length
+										? profile.services.map((service) => service.name).join(', ')
+										: 'No services yet'}
+								</p>
+							</div>
+						</div>
+						<Disclosure summary="Show full profile">
+							<PublicProfileView {profile} previewMode={true} />
+						</Disclosure>
 					</div>
 
 					{#if rejectOpenFor === item.caseId}
@@ -130,10 +177,12 @@
 							method="POST"
 							action="?/reject"
 							use:enhance={() => {
-								return async ({ update }) => {
+								return async ({ result, update }) => {
 									await update();
-									rejectOpenFor = null;
-									rejectReason = '';
+									if (result.type === 'success') {
+										dismissedRejectCaseId = item.caseId;
+										rejectReason = '';
+									}
 								};
 							}}
 						>
@@ -144,23 +193,35 @@
 								label="Rejection reason"
 								placeholder="Reason (required, shown to the provider)"
 								bind:value={rejectReason}
+								error={form?.message ?? ''}
 							/>
 							<div class="queue-row__actions">
-								<Button type="submit" variant="secondary" testId="identity-reject-confirm"
-									>Confirm rejection</Button
+								<Button type="submit" variant="secondary" testId="identity-reject-confirm">
+									Confirm rejection
+								</Button>
+								<Button
+									variant="ghost"
+									href="/admin/identity"
+									onclick={() => rejectOpener?.focus()}
 								>
+									Cancel
+								</Button>
 							</div>
 						</form>
 					{:else}
 						<div class="queue-row__actions">
 							<form method="POST" action="?/approve" use:enhance>
 								<input type="hidden" name="caseId" value={item.caseId} />
-								<Button type="submit" variant="secondary">Approve</Button>
+								<Button type="submit" variant="primary">Approve</Button>
 							</form>
 							<Button
-								variant="ghost"
+								variant="secondary"
 								href={`/admin/identity?reject=${item.caseId}`}
 								testId="identity-reject-open"
+								onclick={(event) => {
+									rejectOpener =
+										event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+								}}
 							>
 								Reject
 							</Button>
@@ -175,6 +236,21 @@
 <style>
 	.admin-panel {
 		padding: 0 var(--space-lg) var(--space-xl);
+	}
+	.profile-summary {
+		display: flex;
+		align-items: center;
+		gap: var(--space-md);
+	}
+	.profile-summary__name {
+		margin: 0;
+		font-weight: 600;
+		color: var(--color-ink);
+	}
+	.profile-summary__meta {
+		margin: 2px 0 0;
+		color: var(--color-stone);
+		font-size: 0.875rem;
 	}
 
 	.admin-panel--top {
@@ -206,7 +282,7 @@
 		background: var(--color-paper);
 		border-radius: var(--radius-md);
 		padding: var(--space-md);
-		box-shadow: var(--shadow-rest);
+		box-shadow: var(--shadow-ambient-rest);
 	}
 
 	.kpi-label {
@@ -237,7 +313,7 @@
 		background: var(--color-paper);
 		border-radius: var(--radius-md);
 		padding: var(--space-md);
-		box-shadow: var(--shadow-rest);
+		box-shadow: var(--shadow-ambient-rest);
 	}
 
 	.queue-row__top {
@@ -302,15 +378,6 @@
 		border-top: 1px solid var(--color-divider);
 	}
 
-	.profile-context__title {
-		font-size: 0.875rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--color-stone);
-		margin: 0 0 var(--space-sm);
-	}
-
 	.doc-grid {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
@@ -339,5 +406,4 @@
 		color: var(--color-error);
 		margin: var(--space-sm) 0;
 	}
-
 </style>

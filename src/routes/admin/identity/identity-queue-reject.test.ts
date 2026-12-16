@@ -8,9 +8,13 @@ describe('identity queue reject deep-link', () => {
 			join(process.cwd(), 'src/routes/admin/identity/+page.server.ts'),
 			'utf8'
 		);
-		const page = readFileSync(join(process.cwd(), 'src/routes/admin/identity/+page.svelte'), 'utf8');
-		expect(server).toContain('rejectCaseId: url.searchParams.get(\'reject\')');
+		const page = readFileSync(
+			join(process.cwd(), 'src/routes/admin/identity/+page.svelte'),
+			'utf8'
+		);
+		expect(server).toContain("rejectCaseId: url.searchParams.get('reject')");
 		expect(page).toContain('href={`/admin/identity?reject=${item.caseId}`}');
-		expect(page).toContain('rejectOpenFor = data.rejectCaseId');
+		expect(page).toContain('data.rejectCaseId && data.rejectCaseId !== dismissedRejectCaseId');
+		expect(page).toContain('{#if rejectOpenFor === item.caseId}');
 	});
 });

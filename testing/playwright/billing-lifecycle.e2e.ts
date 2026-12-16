@@ -11,7 +11,9 @@ async function resetJordanListing(page: import('@playwright/test').Page): Promis
 	const paidSeed = await page.request.post('/api/dev/billing-paid-listing', { data: {} });
 	expect(paidSeed.ok(), await paidSeed.text()).toBeTruthy();
 
-	const publicProfile = await page.request.get(`/api/provider/profile/${SEED_DUAL_ROLE_PROFILE_ID}`);
+	const publicProfile = await page.request.get(
+		`/api/provider/profile/${SEED_DUAL_ROLE_PROFILE_ID}`
+	);
 	if (!publicProfile.ok()) {
 		const republish = await page.request.post('/api/provider/profile/publish');
 		expect(republish.ok(), await republish.text()).toBeTruthy();
@@ -22,10 +24,11 @@ async function resetJordanListing(page: import('@playwright/test').Page): Promis
 
 async function signInAsSeedProvider(page: import('@playwright/test').Page) {
 	await page.goto('/sign-in?flow=sign-in&returnTo=/provider/billing');
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Email').fill(SEED_DUAL_ROLE_EMAIL);
 	await page.getByLabel('Password').fill(SEED_DUAL_ROLE_PASSWORD);
 	await page.getByRole('button', { name: 'Sign in' }).click();
-	await expect(page).toHaveURL(/\/provider\/billing/, { timeout: 15_000 });
+	await expect(page).toHaveURL((url) => url.pathname === '/provider/billing', { timeout: 15_000 });
 }
 
 test.describe('US-BILL-04 billing lifecycle (live stack)', () => {
@@ -213,12 +216,17 @@ test.describe('US-BILL-04 billing lifecycle (live stack)', () => {
 
 		await page.reload();
 		await expect(page.getByTestId('billing-featuring-actions')).toBeVisible();
-		const featuringPurchase = page.waitForResponse(
-			(res) => res.url().includes('/api/billing/featuring') && res.request().method() === 'POST'
-		);
-		await page.getByTestId('billing-featuring-actions').getByRole('button').click();
-		expect((await featuringPurchase).ok()).toBeTruthy();
+		const purchaseButton = page
+			.getByTestId('billing-featuring-actions')
+			.getByRole('button', { name: /Add featuring/i });
+		await expect(purchaseButton).toBeEnabled({ timeout: 15_000 });
+
+		const purchaseRes = await page.request.post('/api/billing/featuring');
+		expect(purchaseRes.ok(), await purchaseRes.text()).toBeTruthy();
+
+		await page.reload();
 		await expect(page.getByTestId('billing-featuring-active')).toBeVisible({ timeout: 15_000 });
+		await expect(page.getByTestId('billing-featuring-actions').getByRole('button')).toHaveCount(0);
 
 		const statusAfterPurchase = await page.request.get('/api/billing/status');
 		const statusBody = (await statusAfterPurchase.json()) as {

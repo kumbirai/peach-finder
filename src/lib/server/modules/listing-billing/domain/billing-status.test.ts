@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-	buildProviderBillingStatusView,
-	formatBillingDate,
-	formatListingPrice
-} from './billing-status';
+import { formatBillingDate } from '../../../../format-datetime';
+import { buildProviderBillingStatusView, formatListingPrice } from './billing-status';
 
 describe('billing-status domain', () => {
 	it('formats billing dates for provider-facing copy', () => {

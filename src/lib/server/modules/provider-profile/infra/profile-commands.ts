@@ -4,6 +4,7 @@ import type { Database, Transaction } from '../../../db';
 import { uploadProfilePhoto } from '../../media-processing';
 import {
 	newId,
+	type ServiceId,
 	type AreaId,
 	type PhotoId,
 	type ProviderProfileId,
@@ -24,6 +25,8 @@ import {
 	serviceTags
 } from './schema';
 import { attachProfilePhoto } from './photo-commands';
+import { matchServiceTag } from '../../../../service-tag-match';
+import { loadTagVocabulary } from './service-tag-vocabulary';
 import { getGalleryReadyCount } from './gallery-count';
 import { refreshSearchProjectionIfPublished } from './refresh-projection';
 
@@ -128,34 +131,152 @@ export async function addService(
 	correlationId: string,
 	now: Date
 ): Promise<Result<{ serviceId: string }, UseCaseError>> {
+	return saveService(db, userId, input, correlationId, now);
+}
+
+export async function saveService(
+	db: Database,
+	userId: UserId,
+	input: ServiceInput,
+	correlationId: string,
+	now: Date,
+	options: {
+		serviceId?: ServiceId;
+		tagIds?: string[];
+		/** Reject the save when the profile would be left with no search tag at all. */
+		requireTag?: boolean;
+	} = {}
+): Promise<Result<{ serviceId: string }, UseCaseError>> {
 	const issues = validateServiceInput(input);
 	if (issues.length > 0) return Err({ kind: 'validation_failed', issues });
 
 	const owned = await requireOwnedProfile(db, userId);
 	if (!owned.ok) return owned;
-
-	const serviceId = newId<'ServiceId'>();
-	await db.transaction(async (tx) => {
-		const existing = await tx
-			.select({ count: sql<number>`count(*)::int` })
-			.from(services)
-			.where(eq(services.providerProfileId, owned.value.profileId));
-		const sortOrder = existing[0]?.count ?? 0;
-
-		await tx.insert(services).values({
-			id: serviceId,
-			providerProfileId: owned.value.profileId,
-			name: input.name.trim(),
-			description: input.description?.trim() || null,
-			durationMinutes: input.durationMinutes,
-			priceCents: input.priceCents,
-			sortOrder
+	const { profileId } = owned.value;
+	const serviceId = options.serviceId ?? newId<'ServiceId'>();
+	// A service is always findable under the tag its name stands for (B-03).
+	const matchedTagId = matchServiceTag(input.name, await loadTagVocabulary(db));
+	if (options.requireTag && !options.tagIds?.length && !matchedTagId) {
+		return Err({
+			kind: 'validation_failed',
+			issues: [
+				{ path: 'tagIds', message: 'Choose at least one search tag so seekers can find you.' }
+			]
 		});
-		await emitProfileUpdated(tx, owned.value.profileId, ['services'], correlationId, now);
-		await refreshSearchProjectionIfPublished(tx, owned.value.profileId, now);
-	});
+	}
+	const fields = {
+		name: input.name.trim(),
+		...(input.description !== undefined ? { description: input.description.trim() || null } : {}),
+		durationMinutes: input.durationMinutes,
+		priceCents: input.priceCents
+	};
 
-	return Ok({ serviceId });
+	return db.transaction(async (tx) => {
+		await tx
+			.select({ id: providerProfiles.id })
+			.from(providerProfiles)
+			.where(eq(providerProfiles.id, profileId))
+			.for('update');
+
+		const tagIds = options.tagIds ? [...new Set(options.tagIds)] : undefined;
+		if (tagIds?.length) {
+			const activeTags = await tx
+				.select({ id: serviceTags.id })
+				.from(serviceTags)
+				.where(and(inArray(serviceTags.id, tagIds), eq(serviceTags.isActive, true)));
+			if (activeTags.length !== tagIds.length) {
+				return Err({ kind: 'not_found', resource: 'service_tag' });
+			}
+		}
+
+		if (options.serviceId) {
+			const [updated] = await tx
+				.update(services)
+				.set(fields)
+				.where(and(eq(services.id, serviceId), eq(services.providerProfileId, profileId)))
+				.returning({ id: services.id });
+			if (!updated) return Err({ kind: 'not_found', resource: 'service' });
+		} else {
+			const [existing] = await tx
+				.select({ count: sql<number>`count(*)::int` })
+				.from(services)
+				.where(eq(services.providerProfileId, profileId));
+			await tx.insert(services).values({
+				...fields,
+				id: serviceId,
+				providerProfileId: profileId,
+				sortOrder: existing?.count ?? 0
+			});
+		}
+
+		if (tagIds) {
+			const linked = matchedTagId && !tagIds.includes(matchedTagId);
+			await replaceServiceTags(tx, profileId, linked ? [...tagIds, matchedTagId] : tagIds);
+		} else if (matchedTagId) {
+			await tx
+				.insert(providerServiceTags)
+				.values({ providerProfileId: profileId, serviceTagId: matchedTagId })
+				.onConflictDoNothing();
+		}
+		await emitProfileUpdated(
+			tx,
+			profileId,
+			tagIds || matchedTagId ? ['services', 'tags'] : ['services'],
+			correlationId,
+			now
+		);
+		await refreshSearchProjectionIfPublished(tx, profileId, now);
+		return Ok({ serviceId });
+	});
+}
+
+async function replaceServiceTags(tx: Transaction, profileId: ProviderProfileId, tagIds: string[]) {
+	await tx.delete(providerServiceTags).where(eq(providerServiceTags.providerProfileId, profileId));
+	if (tagIds.length) {
+		await tx.insert(providerServiceTags).values(
+			tagIds.map((tagId) => ({
+				providerProfileId: profileId,
+				serviceTagId: tagId
+			}))
+		);
+	}
+}
+
+/**
+ * Adds the search tag one of the provider's services already stands for, e.g. from the
+ * dashboard's "You offer this but haven't tagged it" signal (B-03).
+ */
+export async function linkMatchedServiceTag(
+	db: Database,
+	userId: UserId,
+	tagId: string,
+	correlationId: string,
+	now: Date
+): Promise<Result<void, UseCaseError>> {
+	const owned = await requireOwnedProfile(db, userId);
+	if (!owned.ok) return owned;
+	const { profileId } = owned.value;
+
+	const [vocabulary, serviceNames] = await Promise.all([
+		loadTagVocabulary(db),
+		db
+			.select({ name: services.name })
+			.from(services)
+			.where(eq(services.providerProfileId, profileId))
+	]);
+	if (!serviceNames.some((service) => matchServiceTag(service.name, vocabulary) === tagId)) {
+		return Err({ kind: 'not_found', resource: 'service_tag' });
+	}
+
+	await db.transaction(async (tx) => {
+		await tx
+			.insert(providerServiceTags)
+			.values({ providerProfileId: profileId, serviceTagId: tagId })
+			.onConflictDoNothing();
+		await emitProfileUpdated(tx, profileId, ['tags'], correlationId, now);
+		await refreshSearchProjectionIfPublished(tx, profileId, now);
+	});
+	return Ok(undefined);
 }
 
 export async function setLanguages(
@@ -226,15 +347,7 @@ export async function setServiceTags(
 	}
 
 	await db.transaction(async (tx) => {
-		await tx
-			.delete(providerServiceTags)
-			.where(eq(providerServiceTags.providerProfileId, owned.value.profileId));
-		for (const tagId of tagIds) {
-			await tx.insert(providerServiceTags).values({
-				providerProfileId: owned.value.profileId,
-				serviceTagId: tagId
-			});
-		}
+		await replaceServiceTags(tx, owned.value.profileId, tagIds);
 		await emitProfileUpdated(tx, owned.value.profileId, ['tags'], correlationId, now);
 		await refreshSearchProjectionIfPublished(tx, owned.value.profileId, now);
 	});

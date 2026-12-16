@@ -4,7 +4,8 @@ import { writeAudit } from '../../../shared/audit';
 import type { ModerationActionId, ProviderProfileId, ReportId, UserId } from '../../../shared/ids';
 import { Err, Ok, type Result, type UseCaseError } from '../../../shared/result';
 import { getOwnedProfileIdDb, getProfileOwnerIdDb } from '../../provider-profile';
-import type { ModerationActionKind } from '../domain/moderation-actions';
+import { getReviewReportContext } from '../../provider-reviews';
+import { actionsForReportTarget, type ModerationActionKind } from '../domain/moderation-actions';
 import {
 	removePhoto,
 	removeReview,
@@ -111,13 +112,8 @@ async function resolveProviderProfileForReport(
 		return Ok(open.targetId as ProviderProfileId);
 	}
 	if (open.targetType === 'review') {
-		const { reviews } = await import('../../provider-reviews/infra/schema');
-		const rows = await db
-			.select({ providerProfileId: reviews.providerProfileId })
-			.from(reviews)
-			.where(eq(reviews.id, open.targetId))
-			.limit(1);
-		const profileId = rows[0]?.providerProfileId;
+		const review = await getReviewReportContext(db, open.targetId as never);
+		const profileId = review?.providerProfileId;
 		if (!profileId) return Err({ kind: 'not_found', resource: 'provider_profile' });
 		return Ok(profileId as ProviderProfileId);
 	}
@@ -177,6 +173,13 @@ async function runModerationForReport(
 		correlationId: input.correlationId,
 		now: input.now
 	};
+
+	const target = input.open.targetType;
+	if (target === 'profile' || target === 'review' || target === 'photo' || target === 'thread') {
+		if (!actionsForReportTarget(target).includes(input.action)) {
+			return Err(validationIssue('action', 'That action does not apply to this report.'));
+		}
+	}
 
 	switch (input.action) {
 		case 'remove_photo':

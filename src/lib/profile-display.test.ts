@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+	displayNameInitials,
 	formatOnlineStatus,
+	formatPhoneContactExplanation,
 	formatRatingLabel,
 	formatResponseTime,
 	formatReviewDate,
@@ -8,6 +10,18 @@ import {
 } from './profile-display';
 
 describe('profile-display', () => {
+	it('formats phone contact explanations by audience', () => {
+		expect(formatPhoneContactExplanation('Amara', 'all_visitors')).toContain(
+			'people browsing Peach Finder'
+		);
+		expect(formatPhoneContactExplanation('Amara', 'signed_in_seekers')).toContain(
+			'signed-in Peach Finder accounts'
+		);
+		expect(formatPhoneContactExplanation('Amara', 'signed_in_seekers')).toContain(
+			'Visitors without an account'
+		);
+	});
+
 	it('formats rating labels', () => {
 		expect(formatRatingLabel({ state: 'new' })).toBe('New');
 		expect(formatRatingLabel({ average: 4.9, count: 128 })).toBe('4.9 (128 reviews)');
@@ -33,5 +47,20 @@ describe('profile-display', () => {
 
 	it('abbreviates reviewer names for privacy', () => {
 		expect(reviewerInitialName('Naledi Mokoena')).toBe('Naledi M.');
+	});
+});
+
+describe('displayNameInitials', () => {
+	it.each([
+		['Amara T.', 'AT'],
+		['Dr. Thabo Nkosi', 'TN'],
+		['Mary-Jane', 'M'],
+		['  naledi  ', 'N'],
+		['Prof Zanele van der Merwe', 'ZM'],
+		['Élise Botha', 'ÉB'],
+		['Dr.', '?'],
+		['', '?']
+	])('%s → %s', (name, expected) => {
+		expect(displayNameInitials(name)).toBe(expected);
 	});
 });

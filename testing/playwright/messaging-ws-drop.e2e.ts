@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { waitForAppReady } from './app-ready';
 import {
 	SEED_DUAL_ROLE_EMAIL,
 	SEED_DUAL_ROLE_PASSWORD,
@@ -9,13 +10,14 @@ async function registerAndVerifySeeker(
 	page: import('@playwright/test').Page,
 	email: string
 ): Promise<void> {
-	await page.goto('/sign-in?returnTo=/profile');
+	await page.goto('/sign-in?flow=sign-up&returnTo=/profile');
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Your name').fill('Ws Drop Seeker');
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill('password123');
 	await page.locator('input[name="acceptedTerms"]').check();
 	await page.getByRole('button', { name: 'Create account' }).click();
-	await expect(page).toHaveURL(/\/profile/, { timeout: 15_000 });
+	await expect(page).toHaveURL((url) => url.pathname === '/profile', { timeout: 15_000 });
 	let tokenRes = await page.request.post('/api/dev/verification-token', { data: { email } });
 	if (!tokenRes.ok()) {
 		await page.waitForTimeout(400);
@@ -24,7 +26,7 @@ async function registerAndVerifySeeker(
 	const { data } = (await tokenRes.json()) as { data: { token: string } };
 	await page.goto(`/verify-email?token=${data.token}&returnTo=/profile`);
 	await page.getByRole('button', { name: 'Verify email' }).click();
-	await expect(page).toHaveURL(/\/profile/, { timeout: 15_000 });
+	await expect(page).toHaveURL((url) => url.pathname === '/profile', { timeout: 15_000 });
 }
 
 test.describe('LLD §2.5 WS drop poll fallback without duplicates', () => {
@@ -44,9 +46,7 @@ test.describe('LLD §2.5 WS drop poll fallback without duplicates', () => {
 					sockets.push(this);
 				}
 			} as typeof WebSocket;
-			(
-				window as Window & { __pfCloseSockets?: () => void }
-			).__pfCloseSockets = () => {
+			(window as Window & { __pfCloseSockets?: () => void }).__pfCloseSockets = () => {
 				for (const socket of sockets) socket.close();
 			};
 		});
@@ -54,17 +54,22 @@ test.describe('LLD §2.5 WS drop poll fallback without duplicates', () => {
 		const email = `ws-drop-${Date.now()}@example.com`;
 		await registerAndVerifySeeker(seekerPage, email);
 		await providerPage.goto('/sign-in?flow=sign-in&returnTo=/profile');
+		await providerPage.locator('form[data-form-ready="true"]').waitFor();
 		await providerPage.getByLabel('Email').fill(SEED_DUAL_ROLE_EMAIL);
 		await providerPage.getByLabel('Password').fill(SEED_DUAL_ROLE_PASSWORD);
 		await providerPage.getByRole('button', { name: 'Sign in' }).click();
-		await expect(providerPage).toHaveURL(/\/profile/, { timeout: 15_000 });
+		await expect(providerPage).toHaveURL((url) => url.pathname === '/profile', { timeout: 15_000 });
 
 		await seekerPage.goto(`/provider/${SEED_DUAL_ROLE_PROFILE_ID}`);
+		await waitForAppReady(seekerPage);
 		await seekerPage
 			.getByRole('group', { name: 'Contact actions' })
 			.getByRole('link', { name: /^Message / })
 			.click();
-		await seekerPage.getByLabel('Your message').fill('Before drop');
+		await seekerPage.locator('form.composer[data-composer-ready="true"]').waitFor();
+		const message = seekerPage.getByLabel('Your message');
+		await message.fill('Before drop');
+		await expect(message).toHaveValue('Before drop');
 		await seekerPage.getByRole('button', { name: 'Send message' }).click();
 		await expect(seekerPage).toHaveURL(/\/messages\/[0-9a-f-]{36}/, { timeout: 15_000 });
 		const threadId = seekerPage.url().split('/messages/')[1]!;

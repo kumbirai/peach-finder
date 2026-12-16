@@ -16,8 +16,8 @@ export function isUniqueConstraintViolation(error: unknown): boolean {
 function hasPostgresUniqueCode(value: unknown): boolean {
 	return Boolean(
 		value &&
-			typeof value === 'object' &&
-			'code' in value &&
-			(value as { code?: string }).code === '23505'
+		typeof value === 'object' &&
+		'code' in value &&
+		(value as { code?: string }).code === '23505'
 	);
 }

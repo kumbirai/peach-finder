@@ -1,6 +1,5 @@
 <script lang="ts">
 	import Button from '$lib/components/Button.svelte';
-	import Navigation from '$lib/components/Navigation.svelte';
 	import ReviewComposeForm from '$lib/components/ReviewComposeForm.svelte';
 	import type { OwnReviewDto } from '$lib/server/modules/provider-reviews';
 	import { onMount, untrack } from 'svelte';
@@ -155,8 +154,6 @@
 <svelte:head>
 	<title>Review {data.displayName} — Peach Finder</title>
 </svelte:head>
-
-<Navigation current="search" />
 
 <main class="page">
 	<header class="page-header">

@@ -273,6 +273,38 @@ export async function isEmailVerified(db: Database, userId: UserId): Promise<boo
 	return rows[0]?.emailVerifiedAt != null;
 }
 
+/** Send a fresh link when the account is still unverified. Missing accounts get the same success. */
+export async function requestFreshVerificationEmail(
+	db: Database,
+	email: string,
+	now: Date
+): Promise<Result<{ sent: true }, UseCaseError>> {
+	const emailErr = validateEmail(email);
+	if (emailErr)
+		return Err({ kind: 'validation_failed', issues: [{ path: 'email', message: emailErr }] });
+
+	const normalizedEmail = email.trim().toLowerCase();
+	const userId = await findUserIdByEmail(db, normalizedEmail);
+	if (!userId || (await isEmailVerified(db, userId))) return Ok({ sent: true });
+
+	const rawToken = newEmailVerificationToken();
+	await db.insert(emailVerificationTokens).values({
+		id: newId(),
+		userId,
+		email: normalizedEmail,
+		tokenHash: hashToken(rawToken),
+		purpose: 'register',
+		expiresAt: new Date(now.getTime() + EMAIL_VERIFY_TTL_MS)
+	});
+	storeDevVerificationToken(normalizedEmail, rawToken);
+	await sendIdentityLinkEmail({
+		to: normalizedEmail,
+		subject: 'Verify your Peach Finder email',
+		path: `/verify-email?token=${rawToken}`
+	});
+	return Ok({ sent: true });
+}
+
 export async function devVerifyEmailByAddress(
 	db: Database,
 	email: string,

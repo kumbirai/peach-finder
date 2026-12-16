@@ -1,10 +1,14 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { formatRand } from '$lib/format-rand';
+	import { matchServiceTag } from '$lib/service-tag-match';
+	import { ONBOARDING_STEP_LABELS, type OnboardingStep } from '$lib/onboarding-steps';
+	import { viewportBand } from '$lib/journey-metrics';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { enhance } from '$app/forms';
 	import Button from '$lib/components/Button.svelte';
 	import Chip from '$lib/components/Chip.svelte';
 	import LegalDocumentLinks from '$lib/components/LegalDocumentLinks.svelte';
-	import Navigation from '$lib/components/Navigation.svelte';
 	import OnboardingStepper from '$lib/components/onboarding/OnboardingStepper.svelte';
 	import PhotoUploader from '$lib/components/onboarding/PhotoUploader.svelte';
 	import StepTip from '$lib/components/onboarding/StepTip.svelte';
@@ -12,7 +16,6 @@
 
 	const INTRO_LIMIT = 600;
 
-	type OnboardingStep = 'photos' | 'intro' | 'services' | 'languages' | 'area' | 'publish';
 	type AreaOption = { id: string; name: string };
 	type LanguageOption = { code: string; name: string };
 	type TagOption = { id: string; name: string; slug: string };
@@ -27,19 +30,30 @@
 				areaId: string | null;
 				areaName: string | null;
 				readiness: { ready: boolean };
+				publishState: string;
 				onboarding: {
 					steps: Array<{ step: OnboardingStep; complete: boolean }>;
 				};
 				photos: Array<{ id: string; photoId: string; isPrimary: boolean; cardUrl: string }>;
 				services: Array<{
+					id: string;
 					name: string;
 					durationMinutes: number;
 					priceCents: number;
+					matchedTagId: string | null;
+					missingSearchTag: boolean;
 				}>;
 				languageCodes: string[];
 				selectedTagIds: string[];
 			};
 			activeStep: OnboardingStep;
+			editing: boolean;
+			selectedService: {
+				id: string;
+				name: string;
+				durationMinutes: number;
+				priceCents: number;
+			} | null;
 			missingSummary: string;
 			proposalFlash: string | null;
 			areas: AreaOption[];
@@ -52,15 +66,22 @@
 			message?: string;
 			proposalMessage?: string;
 			proposalName?: string;
+			codes?: string[];
+			serviceDraft?: { name: string; duration: string; price: string; tagIds: string[] };
 		};
 	} = $props();
 
+	let viewportWidth = $state<number>();
+	let formReady = $state(false);
+
+	onMount(() => {
+		formReady = true;
+	});
 	let activeStep = $derived(data.activeStep);
 	let introValue = $state('');
 	let serviceName = $state('');
-	let durationMinutes = $state('60');
-	let priceRands = $state('');
-	let selectedAreaId = $state('');
+	let durationMinutes = $state<number | undefined>(60);
+	let priceRands = $state<number | undefined>();
 	let selectedTags = $state<string[]>([]);
 	let proposedTag = $state('');
 	let proposalMessage = $state<string | null>(null);
@@ -80,11 +101,13 @@
 		if (activeStep === 'intro') {
 			introValue = data.profile.intro ?? '';
 		}
-		if (activeStep === 'area') {
-			selectedAreaId = data.profile.areaId ?? data.areas[0]?.id ?? '';
-		}
 		if (activeStep === 'services') {
-			selectedTags = [...data.profile.selectedTagIds];
+			const service = data.selectedService;
+			const draft = form?.serviceDraft;
+			serviceName = draft?.name ?? service?.name ?? '';
+			durationMinutes = draft ? Number(draft.duration) : (service?.durationMinutes ?? 60);
+			priceRands = draft ? Number(draft.price) : service ? service.priceCents / 100 : undefined;
+			selectedTags = [...(draft?.tagIds ?? data.profile.selectedTagIds)];
 		}
 	});
 
@@ -95,11 +118,51 @@
 		activeStep === 'intro' ? introValue.length : (data.profile.intro ?? '').length
 	);
 
+	/** A published provider has nothing left to set up; the wizard would only offer to re-publish (P-03). */
+	const isLive = $derived(data.profile.publishState === 'published' && !data.editing);
+	const heading = $derived(
+		isLive
+			? 'Your profile is live'
+			: data.editing
+				? ({ services: 'Edit services and prices', languages: 'Edit languages', area: 'Edit area' }[
+						activeStep as 'services' | 'languages' | 'area'
+					] ?? 'Edit profile')
+				: 'Set up your profile'
+	);
+	const tagNames = $derived(new Map(data.serviceTags.map((tag) => [tag.id, tag.name])));
+	const matchedTagId = $derived(
+		matchServiceTag(serviceName, { tags: data.serviceTags, synonyms: [] })
+	);
+	let autoSelectedTagId: string | null = null;
+	// Typing a service name that is also a tag selects that tag once; the provider can still
+	// deselect it (B-03).
+	$effect(() => {
+		const id = matchedTagId;
+		if (!id || id === autoSelectedTagId) return;
+		autoSelectedTagId = id;
+		if (!selectedTags.includes(id)) selectedTags = [...selectedTags, id];
+	});
+	const needsTag = $derived(selectedTags.length === 0);
+
+	function actionHref(action: string): string {
+		const params = new URLSearchParams({
+			step: activeStep,
+			...(data.editing ? { edit: '1' } : {}),
+			...(data.selectedService ? { service: data.selectedService.id } : {})
+		});
+		return `?/${action}&${params}`;
+	}
+
+	function goBackToEditor() {
+		return goto('/provider/profile/edit');
+	}
+
 	function selectStep(step: OnboardingStep) {
 		goto(`/provider/onboarding?step=${step}`);
 	}
 
 	function goBack() {
+		if (data.editing) return goBackToEditor();
 		const index = data.profile.onboarding.steps.findIndex((s) => s.step === activeStep);
 		if (index > 0) {
 			const prior = data.profile.onboarding.steps[index - 1];
@@ -113,287 +176,402 @@
 			: [...selectedTags, id];
 	}
 
-	function formatPrice(cents: number): string {
-		return `R${(cents / 100).toFixed(0)}`;
-	}
-
 	async function refreshProfile() {
-		await invalidateAll();
+		if (activeStep === 'photos' && !new URLSearchParams(window.location.search).has('step')) {
+			await goto('/provider/onboarding?step=photos', {
+				replaceState: true,
+				invalidateAll: true,
+				noScroll: true,
+				keepFocus: true
+			});
+		} else {
+			await invalidateAll();
+		}
 	}
 </script>
 
+<svelte:window bind:innerWidth={viewportWidth} />
+
 <svelte:head>
-	<title>Set up your profile — Peach Finder</title>
+	<title>{heading} · Peach Finder</title>
 </svelte:head>
 
-<Navigation current="provider" />
+<main class="page" data-form-ready={formReady ? 'true' : undefined}>
+	<h1 class="display">{heading}</h1>
+	{#if isLive}
+		<p class="body intro">Seekers can find and message you. Edit any part of it at any time.</p>
+	{:else if data.editing}
+		<p class="body intro">Save your changes to update your listing.</p>
+	{:else}
+		<p class="body intro essentials-progress">
+			{completedEssentials} of 5 essentials complete. Pick up where you left off — your progress is saved.
+		</p>
 
-<main class="page">
-	<h1 class="display">Set up your profile</h1>
-	<p class="body intro">
-		{completedEssentials} of 5 essentials complete. Pick up where you left off — your progress is saved.
-	</p>
-
-	<div class="progress-track" aria-hidden="true">
-		<div class="progress-fill" style:width={`${(completedEssentials / 5) * 100}%`}></div>
-	</div>
-
-	<div class="onboarding-shell">
-		<OnboardingStepper
-			steps={data.profile.onboarding.steps}
-			currentStep={activeStep}
-			onSelect={selectStep}
-		/>
-
-		<div class="step-content">
-			{#if form?.message}
-				<p class="form-error" role="alert">{form.message}</p>
+		<div class="progress-track" aria-hidden="true">
+			<div class="progress-fill" style:width={`${(completedEssentials / 5) * 100}%`}></div>
+		</div>
+	{/if}
+	{#if isLive}
+		<section
+			class="live-summary"
+			aria-label="Profile summary"
+			data-testid="onboarding-live-summary"
+		>
+			<ul class="live-summary__list">
+				{#each data.profile.onboarding.steps.filter((entry) => entry.step !== 'publish') as entry (entry.step)}
+					<li class:complete={entry.complete}>
+						<span aria-hidden="true">{entry.complete ? '✓' : '○'}</span>
+						{ONBOARDING_STEP_LABELS[entry.step]}
+						<span class="visually-hidden">{entry.complete ? 'complete' : 'missing'}</span>
+					</li>
+				{/each}
+			</ul>
+			<div class="onboarding-actions">
+				<a class="back-link" href="/provider/dashboard">Dashboard</a>
+				<Button variant="primary" href="/provider/profile/edit">Edit profile</Button>
+			</div>
+		</section>
+	{:else}
+		<div class="onboarding-shell">
+			{#if !data.editing}
+				<OnboardingStepper
+					steps={data.profile.onboarding.steps}
+					currentStep={activeStep}
+					onSelect={selectStep}
+				/>
 			{/if}
-
-			{#if activeStep === 'photos'}
-				<h2 class="headline step-title">Add your photos</h2>
-				<StepTip>
-					Profiles with 3 or more photos get noticeably more messages. Use good natural light, no
-					filters, and show your actual treatment space — it is what makes a seeker comfortable
-					messaging first.
-				</StepTip>
-				<PhotoUploader photos={data.profile.photos} onUploaded={refreshProfile} />
-				<div class="onboarding-actions">
-					<span></span>
-					{#if data.profile.photos.length > 0}
-						<Button variant="primary" href="/provider/onboarding?step=intro">Continue</Button>
-					{/if}
-				</div>
-			{:else if activeStep === 'intro'}
-				<h2 class="headline step-title">Write your introduction</h2>
-				<StepTip>
-					Mention your specialties and what a session with you feels like. "8 years treating sports
-					injuries, calm and focused sessions" tells a seeker more than "experienced and
-					professional."
-				</StepTip>
-				<form method="POST" action="?/saveIntro" class="step-form">
-					<label class="field-label" for="introField">Short introduction</label>
-					<textarea
-						class="field-textarea"
-						id="introField"
-						name="intro"
-						maxlength={INTRO_LIMIT}
-						bind:value={introValue}
-						required></textarea>
-					<div class="char-counter label" aria-live="polite">
-						<span>{introLength}</span> / {INTRO_LIMIT}
-					</div>
-					{#if form?.issues}
-						{#each form.issues as issue (issue.path)}
-							<p class="form-error" role="alert">{issue.message}</p>
-						{/each}
-					{/if}
-					<div class="onboarding-actions">
-						<Button variant="ghost" type="button" onclick={goBack}>Back</Button>
-						<Button variant="primary" type="submit">Continue</Button>
-					</div>
-				</form>
-			{:else if activeStep === 'services'}
-				<h2 class="headline step-title">Add your services</h2>
-				<StepTip>
-					Each service needs a duration and a price so seekers can compare at a glance. You need at
-					least one to publish.
-				</StepTip>
-				{#if data.profile.services.length > 0}
-					<ul class="saved-services">
-						{#each data.profile.services as service (service.name)}
-							<li class="body">
-								{service.name} — {service.durationMinutes} min — {formatPrice(service.priceCents)}
-							</li>
-						{/each}
-					</ul>
+			<div class="step-content">
+				{#if form?.message}
+					<p class="form-error" role="alert">{form.message}</p>
 				{/if}
-				<form id="saveServiceForm" method="POST" action="?/saveService" class="step-form">
-					<div class="service-row">
-						<div>
-							<label class="field-label" for="serviceName">Service name</label>
-							<input
-								class="field-input"
-								id="serviceName"
-								name="name"
-								bind:value={serviceName}
-								required
-							/>
-						</div>
-						<div>
-							<label class="field-label" for="durationMinutes">Duration (minutes)</label>
-							<input
-								class="field-input"
-								id="durationMinutes"
-								name="durationMinutes"
-								type="number"
-								min="1"
-								max="600"
-								bind:value={durationMinutes}
-								required
-							/>
-						</div>
-						<div>
-							<label class="field-label" for="priceRands">Price (Rands)</label>
-							<input
-								class="field-input"
-								id="priceRands"
-								name="priceRands"
-								type="number"
-								min="0"
-								step="1"
-								bind:value={priceRands}
-								required
-							/>
-						</div>
-					</div>
-					<p class="field-label">Service tags</p>
-					<div class="chip-row">
-						{#each data.serviceTags as tag (tag.id)}
-							<Chip selected={selectedTags.includes(tag.id)} onclick={() => toggleTag(tag.id)}>
-								{tag.name}
-							</Chip>
-						{/each}
-					</div>
-					{#each selectedTags as tagId (tagId)}
-						<input type="hidden" name="tagIds" value={tagId} />
-					{/each}
-				</form>
-				<form method="POST" action="?/proposeTag" class="proposal-form" use:enhance>
-					<div class="proposal-row">
-						<label class="field-label" for="proposedTag">Missing a tag?</label>
-						<div class="proposal-input-row">
-							<input
-								class="field-input"
-								id="proposedTag"
-								name="name"
-								placeholder="Propose a new tag"
-								bind:value={proposedTag}
-								maxlength="60"
-							/>
-							<Button variant="secondary" type="submit">Propose</Button>
-						</div>
-						{#if data.proposalFlash || proposalMessage}
-							<p class="proposal-note body" role="status">
-								{data.proposalFlash ?? proposalMessage}
-							</p>
+
+				{#if activeStep === 'photos'}
+					<h2 class="headline step-title">Add your photos</h2>
+					<StepTip>
+						Profiles with 3 or more photos get noticeably more messages. Use good natural light, no
+						filters, and show your actual treatment space — it is what makes a seeker comfortable
+						messaging first.
+					</StepTip>
+					<PhotoUploader photos={data.profile.photos} onUploaded={refreshProfile} />
+					<div class="onboarding-actions">
+						<span></span>
+						{#if data.profile.photos.length > 0}
+							<Button variant="primary" href="/provider/onboarding?step=intro">Continue</Button>
 						{/if}
 					</div>
-				</form>
-				<div class="onboarding-actions">
-					<Button variant="ghost" type="button" onclick={goBack}>Back</Button>
-					<Button variant="primary" type="submit" form="saveServiceForm">Continue</Button>
-				</div>
-			{:else if activeStep === 'languages'}
-				<h2 class="headline step-title">Languages you speak</h2>
-				<StepTip>
-					Seekers can filter and search by language, so this directly affects who finds you.
-				</StepTip>
-				<form method="POST" action="?/saveLanguages" class="step-form">
-					<div class="chip-row">
-						{#each data.languages as lang (lang.code)}
-							<label class="chip chip-selectable">
-								<input
-									type="checkbox"
-									class="chip-input"
-									name="codes"
-									value={lang.code}
-									checked={data.profile.languageCodes.includes(lang.code)}
-									aria-label={lang.name}
-								/>
-								{lang.name}
-							</label>
-						{/each}
-					</div>
-					<div class="onboarding-actions">
-						<Button variant="ghost" type="button" onclick={goBack}>Back</Button>
-						<Button variant="primary" type="submit">Continue</Button>
-					</div>
-				</form>
-			{:else if activeStep === 'area'}
-				<h2 class="headline step-title">Confirm your general area</h2>
-				<StepTip>
-					Only your general suburb or area is ever shown publicly. Your exact address is never
-					displayed or stored for display — you share precise directions yourself, in messaging,
-					once you have agreed to see someone.
-				</StepTip>
-				<form method="POST" action="?/saveArea" class="step-form">
-					<label class="field-label" for="areaField">General area / suburb</label>
-					<select
-						class="field-input"
-						id="areaField"
-						name="areaId"
-						bind:value={selectedAreaId}
-						required
-					>
-						{#each data.areas as area (area.id)}
-							<option value={area.id}>{area.name}</option>
-						{/each}
-					</select>
-					<div class="onboarding-actions">
-						<Button variant="ghost" type="button" onclick={goBack}>Back</Button>
-						<Button variant="primary" type="submit">Continue</Button>
-					</div>
-				</form>
-			{:else if activeStep === 'publish'}
-				<h2 class="headline step-title">Review and publish</h2>
-				<div class="review-row">
-					<span class="label">Photos</span>
-					<span class="body value">{data.profile.photos.length} added</span>
-				</div>
-				<div class="review-row">
-					<span class="label">Introduction</span>
-					<span class="body value">{introLength} / {INTRO_LIMIT} characters</span>
-				</div>
-				<div class="review-row">
-					<span class="label">Services</span>
-					<span class="body value">{data.profile.services.length} added</span>
-				</div>
-				<div class="review-row">
-					<span class="label">Languages</span>
-					<span class="body value">
-						{data.languages
-							.filter((l) => data.profile.languageCodes.includes(l.code))
-							.map((l) => l.name)
-							.join(', ') || 'None yet'}
-					</span>
-				</div>
-				<div class="review-row">
-					<span class="label">Area</span>
-					<span class="body value">{data.profile.areaName ?? 'Not set'}</span>
-				</div>
-				{#if !data.profile.readiness.ready}
-					<p class="readiness-blocked body" role="status">
-						Publish is blocked until you complete: {data.missingSummary}.
-					</p>
-				{/if}
-				<StepTip>
-					{RESPONSE_TIME_DISCLOSURE_ONBOARDING}
-				</StepTip>
-				<StepTip>
-					Your profile goes live immediately when you publish — there is no review step. You can
-					unpublish it yourself at any time, with no data lost.
-				</StepTip>
-				<div class="onboarding-actions">
-					<Button variant="ghost" type="button" onclick={goBack}>Back</Button>
-					{#if data.profile.readiness.ready}
-						<form method="POST" action="?/publish" class="publish-form">
-							<Button variant="primary" type="submit">Publish</Button>
-						</form>
-					{:else}
-						<Button variant="primary" disabled>Complete essentials first</Button>
+				{:else if activeStep === 'intro'}
+					<h2 class="headline step-title">Write your introduction</h2>
+					<StepTip>
+						Mention your specialties and what a session with you feels like. "8 years treating
+						sports injuries, calm and focused sessions" tells a seeker more than "experienced and
+						professional."
+					</StepTip>
+					<form method="POST" action="?/saveIntro" class="step-form">
+						<label class="field-label" for="introField">Short introduction</label>
+						<textarea
+							class="field-textarea"
+							id="introField"
+							name="intro"
+							maxlength={INTRO_LIMIT}
+							bind:value={introValue}
+							required></textarea>
+						<div class="char-counter label" aria-live="polite">
+							<span>{introLength}</span> / {INTRO_LIMIT}
+						</div>
+						{#if form?.issues}
+							{#each form.issues as issue (issue.path)}
+								<p class="form-error" role="alert">{issue.message}</p>
+							{/each}
+						{/if}
+						<div class="onboarding-actions">
+							<Button variant="ghost" type="button" onclick={goBack}>Back</Button>
+							<Button variant="primary" type="submit">
+								{data.editing ? 'Save changes' : 'Continue'}
+							</Button>
+						</div>
+					</form>
+				{:else if activeStep === 'services'}
+					<h2 class="headline step-title">
+						{data.selectedService ? 'Update service' : 'Add a service'}
+					</h2>
+					<StepTip>
+						Each service needs a duration and a price so seekers can compare at a glance.
+						{#if !data.editing}You need at least one to publish.{/if}
+					</StepTip>
+					{#if data.profile.services.length > 0}
+						<ul class="saved-services">
+							{#each data.profile.services as service (service.id)}
+								<li class="saved-service">
+									<span class="saved-service__summary">
+										{service.name} · {service.durationMinutes} min · {formatRand(
+											service.priceCents
+										)}
+									</span>
+									{#if service.matchedTagId && !service.missingSearchTag}
+										<span class="saved-service__tag">
+											Search tag: {tagNames.get(service.matchedTagId)}
+										</span>
+									{:else if service.missingSearchTag && service.matchedTagId}
+										<form
+											method="POST"
+											action={actionHref('linkServiceTag')}
+											class="saved-service__warning"
+											use:enhance
+										>
+											<input type="hidden" name="tagId" value={service.matchedTagId} />
+											<span role="note">
+												Not tagged yet — seekers searching “{tagNames.get(service.matchedTagId)}”
+												won't find you.
+											</span>
+											<Button variant="secondary" type="submit">Add tag</Button>
+										</form>
+									{/if}
+									{#if data.editing}
+										<a
+											class="text-link"
+											href={`/provider/onboarding?step=services&edit=1&service=${service.id}`}
+											aria-label={`Edit ${service.name}`}
+										>
+											Edit
+										</a>
+									{/if}
+								</li>
+							{/each}
+						</ul>
 					{/if}
-				</div>
-			{/if}
+					<form
+						id="saveServiceForm"
+						method="POST"
+						action={actionHref('saveService')}
+						class="step-form"
+					>
+						{#if data.selectedService}
+							<input type="hidden" name="serviceId" value={data.selectedService.id} />
+						{/if}
+						<div class="service-row">
+							<div>
+								<label class="field-label" for="serviceName">Service name</label>
+								<input
+									class="field-input"
+									id="serviceName"
+									name="name"
+									bind:value={serviceName}
+									required
+								/>
+							</div>
+							<div>
+								<label class="field-label" for="durationMinutes">Duration (minutes)</label>
+								<input
+									class="field-input"
+									id="durationMinutes"
+									name="durationMinutes"
+									type="number"
+									min="1"
+									max="600"
+									bind:value={durationMinutes}
+									required
+								/>
+							</div>
+							<div>
+								<label class="field-label" for="priceRands">Price (Rands)</label>
+								<input
+									class="field-input"
+									id="priceRands"
+									name="priceRands"
+									type="number"
+									min="0"
+									step="0.01"
+									bind:value={priceRands}
+									required
+								/>
+							</div>
+						</div>
+						<p class="field-label" id="serviceTagsLabel">Search tags</p>
+						<p class="body" id="serviceTagsHint">
+							Seekers find you through these tags. Pick at least one that describes this service.
+						</p>
+						<div
+							class="chip-row"
+							role="group"
+							aria-labelledby="serviceTagsLabel"
+							aria-describedby="serviceTagsHint"
+						>
+							{#each data.serviceTags as tag (tag.id)}
+								<Chip selected={selectedTags.includes(tag.id)} onclick={() => toggleTag(tag.id)}>
+									{tag.name}
+								</Chip>
+							{/each}
+						</div>
+						{#each selectedTags as tagId (tagId)}
+							<input type="hidden" name="tagIds" value={tagId} />
+						{/each}
+					</form>
+					<form method="POST" action={actionHref('proposeTag')} class="proposal-form" use:enhance>
+						<div class="proposal-row">
+							<label class="field-label" for="proposedTag">Missing a tag?</label>
+							<div class="proposal-input-row">
+								<input
+									class="field-input"
+									id="proposedTag"
+									name="name"
+									placeholder="Propose a new tag"
+									bind:value={proposedTag}
+									maxlength="60"
+								/>
+								<Button variant="secondary" type="submit">Propose</Button>
+							</div>
+							{#if data.proposalFlash || proposalMessage}
+								<p class="proposal-note body" role="status">
+									{data.proposalFlash ?? proposalMessage}
+								</p>
+							{/if}
+						</div>
+					</form>
+					<div class="onboarding-actions">
+						<Button variant="ghost" type="button" onclick={goBack}>Back</Button>
+						<Button variant="primary" type="submit" form="saveServiceForm" disabled={needsTag}>
+							{data.editing ? 'Save service' : 'Continue'}
+						</Button>
+					</div>
+				{:else if activeStep === 'languages'}
+					{#if form?.issues?.length}
+						<p class="form-error" role="alert">{form.issues[0]?.message}</p>
+					{/if}
+					<h2 class="headline step-title">Languages you speak</h2>
+					<StepTip>
+						Seekers can filter and search by language, so this directly affects who finds you.
+					</StepTip>
+					<form method="POST" action={actionHref('saveLanguages')} class="step-form">
+						<div class="chip-row">
+							{#each data.languages as lang (lang.code)}
+								<label class="chip chip-selectable" data-testid="language-option-{lang.code}">
+									<input
+										type="checkbox"
+										class="chip-input"
+										name="codes"
+										value={lang.code}
+										checked={(form?.codes ?? data.profile.languageCodes).includes(lang.code)}
+										aria-label={lang.name}
+									/>
+									{lang.name}
+								</label>
+							{/each}
+						</div>
+						<div class="onboarding-actions">
+							<Button variant="ghost" type="button" onclick={goBack}>Back</Button>
+							<Button variant="primary" type="submit">
+								{data.editing ? 'Save changes' : 'Continue'}
+							</Button>
+						</div>
+					</form>
+				{:else if activeStep === 'area'}
+					{#if form?.issues?.length}
+						<p class="form-error" role="alert">{form.issues[0]?.message}</p>
+					{/if}
+					<h2 class="headline step-title">Confirm your general area</h2>
+					<StepTip>
+						Only your general suburb or area is ever shown publicly. Your exact address is never
+						displayed or stored for display — you share precise directions yourself, in messaging,
+						once you have agreed to see someone.
+					</StepTip>
+					<form method="POST" action={actionHref('saveArea')} class="step-form">
+						<label class="field-label" for="areaField">General area / suburb</label>
+						<select class="field-input" id="areaField" name="areaId" required>
+							{#each data.areas as area (area.id)}
+								<option
+									value={area.id}
+									selected={area.id === (data.profile.areaId ?? data.areas[0]?.id ?? '')}
+								>
+									{area.name}
+								</option>
+							{/each}
+						</select>
+						<div class="onboarding-actions">
+							<Button variant="ghost" type="button" onclick={goBack}>Back</Button>
+							<Button variant="primary" type="submit">
+								{data.editing ? 'Save changes' : 'Continue'}
+							</Button>
+						</div>
+					</form>
+				{:else if activeStep === 'publish'}
+					<h2 class="headline step-title">Review and publish</h2>
+					<div class="review-row">
+						<span class="label">Photos</span>
+						<span class="body value">{data.profile.photos.length} added</span>
+					</div>
+					<div class="review-row">
+						<span class="label">Introduction</span>
+						<span class="body value">{introLength} / {INTRO_LIMIT} characters</span>
+					</div>
+					<div class="review-row">
+						<span class="label">Services</span>
+						<span class="body value">{data.profile.services.length} added</span>
+					</div>
+					<div class="review-row">
+						<span class="label">Languages</span>
+						<span class="body value">
+							{data.languages
+								.filter((l) => data.profile.languageCodes.includes(l.code))
+								.map((l) => l.name)
+								.join(', ') || 'None yet'}
+						</span>
+					</div>
+					<div class="review-row">
+						<span class="label">Area</span>
+						<span class="body value">{data.profile.areaName ?? 'Not set'}</span>
+					</div>
+					{#if !data.profile.readiness.ready}
+						<p class="readiness-blocked body" role="status">
+							Publish is blocked until you complete: {data.missingSummary}.
+						</p>
+					{/if}
+					<StepTip>
+						{RESPONSE_TIME_DISCLOSURE_ONBOARDING}
+					</StepTip>
+					<StepTip>
+						Your profile goes live immediately when you publish — there is no review step. You can
+						unpublish it yourself at any time, with no data lost.
+					</StepTip>
+					<div class="onboarding-actions">
+						<Button variant="ghost" type="button" onclick={goBack}>Back</Button>
+						{#if data.profile.readiness.ready}
+							<form method="POST" action="?/publish" class="publish-form">
+								<input type="hidden" name="viewport" value={viewportBand(viewportWidth)} />
+								<Button variant="primary" type="submit">Publish</Button>
+							</form>
+						{:else}
+							<Button variant="primary" disabled>Complete essentials first</Button>
+						{/if}
+					</div>
+				{/if}
+			</div>
 		</div>
-	</div>
+	{/if}
 
 	<div class="legal-footer" data-testid="onboarding-legal-links">
-		<LegalDocumentLinks />
+		<LegalDocumentLinks variant="sentence" />
 	</div>
 </main>
 
 <style>
+	.page {
+		grid-template-columns: minmax(0, 1fr);
+		overflow-wrap: anywhere;
+	}
+	.onboarding-shell,
+	.step-content,
+	.field-input,
+	.field-textarea {
+		min-inline-size: 0;
+	}
+	.onboarding-actions,
+	.proposal-input-row {
+		flex-wrap: wrap;
+	}
+	.proposal-input-row .field-input {
+		flex-basis: 10rem;
+	}
+
 	.page {
 		max-width: 56rem;
 		margin: 0 auto;
@@ -404,6 +582,12 @@
 	.intro {
 		margin: 0;
 		color: var(--color-stone);
+	}
+	@media (max-width: 767px) {
+		.essentials-progress,
+		.progress-track {
+			display: none;
+		}
 	}
 	.progress-track {
 		height: 6px;
@@ -438,7 +622,7 @@
 		background: var(--color-paper);
 		border-radius: var(--radius-lg);
 		padding: var(--space-lg);
-		box-shadow: var(--shadow-rest);
+		box-shadow: var(--shadow-ambient-rest);
 		min-width: 0;
 	}
 	.step-title {
@@ -559,9 +743,39 @@
 		margin: 0 0 var(--space-sm);
 	}
 	.saved-services {
+		display: grid;
+		gap: var(--space-sm);
 		margin: 0 0 var(--space-md);
-		padding-left: var(--space-lg);
-		color: var(--color-stone);
+		padding: 0;
+		list-style: none;
+	}
+	.saved-service {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-xs) var(--space-md);
+		padding: var(--space-sm) var(--space-md);
+		border-radius: var(--radius-md);
+		background: var(--color-paper);
+		box-shadow: var(--shadow-ambient-rest);
+	}
+	.saved-service__summary {
+		flex: 1 1 14rem;
+		color: var(--color-ink);
+		font-weight: 600;
+	}
+	.saved-service__tag {
+		color: var(--color-pine);
+		font-size: 0.875rem;
+	}
+	.saved-service__warning {
+		flex-basis: 100%;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-sm);
+		color: var(--color-ink);
+		font-size: 0.875rem;
 	}
 	.step-form {
 		display: block;
@@ -589,8 +803,26 @@
 		margin: var(--space-sm) 0 0;
 		color: var(--color-pine);
 	}
+	.live-summary {
+		display: grid;
+		gap: var(--space-lg);
+		padding: var(--space-lg);
+		border-radius: var(--radius-lg);
+		background: var(--color-paper);
+		box-shadow: var(--shadow-ambient-rest);
+	}
+	.live-summary__list {
+		display: grid;
+		gap: var(--space-sm);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		color: var(--color-stone);
+	}
+	.live-summary__list .complete {
+		color: var(--color-ink);
+	}
 	.legal-footer {
-		padding-top: var(--space-lg);
-		border-top: 1px solid var(--color-divider);
+		padding-top: var(--space-sm);
 	}
 </style>

@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { withTestDatabase } from '../../db/test-harness';
-import { seedPlatform, loadConfigCache } from '../platform-configuration';
+import { seedPlatform, loadConfigCache, getConfig } from '../platform-configuration';
 import { seedCore } from '../../../../../scripts/seed-core';
 import { runSearch } from './app/search';
 import { anonymousAuth } from '../../shared/auth-context';
 import { lexiconEntries } from '../platform-configuration/infra/schema';
 import { removeSearchProjection } from './infra/projection-commands';
+import { runSearchProjectionReconcile } from './infra/projection-reconcile';
 import { listings } from '../listing-billing/infra/schema';
 import { providerProfiles } from '../provider-profile/infra/schema';
 import { asId } from '../../shared/ids';
@@ -85,6 +86,7 @@ describe('US-DISC-06 availability outranks everything honestly integration', () 
 			await seedPlatform(db);
 			await loadConfigCache(db);
 			await seedCore(db);
+			await runSearchProjectionReconcile(db, new Date());
 			const lexicon = await activeLexicon(db);
 			const viewer = anonymousAuth('127.0.0.1');
 
@@ -161,6 +163,54 @@ describe('US-DISC-06 availability outranks everything honestly integration', () 
 
 			const withDraft = await runSearch(db, { q: 'draft therapist', lexicon }, viewer);
 			expect(withDraft.cards.some((card) => card.providerProfileId === draftProfileId)).toBe(false);
+		});
+	});
+});
+
+it('uses effective availability at the expiry boundary and paginates the same ranking', async () => {
+	await withTestDatabase(async (db) => {
+		await seedPlatform(db);
+		await loadConfigCache(db);
+		await seedCore(db);
+		const viewer = anonymousAuth('127.0.0.1');
+		const lexicon = await activeLexicon(db);
+		const profileId = '01900000-0000-7000-8000-000000000101';
+		const setAt = new Date('2026-09-04T18:00:00Z');
+		const expiresAt = new Date(
+			setAt.getTime() + getConfig('provider-availability.expiry_minutes') * 60_000
+		);
+		await db.execute(sql`
+			UPDATE discovery_search.search_projection
+			SET availability_state = 'available', availability_set_at = ${setAt.toISOString()}::timestamptz
+			WHERE provider_profile_id = ${profileId}::uuid
+		`);
+
+		const before = await runSearch(
+			db,
+			{ available: true, lexicon },
+			viewer,
+			new Date(expiresAt.getTime() - 1)
+		);
+		expect(
+			before.cards.find((card) => card.providerProfileId === profileId)?.availability.state
+		).toBe('available');
+
+		const expired = await runSearch(db, { available: true, lexicon }, viewer, expiresAt);
+		expect(expired.cards.some((card) => card.providerProfileId === profileId)).toBe(false);
+		const all = await runSearch(db, { lexicon, limit: 50 }, viewer, expiresAt);
+		const first = await runSearch(db, { lexicon, limit: 1 }, viewer, expiresAt);
+		expect(first.nextCursor).toBeTruthy();
+		const rest = await runSearch(
+			db,
+			{ lexicon, limit: 50, cursor: first.nextCursor! },
+			viewer,
+			expiresAt
+		);
+		expect([...first.cards, ...rest.cards]).toEqual(all.cards);
+		expect(rest.nextCursor).toBeNull();
+		expect(all.cards.find((card) => card.providerProfileId === profileId)?.availability).toEqual({
+			state: 'not_available',
+			setAt: null
 		});
 	});
 });

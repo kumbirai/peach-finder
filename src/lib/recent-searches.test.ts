@@ -98,6 +98,43 @@ describe('recent-searches', () => {
 		expect(hrefForRecentSearch(entry!)).toBe('/?q=massage+therapist&verified=1&lang=zu');
 	});
 
+	it('does not persist device coordinates in recent searches', () => {
+		const [entry] = saveRecentSearch(
+			{
+				...sampleState,
+				q: '',
+				near: true,
+				lat: -26.144812,
+				lng: 28.041634,
+				areaSlug: 'rosebank'
+			},
+			'Near Rosebank'
+		);
+		expect(entry?.state.lat).toBeNull();
+		expect(entry?.state.lng).toBeNull();
+		expect(entry?.state.areaSlug).toBe('rosebank');
+		expect(hrefForRecentSearch(entry!)).toBe('/?verified=1&lang=zu&near=1&area=rosebank');
+		expect(hrefForRecentSearch(entry!)).not.toContain('lat=');
+		expect(hrefForRecentSearch(entry!)).not.toContain('lng=');
+		expect(storage[RECENT_SEARCHES_STORAGE_KEY]).not.toContain('-26.144812');
+		expect(storage[RECENT_SEARCHES_STORAGE_KEY]).not.toContain('28.041634');
+	});
+
+	it('strips coordinates already stored by an older client', () => {
+		storage[RECENT_SEARCHES_STORAGE_KEY] = JSON.stringify([
+			{
+				id: 'old',
+				label: 'Near me',
+				savedAt: '2026-12-14T00:00:00.000Z',
+				state: { ...sampleState, q: '', near: true, lat: -26.1, lng: 28.04, areaSlug: null }
+			}
+		]);
+		const [entry] = loadRecentSearches();
+		expect(entry?.state.lat).toBeNull();
+		expect(entry?.state.lng).toBeNull();
+		expect(hrefForRecentSearch(entry!)).not.toContain('lat=');
+	});
+
 	it('removeRecentSearch and clearRecentSearches update storage', () => {
 		saveRecentSearch(sampleState, 'massage therapist');
 		const remaining = removeRecentSearch('test-id-1');

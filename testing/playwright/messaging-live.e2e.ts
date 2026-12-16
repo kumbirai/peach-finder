@@ -8,8 +8,8 @@ import {
 	SEED_DUAL_ROLE_PROFILE_ID
 } from '../../scripts/seed-core';
 
-function isProfilePage(url: string): boolean {
-	return new URL(url).pathname === '/profile';
+function isProfilePage(url: URL): boolean {
+	return url.pathname === '/profile';
 }
 
 async function expectProfilePage(
@@ -41,7 +41,8 @@ async function registerAndVerifySeeker(
 	password: string,
 	name: string
 ) {
-	await page.goto('/sign-in?returnTo=/profile');
+	await page.goto('/sign-in?flow=sign-up&returnTo=/profile');
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Your name').fill(name);
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill(password);
@@ -60,6 +61,7 @@ async function registerAndVerifySeeker(
 
 async function signIn(page: import('@playwright/test').Page, email: string, password: string) {
 	await page.goto('/sign-in?flow=sign-in&returnTo=/profile');
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill(password);
 	await page.getByRole('button', { name: 'Sign in' }).click();
@@ -76,9 +78,13 @@ async function openThreadWithProvider(
 		.getByRole('group', { name: 'Contact actions' })
 		.getByRole('link', { name: /^Message / })
 		.click();
-	await seekerPage.getByLabel('Your message').fill(firstMessage);
+	await seekerPage.locator('form.composer[data-composer-ready="true"]').waitFor();
+	const message = seekerPage.getByLabel('Your message');
+	await message.fill(firstMessage);
+	await expect(message).toHaveValue(firstMessage);
 	await seekerPage.getByRole('button', { name: 'Send message' }).click();
 	await expect(seekerPage).toHaveURL(/\/messages\/[0-9a-f-]{36}/, { timeout: 15_000 });
+	await seekerPage.locator('[data-thread-ready="true"]').waitFor();
 	return seekerPage.url().split('/messages/')[1]!;
 }
 
@@ -287,6 +293,7 @@ test.describe('US-MSG-04 inbox at a glance', () => {
 			SEED_DUAL_ROLE_PROFILE_ID,
 			'Older thread first'
 		);
+		await seekerPage.goto('/');
 
 		const sendRes = await providerPage.request.post(
 			`/api/messaging/threads/${olderThreadId}/messages`,
@@ -300,7 +307,9 @@ test.describe('US-MSG-04 inbox at a glance', () => {
 		const items = seekerPage.getByTestId('thread-list-item');
 		await expect(items.first()).toContainText('Newer thread second');
 		await expect(items.nth(1)).toContainText('Unread provider reply for seeker');
-		await expect(items.filter({ hasText: 'Jordan B.' }).getByTestId('unread-badge')).toBeVisible();
+		await expect(
+			items.filter({ hasText: 'Unread provider reply for seeker' }).getByTestId('unread-badge')
+		).toBeVisible();
 		await expect(
 			seekerPage.getByRole('link', { name: /Messages/ }).getByTestId('unread-badge')
 		).toBeVisible();
@@ -394,10 +403,11 @@ test.describe('US-MSG-06 safety is two taps away', () => {
 		await expect(page.getByRole('group', { name: 'Report reason' })).toBeVisible();
 		await page
 			.getByRole('group', { name: 'Report reason' })
-			.getByRole('button', { name: 'Harassment' })
-			.click();
+			.getByRole('radio', { name: 'Harassment' })
+			.check();
+		await panel.getByRole('button', { name: 'Submit report' }).click();
 		expect((await reportResponse).status()).toBe(201);
-		await expect(panel).toContainText(/report started/i);
+		await expect(panel).toContainText(/report submitted/i);
 
 		await page.getByTestId('thread-safety-toggle').click();
 		await page.getByTestId('thread-safety-toggle').click();
@@ -457,10 +467,11 @@ test.describe('US-MSG-06 safety is two taps away', () => {
 		await expect(providerPage.getByRole('group', { name: 'Report reason' })).toBeVisible();
 		await providerPage
 			.getByRole('group', { name: 'Report reason' })
-			.getByRole('button', { name: 'Harassment' })
-			.click();
+			.getByRole('radio', { name: 'Harassment' })
+			.check();
+		await panel.getByRole('button', { name: 'Submit report' }).click();
 		expect((await reportResponse).status()).toBe(201);
-		await expect(panel).toContainText(/report started/i);
+		await expect(panel).toContainText(/report submitted/i);
 
 		await providerContext.close();
 		await seekerContext.close();

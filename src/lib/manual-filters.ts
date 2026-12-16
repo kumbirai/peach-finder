@@ -1,3 +1,4 @@
+import type { AppliedIntent } from '$lib/types/discovery';
 import type { SearchUrlState } from '$lib/search-url';
 
 export type ManualFilterChip =
@@ -40,11 +41,28 @@ export function isManualFilterActive(chip: ManualFilterChip, state: SearchUrlSta
 	}
 }
 
+/** Hide a derived chip only when a selected preset already represents that exact rule. */
+export function visibleDerivedIntents(
+	appliedIntents: AppliedIntent[],
+	state: SearchUrlState
+): AppliedIntent[] {
+	return appliedIntents.filter((intent) => {
+		if (intent.key === 'verified' || intent.key === 'available') return false;
+		const preset = DISCOVERY_MANUAL_FILTER_CHIPS.find(
+			(chip) => manualFilterIntentKey(chip) === intent.key
+		);
+		if (!preset) return true;
+		return !isManualFilterActive(preset, state);
+	});
+}
+
 export function toggleManualFilter(chip: ManualFilterChip, state: SearchUrlState): SearchUrlState {
 	const next: SearchUrlState = {
 		...state,
 		langs: [...state.langs],
-		tags: [...state.tags]
+		tags: [...state.tags],
+		// Switching a filter off means the typed words no longer describe the search.
+		enteredQuery: isManualFilterActive(chip, state) ? null : (state.enteredQuery ?? null)
 	};
 	switch (chip.kind) {
 		case 'verified':

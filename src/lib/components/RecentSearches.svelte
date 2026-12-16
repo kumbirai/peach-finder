@@ -1,15 +1,17 @@
 <script lang="ts">
 	import type { RecentSearchEntry } from '$lib/recent-searches';
-	import { hrefForRecentSearch } from '$lib/recent-searches';
+	import { hrefForRecentSearch, recentSearchRepeatsDeviceFix } from '$lib/recent-searches';
 
 	let {
 		entries = [],
 		onRemove,
-		onClearAll
+		onClearAll,
+		onRequestFreshFix
 	}: {
 		entries?: RecentSearchEntry[];
 		onRemove?: (id: string) => void;
 		onClearAll?: () => void;
+		onRequestFreshFix?: (entry: RecentSearchEntry) => void;
 	} = $props();
 </script>
 
@@ -29,13 +31,24 @@
 		<ul class="recent-searches-list">
 			{#each entries as entry (entry.id)}
 				<li class="recent-search-item" data-testid="recent-search-item">
-					<a
-						class="recent-search-link"
-						href={hrefForRecentSearch(entry)}
-						data-testid="recent-search-rerun"
-					>
-						<span class="recent-search-label">{entry.label}</span>
-					</a>
+					{#if recentSearchRepeatsDeviceFix(entry.state)}
+						<button
+							type="button"
+							class="recent-search-link"
+							data-testid="recent-search-rerun"
+							onclick={() => onRequestFreshFix?.(entry)}
+						>
+							<span class="recent-search-label">{entry.label}</span>
+						</button>
+					{:else}
+						<a
+							class="recent-search-link"
+							href={hrefForRecentSearch(entry)}
+							data-testid="recent-search-rerun"
+						>
+							<span class="recent-search-label">{entry.label}</span>
+						</a>
+					{/if}
 					<button
 						type="button"
 						class="recent-search-clear"
@@ -113,6 +126,10 @@
 		font-family: var(--font-body-family);
 		font-size: var(--font-body-size);
 		font-weight: 500;
+		background: none;
+		border: none;
+		cursor: pointer;
+		text-align: left;
 	}
 	.recent-search-link:focus-visible {
 		outline: none;

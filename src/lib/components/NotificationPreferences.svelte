@@ -111,58 +111,71 @@
 		await persistToggle(categoryId, channelId, !channel.enabled);
 	}
 
-	function handleSubmit(event: SubmitEvent, categoryId: string, channelId: string) {
-		event.preventDefault();
-		void handleToggle(categoryId, channelId);
-	}
+	/** Matrix columns in a stable order; a category only fills the channels it supports. */
+	const CHANNEL_COLUMNS = [
+		{ id: 'push', label: 'Push' },
+		{ id: 'email', label: 'Email' },
+		{ id: 'in_app', label: 'In-app' }
+	] as const;
+
+	const optionalCategories = $derived(categories.filter((category) => !category.essential));
+	const essentialLabels = $derived(
+		categories.filter((category) => category.essential).map((category) => category.label)
+	);
 </script>
 
 <section class="notifications" aria-labelledby="notifications-heading">
 	<h2 id="notifications-heading" class="title">Notifications</h2>
 	<Card>
-		<p class="body hint">
-			Choose how Peach Finder reaches you. Billing, security, and moderation notices always deliver
-			— you cannot silence consequences.
-		</p>
+		<p class="body hint">Choose how we reach you for each kind of update.</p>
 
-		{#each categories as category (category.id)}
-			<article class="category" aria-labelledby={`category-${category.id}`}>
-				<div class="category-copy">
-					<h3 id={`category-${category.id}`} class="label category-label">{category.label}</h3>
-					<p class="body category-description">{category.description}</p>
-					{#if category.essential}
-						<p class="always-on label" role="status">Always delivered</p>
-					{/if}
-				</div>
-
-				<div class="channel-list">
-					{#each category.channels as channel (`${category.id}-${channel.id}`)}
-						<form
-							class="channel-row"
-							onsubmit={(event) => handleSubmit(event, category.id, channel.id)}
-						>
-							<div class="channel-copy">
-								<p class="label channel-label" id={`${category.id}-${channel.id}-label`}>
-									{channel.label}
-								</p>
-								{#if !channel.mutable}
-									<p class="body channel-note">On — cannot be turned off</p>
-								{/if}
-							</div>
-							<button
-								type="submit"
-								class="toggle"
-								role="switch"
-								aria-checked={channel.enabled}
-								aria-labelledby={`${category.id}-${channel.id}-label`}
-								disabled={!channel.mutable || savingKey === toggleKey(category.id, channel.id)}
-								data-testid={`notif-toggle-${category.id}-${channel.id}`}
-							></button>
-						</form>
+		<table class="matrix">
+			<caption class="visually-hidden">Notification channels for each update</caption>
+			<thead>
+				<tr>
+					<th scope="col" class="update-column">Update</th>
+					{#each CHANNEL_COLUMNS as column (column.id)}
+						<th scope="col" class="channel-column">{column.label}</th>
 					{/each}
-				</div>
-			</article>
-		{/each}
+				</tr>
+			</thead>
+			<tbody>
+				{#each optionalCategories as category (category.id)}
+					<tr>
+						<th scope="row" class="category-cell">
+							<span class="category-label" id={`category-${category.id}`}>{category.label}</span>
+							<span class="category-description">{category.description}</span>
+						</th>
+						{#each CHANNEL_COLUMNS as column (column.id)}
+							{@const channel = category.channels.find((entry) => entry.id === column.id)}
+							<td class="channel-cell">
+								{#if channel}
+									<button
+										type="button"
+										class="toggle"
+										role="switch"
+										aria-checked={channel.enabled}
+										aria-label={`${category.label} by ${channel.label}`}
+										disabled={savingKey === toggleKey(category.id, channel.id)}
+										data-testid={`notif-toggle-${category.id}-${channel.id}`}
+										onclick={() => void handleToggle(category.id, channel.id)}
+									></button>
+								{:else}
+									<span class="not-offered" aria-hidden="true">—</span>
+									<span class="visually-hidden">Not sent by {column.label}</span>
+								{/if}
+							</td>
+						{/each}
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+
+		{#if essentialLabels.length > 0}
+			<p class="always-on body" data-testid="notif-always-on">
+				We'll always send account, safety and billing notices: {essentialLabels.join(', ')}.
+			</p>
+		{/if}
 
 		{#if savedMessage}
 			<p class="success label" role="status">{savedMessage}</p>
@@ -179,76 +192,72 @@
 		gap: var(--space-md);
 	}
 	.hint {
-		margin: 0 0 var(--space-lg);
+		margin: 0 0 var(--space-md);
 		color: var(--color-stone);
 	}
-	.category {
-		display: grid;
-		gap: var(--space-md);
-		padding-block: var(--space-md);
-		border-top: 1px solid var(--color-divider, var(--color-stone-light));
+	.matrix {
+		width: 100%;
+		border-collapse: collapse;
 	}
-	.category:first-of-type {
-		border-top: none;
+	.matrix th,
+	.matrix td {
+		padding: var(--space-sm) 0;
+		border-bottom: 1px solid var(--color-divider);
+		vertical-align: middle;
+	}
+	.matrix thead th {
 		padding-top: 0;
+		color: var(--color-stone);
+		font-family: var(--font-label-family);
+		font-size: var(--font-label-size);
+		font-weight: var(--font-label-weight);
 	}
-	.category-copy {
+	.update-column {
+		text-align: left;
+	}
+	.channel-column,
+	.channel-cell {
+		width: 4rem;
+		text-align: center;
+	}
+	.category-cell {
 		display: grid;
-		gap: var(--space-xs);
+		gap: 2px;
+		padding-right: var(--space-sm);
+		text-align: left;
+		font-weight: 400;
 	}
 	.category-label {
-		margin: 0;
-		font-weight: 600;
 		color: var(--color-ink);
+		font-weight: 600;
 	}
 	.category-description {
-		margin: 0;
 		color: var(--color-stone);
+		font-size: 0.875rem;
+		line-height: 1.4;
+	}
+	.not-offered {
+		color: var(--color-divider);
 	}
 	.always-on {
-		margin: 0;
-		color: var(--color-pine);
-	}
-	.channel-list {
-		display: grid;
-		gap: var(--space-sm);
-	}
-	.channel-row {
-		display: flex;
-		gap: var(--space-md);
-		align-items: flex-start;
-		justify-content: space-between;
-		margin: 0;
-	}
-	.channel-copy {
-		display: grid;
-		gap: var(--space-xs);
-		flex: 1;
-		min-width: 0;
-	}
-	.channel-label {
-		margin: 0;
-		color: var(--color-ink);
-	}
-	.channel-note {
-		margin: 0;
+		margin: var(--space-md) 0 0;
 		color: var(--color-stone);
+		font-size: 0.875rem;
 	}
 	.success {
-		margin: var(--space-md) 0 0;
+		margin: var(--space-sm) 0 0;
 		color: var(--color-pine);
 	}
 	.error {
-		margin: var(--space-md) 0 0;
+		margin: var(--space-sm) 0 0;
 		color: var(--color-peach-deep);
 	}
 	.toggle {
 		position: relative;
-		width: 60px;
+		width: 52px;
 		height: 44px;
 		border-radius: var(--radius-pill);
 		cursor: pointer;
-		flex-shrink: 0;
 		border: none;
 		background: transparent;
 		padding: 0;
@@ -260,26 +269,26 @@
 	.toggle::before {
 		content: '';
 		position: absolute;
-		top: 7px;
-		left: 4px;
-		width: 52px;
-		height: 30px;
+		top: 9px;
+		left: 2px;
+		width: 48px;
+		height: 26px;
 		border-radius: var(--radius-pill);
-		background: var(--color-divider, var(--color-stone-light));
-		transition: background 200ms var(--ease-out-expo, ease-out);
+		background: var(--color-divider);
+		transition: background 200ms var(--motion-ease-out-expo);
 		pointer-events: none;
 	}
 	.toggle::after {
 		content: '';
 		position: absolute;
-		top: 10px;
-		left: 7px;
-		width: 24px;
-		height: 24px;
+		top: 12px;
+		left: 5px;
+		width: 20px;
+		height: 20px;
 		border-radius: 50%;
 		background: var(--color-paper);
-		box-shadow: var(--shadow-rest);
-		transition: transform 200ms var(--ease-out-expo, ease-out);
+		box-shadow: var(--shadow-ambient-rest);
+		transition: transform 200ms var(--motion-ease-out-expo);
 		pointer-events: none;
 	}
 	.toggle[aria-checked='true']::before {

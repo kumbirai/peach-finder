@@ -17,6 +17,7 @@ async function uploadTestPhoto(page: import('@playwright/test').Page) {
 		.toBuffer();
 
 	const uploadRes = await page.request.post('/api/media/uploads', {
+		headers: { Origin: new URL(page.url()).origin },
 		multipart: {
 			file: { name: 'profile.jpg', mimeType: 'image/jpeg', buffer },
 			scope: 'profile_photo'
@@ -48,6 +49,7 @@ async function registerAndPublishProvider(
 	const phone = `082${String(stamp).slice(-7)}`;
 
 	await page.goto('/provider/register');
+	await page.locator('form[action="?/register"][data-form-ready="true"]').waitFor();
 	await page.getByLabel('Your name').fill('Edit Live E2E');
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Mobile number').fill(phone);
@@ -66,18 +68,26 @@ async function registerAndPublishProvider(
 
 	await uploadTestPhoto(page);
 	await page.getByRole('link', { name: 'Continue' }).click();
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#introField').fill('Original intro for live edit test.');
 	await page.getByRole('button', { name: 'Continue' }).click();
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#serviceName').fill('Deep tissue');
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#durationMinutes').fill('60');
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#priceRands').fill('450');
 	await page.getByRole('button', { name: 'Continue' }).click();
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('label.chip-selectable', { hasText: 'English' }).click();
 	await page.getByRole('button', { name: 'Continue' }).click();
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#areaField').selectOption({ index: 1 });
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await page.locator('form.publish-form button[type="submit"]').click();
-	await expect(page).toHaveURL(/\/provider\/dashboard/, { timeout: 15_000 });
+	await expect(page).toHaveURL((url) => url.pathname === '/provider/dashboard', {
+		timeout: 15_000
+	});
 
 	const meRes = await page.request.get('/api/provider/me/profile');
 	const meBody = (await meRes.json()) as { data: { profileId: string } };
@@ -94,19 +104,73 @@ test.describe('US-PONB-05 edit live always', () => {
 
 		await page.goto('/provider/profile/edit');
 		const liveIntro = 'Live edited intro visible immediately to everyone.';
+		await page.locator('main.page[data-form-ready="true"]').waitFor();
 		await page.locator('#introField').fill(liveIntro);
 		await page.getByRole('button', { name: 'Save introduction' }).click();
-		await expect(page.getByText('Saved — your profile is live now.')).toBeVisible({
+		await expect(page.getByText('Introduction saved to your live listing.')).toBeVisible({
 			timeout: 10_000
 		});
 		await expect(page.getByText(/pending review|approval queue|under review/i)).toHaveCount(0);
 
+		await page.getByRole('link', { name: 'Edit services and prices' }).click();
+		await expect(page.getByRole('heading', { name: 'Edit services and prices' })).toBeVisible();
+		await page.getByRole('link', { name: 'Edit Deep tissue' }).click();
+		await expect(page.getByLabel('Price (Rands)')).toHaveValue('450');
+		await page.getByLabel('Price (Rands)').fill('475');
+		await page.getByRole('button', { name: 'Save service' }).click();
+		await expect(page).toHaveURL('/provider/profile/edit?saved=services');
+		await expect(page.getByText('Changes saved to your live listing.')).toBeVisible();
+
+		await page.getByRole('link', { name: 'Edit languages' }).click();
+		await expect(page.getByRole('heading', { name: 'Edit languages' })).toBeVisible();
+		await page.locator('main.page[data-form-ready="true"]').waitFor();
+		const afrikaansOption = page.getByTestId('language-option-af');
+		await afrikaansOption.click();
+		await expect(afrikaansOption.getByRole('checkbox')).toBeChecked();
+		await Promise.all([
+			page.waitForURL(/\/provider\/profile\/edit\?saved=languages/, { timeout: 15_000 }),
+			page.getByRole('button', { name: 'Save changes' }).click()
+		]);
+
+		await page.getByRole('link', { name: 'Edit area' }).click();
+		await expect(page.getByRole('heading', { name: 'Edit area' })).toBeVisible();
+		const areaSelect = page.getByLabel('General area / suburb');
+		const rosebankId = await areaSelect
+			.locator('option', { hasText: 'Rosebank' })
+			.getAttribute('value');
+		expect(rosebankId).toBeTruthy();
+		await areaSelect.selectOption({ label: 'Rosebank' });
+		await expect(areaSelect).toHaveValue(rosebankId!);
+		await areaSelect.dispatchEvent('change');
+		await Promise.all([
+			page.waitForURL(/\/provider\/profile\/edit\?saved=area/, { timeout: 15_000 }),
+			page.getByRole('button', { name: 'Save changes' }).click()
+		]);
+
+		await expect
+			.poll(
+				async () => {
+					const res = await request.get(`/api/provider/profile/${profileId}`);
+					const body = (await res.json()) as { data: { area?: { name: string } } };
+					return body.data.area?.name ?? '';
+				},
+				{ timeout: 15_000 }
+			)
+			.toBe('Rosebank');
+
 		const anonContext = await browser.newContext();
 		const anonPage = await anonContext.newPage();
-		const publicRes = await anonPage.request.get(`/provider/${profileId}`);
-		expect(publicRes.ok()).toBeTruthy();
-		const publicHtml = await publicRes.text();
-		expect(publicHtml).toContain(liveIntro.slice(0, 30));
+		await anonPage.goto(`/provider/${profileId}`);
+		await expect(anonPage.getByText(liveIntro)).toBeVisible({ timeout: 15_000 });
+		await expect(anonPage.getByText('R475')).toBeVisible();
+		const publicProfile = await request.get(`/api/provider/profile/${profileId}`);
+		expect(publicProfile.ok()).toBeTruthy();
+		const publicBody = (await publicProfile.json()) as {
+			data: { area?: { name: string }; languages: Array<{ name: string }> };
+		};
+		expect(publicBody.data.languages.map((l) => l.name)).toContain('Afrikaans');
+		expect(publicBody.data.area?.name).toBe('Rosebank');
+		await expect(anonPage.getByTestId('profile-languages')).toContainText('Afrikaans');
 		await anonContext.close();
 	});
 

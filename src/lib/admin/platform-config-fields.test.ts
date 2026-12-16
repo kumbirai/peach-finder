@@ -38,4 +38,31 @@ describe('platform-config-fields', () => {
 			value: 4.5
 		});
 	});
+
+	describe('prices in rands (A-05)', () => {
+		const key = 'listing-billing.listing_price_cents' as const;
+
+		it('shows stored cents as rands', () => {
+			expect(configValueToFormString(key, 9900)).toBe('99');
+			expect(configValueToFormString(key, 9950)).toBe('99.50');
+		});
+
+		it.each([
+			['99', 9900],
+			['R99', 9900],
+			['r 99.5', 9950],
+			['99,50', 9950],
+			['1 200', 120000],
+			['0', 0]
+		])('parses "%s" to %i cents', (raw, cents) => {
+			expect(parseConfigFormValue(key, raw)).toEqual({ ok: true, value: cents });
+		});
+
+		it.each(['-5', '99.999', 'ninety', '9900c'])('rejects "%s"', (raw) => {
+			expect(parseConfigFormValue(key, raw)).toEqual({
+				ok: false,
+				message: 'Enter an amount in rands, such as 99 or 99.50.'
+			});
+		});
+	});
 });

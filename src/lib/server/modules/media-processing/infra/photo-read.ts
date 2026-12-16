@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { Database } from '../../../db';
 import type { PhotoId, UserId } from '../../../shared/ids';
 import { photos, photoVariants } from './schema';
@@ -16,6 +16,26 @@ function pickVariantUrls(rows: Array<{ variant: string; url: string }>): Record<
 		urls[row.variant] = row.url;
 	}
 	return urls;
+}
+
+export async function findReadyMediaPhoto(
+	db: Database,
+	ownerId: UserId,
+	hashes: string[]
+): Promise<PhotoId | null> {
+	const [match] = await db
+		.select({ id: photos.id })
+		.from(photos)
+		.where(
+			and(
+				eq(photos.ownerId, ownerId),
+				eq(photos.bucket, 'media'),
+				eq(photos.status, 'ready'),
+				inArray(photos.contentHash, hashes)
+			)
+		)
+		.limit(1);
+	return match ? (match.id as PhotoId) : null;
 }
 
 export async function getUploadStatus(

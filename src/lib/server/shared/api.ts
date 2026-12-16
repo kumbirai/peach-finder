@@ -1,5 +1,6 @@
 import type { UseCaseError, ValidationIssue } from './result';
 import { ERROR_CODES, type ErrorCode } from './event-catalog';
+import { rateLimitMessage } from './rate-limit-message';
 
 export type SuccessEnvelope<T> = {
 	data: T;
@@ -90,7 +91,7 @@ export function useCaseErrorToHttp(error: UseCaseError): { status: number; body:
 				body: {
 					error: {
 						code: ERROR_CODES.RATE_LIMITED,
-						message: 'Too many attempts. Try again in a moment.',
+						message: rateLimitMessage(error),
 						fields: null
 					}
 				}

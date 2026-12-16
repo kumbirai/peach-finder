@@ -13,6 +13,7 @@ import { handleBadgeFlagEvent } from './identity-change-subscription';
 import { badgeState } from './schema';
 import { loadBadgeDisplayState } from './badge-read';
 import { getRecentActivityCount } from '../../provider-availability/infra/availability-commands';
+import { ACTIVE_THIS_WEEK_WINDOW_MS, activeThisWeekWindowStart } from '../domain/active-this-week';
 import { evaluateActiveThisWeekSignals, runActiveThisWeekJob } from './active-this-week-job';
 import { claimUndispatched } from '../../../shared/outbox';
 
@@ -46,7 +47,7 @@ describe('US-AVAIL-04 active this week job', () => {
 			const count = await getRecentActivityCount(
 				db,
 				THANDI_PROFILE_ID,
-				new Date('2026-09-01T00:00:00.000Z')
+				activeThisWeekWindowStart(new Date())
 			);
 			expect(count).toBeGreaterThan(0);
 		});
@@ -58,9 +59,9 @@ describe('US-AVAIL-04 active this week job', () => {
 			await loadConfigCache(db);
 			await seedCore(db);
 
-			const now = new Date('2026-09-05T12:00:00.000Z');
-			const recentSignIn = new Date('2026-09-04T10:00:00.000Z');
-			const staleProfileEdit = new Date('2026-08-20T10:00:00.000Z');
+			const now = new Date();
+			const recentSignIn = new Date(now.getTime() - 60_000);
+			const staleProfileEdit = new Date(activeThisWeekWindowStart(now).getTime() - 60_000);
 
 			await db
 				.update(providerProfiles)
@@ -73,7 +74,7 @@ describe('US-AVAIL-04 active this week job', () => {
 				tokenHash: hashSessionToken(`active-week-${Date.now()}`),
 				createdAt: recentSignIn,
 				lastSeenAt: recentSignIn,
-				expiresAt: new Date('2026-09-12T12:00:00.000Z'),
+				expiresAt: new Date(now.getTime() + ACTIVE_THIS_WEEK_WINDOW_MS),
 				ipAddress: '127.0.0.1'
 			});
 
@@ -83,7 +84,7 @@ describe('US-AVAIL-04 active this week job', () => {
 					providerProfileId: ZANELE_PROFILE_ID,
 					ownerId: asId<'UserId'>(ZANELE_USER_ID)
 				},
-				new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
+				activeThisWeekWindowStart(now)
 			);
 			expect(signals.signedIn).toBe(true);
 			expect(signals.availabilitySet).toBe(false);
@@ -116,8 +117,8 @@ describe('US-AVAIL-04 active this week job', () => {
 			await seedCore(db);
 
 			const leratoProfileId = '01900000-0000-7000-8000-000000000103' as ProviderProfileId;
-			const now = new Date('2026-10-15T12:00:00.000Z');
-			const staleProfileEdit = new Date('2026-08-20T10:00:00.000Z');
+			const staleProfileEdit = new Date();
+			const now = new Date(staleProfileEdit.getTime() + ACTIVE_THIS_WEEK_WINDOW_MS + 60_000);
 
 			await db
 				.update(providerProfiles)
@@ -128,7 +129,7 @@ describe('US-AVAIL-04 active this week job', () => {
 				.update(badgeState)
 				.set({
 					activeThisWeek: true,
-					activeThisWeekSince: new Date('2026-09-01T12:00:00.000Z'),
+					activeThisWeekSince: staleProfileEdit,
 					updatedAt: now
 				})
 				.where(eq(badgeState.providerProfileId, leratoProfileId));
@@ -139,7 +140,7 @@ describe('US-AVAIL-04 active this week job', () => {
 					providerProfileId: leratoProfileId,
 					ownerId: asId<'UserId'>('01900000-0000-7000-8000-000000000003')
 				},
-				new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
+				activeThisWeekWindowStart(now)
 			);
 			expect(signals.signedIn).toBe(false);
 			expect(signals.availabilitySet).toBe(false);
@@ -169,7 +170,7 @@ describe('US-AVAIL-04 active this week job', () => {
 			await seedCore(db);
 
 			const thandiProfileId = '01900000-0000-7000-8000-000000000102' as ProviderProfileId;
-			const now = new Date('2026-09-05T12:00:00.000Z');
+			const now = new Date();
 
 			const first = await runActiveThisWeekJob(db, now, 'corr-avail04-idem-1');
 			expect(first.granted).toContain(thandiProfileId);

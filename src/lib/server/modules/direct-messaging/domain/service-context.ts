@@ -14,7 +14,6 @@ export function resolveComposerDraft(input: {
 }): string {
 	if (input.pendingBody) return input.pendingBody;
 	if (input.hasExistingThread) return '';
-	if (input.draftParam) return input.draftParam;
 	if (input.serviceContextParam) {
 		return formatServiceContextDraft(input.serviceContextParam);
 	}

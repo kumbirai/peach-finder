@@ -47,6 +47,38 @@ describe('US-DISC-05 near me without giving up my privacy integration', () => {
 			expect(capeTownDistance).not.toBeNull();
 			expect(rosebankDistance!).toBeLessThan(sandtonDistance!);
 			expect(sandtonDistance!).toBeLessThan(capeTownDistance!);
+
+			const names = result.cards.map((card) => card.displayName);
+			const localUnavailable = names.indexOf('Naledi S.');
+			const distantAvailable = names.indexOf('Sipho N.');
+			expect(localUnavailable).toBeGreaterThanOrEqual(0);
+			expect(distantAvailable).toBeGreaterThan(localUnavailable);
+			expect(result.cards[localUnavailable]?.outsideLocalRadius).toBe(false);
+			expect(result.cards[distantAvailable]?.outsideLocalRadius).toBe(true);
+			expect(result.cards.findIndex((card) => card.outsideLocalRadius)).toBeGreaterThan(0);
+			expect(
+				result.cards
+					.slice(
+						0,
+						result.cards.findIndex((card) => card.outsideLocalRadius)
+					)
+					.every((card) => !card.outsideLocalRadius)
+			).toBe(true);
+		});
+	});
+
+	it('TC-DISC-05f: a fix with no local therapists still returns a farther group', async () => {
+		await withTestDatabase(async (db) => {
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedCore(db);
+			const lexicon = await activeLexicon(db);
+			const viewer = anonymousAuth('127.0.0.1');
+
+			const result = await runSearch(db, { near: true, lat: 0, lng: 0, lexicon }, viewer);
+			expect(result.cards.length).toBeGreaterThan(0);
+			expect(result.cards.every((card) => card.outsideLocalRadius)).toBe(true);
+			expect(result.localRadiusKm).toBe(25);
 		});
 	});
 

@@ -25,6 +25,9 @@ function hrefForAction(
 	if (action === 'review' && viewer.hasRole('seeker')) {
 		return `/provider/${providerProfileId}/review`;
 	}
+	if (action === 'block' && viewer.hasRole('seeker')) {
+		return `/provider/${providerProfileId}/block`;
+	}
 	if (action === 'report') {
 		return `/provider/${providerProfileId}/report`;
 	}

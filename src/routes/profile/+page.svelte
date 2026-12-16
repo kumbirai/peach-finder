@@ -1,12 +1,14 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import Button from '$lib/components/Button.svelte';
 	import Card from '$lib/components/Card.svelte';
 	import Input from '$lib/components/Input.svelte';
-	import Navigation from '$lib/components/Navigation.svelte';
+	import RoleSwitch from '$lib/components/RoleSwitch.svelte';
 	import BlockedPeopleList from '$lib/components/BlockedPeopleList.svelte';
 	import NotificationPreferences from '$lib/components/NotificationPreferences.svelte';
 	import InAppNotificationList from '$lib/components/InAppNotificationList.svelte';
 	import { enhance } from '$app/forms';
+	import { onMount, tick } from 'svelte';
 
 	let {
 		data,
@@ -58,6 +60,12 @@
 		};
 	} = $props();
 
+	const savedDisplayName = $derived(form?.displayName ?? data.account?.displayName ?? '');
+	// Starts from the saved name and catches up whenever a save changes it.
+	let displayNameDraft = $derived(savedDisplayName);
+	const displayNameDirty = $derived(
+		displayNameDraft.trim() !== '' && displayNameDraft.trim() !== savedDisplayName.trim()
+	);
 	let currentPassword = $state('');
 	let newPassword = $state('');
 	let confirmPassword = $state('');
@@ -65,6 +73,14 @@
 	let deletePassword = $state('');
 	let deleteError = $state<string | null>(null);
 	let deleteBusy = $state(false);
+
+	onMount(() => {
+		if (!data.deleteConfirm) return;
+		void tick().then(() => {
+			document.getElementById('delete-heading')?.scrollIntoView({ block: 'start' });
+			document.getElementById('deletePassword')?.focus();
+		});
+	});
 
 	async function deleteAccount() {
 		deleteError = null;
@@ -99,24 +115,37 @@
 </script>
 
 <svelte:head>
-	<title>Profile — Peach Finder</title>
+	<title>Account — Peach Finder</title>
 </svelte:head>
 
-<Navigation current="profile" />
-
 <main class="page">
-	<h1 class="headline">Profile</h1>
+	<h1 class="headline">Account</h1>
+	{#if page.url.searchParams.get('access') === 'denied'}
+		<p role="alert">Your account does not have access to that page.</p>
+		<Button href="/" variant="secondary">Back to search</Button>
+	{/if}
 
 	{#if !data.account}
 		<Card>
 			<p class="body">
 				Sign in to manage your account, stay signed in on this device, or sign out.
 			</p>
-			<Button href="/sign-in?returnTo=/profile" variant="primary">Sign in</Button>
+			<div class="actions">
+				<Button href="/sign-in?returnTo=/profile" variant="primary">Sign in</Button>
+				<Button href="/provider/register" variant="secondary">List your practice</Button>
+			</div>
 		</Card>
 	{:else}
+		{#if page.data.capabilities?.isProvider}
+			<section class="section" aria-labelledby="role-heading">
+				<h2 id="role-heading" class="title">How you use Peach Finder</h2>
+				<Card>
+					<RoleSwitch activeRole={page.data.activeRole ?? 'seeker'} />
+				</Card>
+			</section>
+		{/if}
 		<section class="section" aria-labelledby="account-heading">
-			<h2 id="account-heading" class="title">Account</h2>
+			<h2 id="account-heading" class="title">Account details</h2>
 			<Card>
 				{#if data.providerProfile?.identityBadgeNotice.suppressed && data.providerProfile.identityBadgeNotice.message}
 					<p class="notice label" role="status">
@@ -126,25 +155,32 @@
 				{#if form?.displayNameUpdated}
 					<p class="success label" role="status">Display name updated.</p>
 				{/if}
+				{#if data.account.email}
+					<div class="email-field">
+						<span class="field-label label" id="email-label">Email</span>
+						<p class="email-value" aria-labelledby="email-label">
+							<span class="email-address">{data.account.email}</span>
+							{#if data.account.emailVerified}
+								<span class="status-pill status-pill--verified">Verified</span>
+							{:else}
+								<span class="status-pill">Not verified</span>
+							{/if}
+						</p>
+					</div>
+				{/if}
 				<form class="form" method="POST" action="?/updateDisplayName" use:enhance>
 					<Input
 						id="displayName"
 						name="displayName"
 						label="Display name"
-						value={form?.displayName ?? data.account?.displayName ?? ''}
+						bind:value={displayNameDraft}
 					/>
-					<Button type="submit" variant="primary">Save name</Button>
+					<div class="form-actions">
+						<Button type="submit" variant="secondary" disabled={!displayNameDirty}>
+							Save name
+						</Button>
+					</div>
 				</form>
-				{#if data.account.email}
-					<p class="label email">
-						{data.account.email}
-						{#if data.account.emailVerified}
-							<span class="verified">Verified</span>
-						{:else}
-							<span class="pending">Not verified</span>
-						{/if}
-					</p>
-				{/if}
 				<form class="sign-out" method="POST" action="?/logout" use:enhance>
 					<Button type="submit" variant="secondary">Sign out</Button>
 				</form>
@@ -189,7 +225,9 @@
 							bind:value={confirmPassword}
 							autocomplete="new-password"
 						/>
-						<Button type="submit" variant="primary">Update password</Button>
+						<div class="form-actions">
+							<Button type="submit" variant="secondary">Update password</Button>
+						</div>
 					</form>
 				</Card>
 			</section>
@@ -254,7 +292,7 @@
 
 <style>
 	.page {
-		max-width: 40rem;
+		max-width: 45rem;
 		margin: 0 auto;
 		padding: var(--space-xl) var(--space-md);
 		display: grid;
@@ -264,22 +302,48 @@
 		display: grid;
 		gap: var(--space-md);
 	}
-	.email {
+	.email-field {
+		display: grid;
+		gap: var(--space-xs);
 		margin: 0 0 var(--space-md);
-		color: var(--color-stone);
+	}
+	.field-label {
+		color: var(--color-ink);
+	}
+	.email-value {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-sm);
 		align-items: center;
+		gap: var(--space-sm);
+		margin: 0;
+		min-height: 48px;
+		padding: 0 var(--space-md);
+		border-radius: var(--radius-md);
+		background: var(--color-cream);
+		color: var(--color-ink);
 	}
-	.verified {
-		color: var(--color-pine);
+	.email-address {
+		overflow-wrap: anywhere;
 	}
-	.pending {
+	.status-pill {
+		padding: 2px 10px;
+		border-radius: var(--radius-pill);
+		background: var(--color-blush);
 		color: var(--color-stone);
+		font-family: var(--font-label-family);
+		font-size: 0.75rem;
+		font-weight: 600;
+	}
+	.status-pill--verified {
+		background: var(--color-pine);
+		color: var(--color-paper);
+	}
+	.form-actions {
+		display: flex;
+		justify-content: flex-end;
 	}
 	.sign-out {
-		margin: 0;
+		margin: var(--space-md) 0 0;
 	}
 	.hint {
 		margin: 0 0 var(--space-md);
@@ -302,7 +366,7 @@
 		margin: 0 0 var(--space-sm);
 	}
 	.danger-zone .title {
-		color: var(--color-peach-deep);
+		color: var(--color-ink);
 	}
 	.confirm-prompt {
 		margin: 0 0 var(--space-md);

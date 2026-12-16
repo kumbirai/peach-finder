@@ -11,12 +11,33 @@ import {
 	parseGatedAction,
 	oauthPkceCookieName,
 	oauthStateCookieName,
+	oauthUnavailableSignInPath,
 	exchangeGoogleCode,
-	fetchGoogleUserInfo
+	fetchGoogleUserInfo,
+	isGoogleOAuthConfigured
 } from '$lib/server/modules/identity-and-access';
 import type { UserId } from '$lib/server/shared/ids';
 
 export const _requiredRole: Role = 'anonymous';
+
+function signInFromStored(stored: string | undefined): string {
+	if (!stored) return oauthUnavailableSignInPath({});
+	try {
+		const parsed = JSON.parse(stored) as {
+			returnTo?: string;
+			action?: string;
+			providerProfileId?: string;
+			messageDraft?: string;
+		};
+		return oauthUnavailableSignInPath({
+			returnTo: parsed.returnTo ?? null,
+			action: parsed.action ?? null,
+			providerProfileId: parsed.providerProfileId ?? null
+		});
+	} catch {
+		return oauthUnavailableSignInPath({});
+	}
+}
 
 export const GET: RequestHandler = async ({ url, cookies, request, getClientAddress }) => {
 	const code = url.searchParams.get('code');
@@ -24,8 +45,8 @@ export const GET: RequestHandler = async ({ url, cookies, request, getClientAddr
 	const stored = cookies.get(oauthStateCookieName());
 	const verifier = cookies.get(oauthPkceCookieName());
 
-	if (!code || !state || !stored || !verifier) {
-		return new Response('Invalid OAuth callback', { status: 400 });
+	if (!isGoogleOAuthConfigured() || !code || !state || !stored || !verifier) {
+		redirect(303, signInFromStored(stored));
 	}
 
 	let parsed: {
@@ -38,11 +59,11 @@ export const GET: RequestHandler = async ({ url, cookies, request, getClientAddr
 	try {
 		parsed = JSON.parse(stored) as typeof parsed;
 	} catch {
-		return new Response('Invalid OAuth state', { status: 400 });
+		redirect(303, oauthUnavailableSignInPath({}));
 	}
 
 	if (parsed.state !== state) {
-		return new Response('OAuth state mismatch', { status: 400 });
+		redirect(303, signInFromStored(stored));
 	}
 
 	cookies.delete(oauthStateCookieName(), { path: '/' });
@@ -75,7 +96,14 @@ export const GET: RequestHandler = async ({ url, cookies, request, getClientAddr
 			);
 		}
 	} catch {
-		return new Response('OAuth provider unavailable', { status: 503 });
+		redirect(
+			303,
+			oauthUnavailableSignInPath({
+				returnTo: parsed.returnTo,
+				action: parsed.action,
+				providerProfileId: parsed.providerProfileId
+			})
+		);
 	}
 
 	const { token } = await createSession(db, {
@@ -96,8 +124,7 @@ export const GET: RequestHandler = async ({ url, cookies, request, getClientAddr
 	const redirectTo = buildPostAuthRedirect({
 		returnTo: parsed.returnTo,
 		action: parseGatedAction(parsed.action || null),
-		providerProfileId: parsed.providerProfileId || null,
-		messageDraft: parsed.messageDraft?.trim() || null
+		providerProfileId: parsed.providerProfileId || null
 	});
 	redirect(303, redirectTo);
 };

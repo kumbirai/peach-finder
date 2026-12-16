@@ -1,6 +1,6 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import Card from '$lib/components/Card.svelte';
-	import Navigation from '$lib/components/Navigation.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import ThreadListItem from '$lib/components/ThreadListItem.svelte';
 
@@ -12,6 +12,7 @@
 			threads: Array<{
 				threadId: string;
 				counterpartName: string;
+				counterpartPhotoUrl: string | null;
 				lastMessagePreview: string;
 				lastActivityAt: string;
 				unreadCount: number;
@@ -24,19 +25,29 @@
 			}>;
 		};
 	} = $props();
+
+	const emailVerified = $derived(page.url.searchParams.get('emailVerified') === '1');
+	const messageSent = $derived(page.url.searchParams.get('messageSent') === '1');
 </script>
 
 <svelte:head>
 	<title>Messages — Peach Finder</title>
 </svelte:head>
 
-<Navigation current="messages" />
-
 <main class="page">
 	<h1 class="headline">Messages</h1>
-	<p class="body intro">
-		Your seeker conversations and reviews stay here — separate from your provider dashboard.
-	</p>
+	{#if emailVerified}
+		<p class="intro" role="status">Your email is verified.</p>
+	{/if}
+	{#if messageSent}
+		<p class="intro" role="status">Your message was sent.</p>
+	{/if}
+	{#if data.signedIn && page.data.capabilities?.isProvider}
+		<p class="body intro" data-testid="role-inbox-hint">
+			You're viewing messages as a client.
+			<a class="text-link" href="/provider/dashboard">Switch to your practice inbox →</a>
+		</p>
+	{/if}
 
 	{#if !data.signedIn}
 		<Card>
@@ -57,6 +68,7 @@
 						<ThreadListItem
 							threadId={thread.threadId}
 							counterpartName={thread.counterpartName}
+							counterpartPhotoUrl={thread.counterpartPhotoUrl}
 							lastMessagePreview={thread.lastMessagePreview}
 							lastActivityAt={thread.lastActivityAt}
 							unreadCount={thread.unreadCount}
@@ -94,6 +106,8 @@
 		margin: 0 auto;
 		padding: var(--space-xl) var(--space-md);
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		min-inline-size: 0;
 		gap: var(--space-xl);
 	}
 	.intro {
@@ -102,6 +116,8 @@
 	}
 	.section {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		min-inline-size: 0;
 		gap: var(--space-md);
 	}
 	.thread-list,
@@ -110,6 +126,8 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		min-inline-size: 0;
 		gap: var(--space-md);
 	}
 </style>

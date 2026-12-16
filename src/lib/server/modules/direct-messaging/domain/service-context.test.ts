@@ -8,21 +8,21 @@ describe('service-context', () => {
 		expect(formatServiceContextDraft('   ')).toBe('');
 	});
 
-	it('resolveComposerDraft prefers draft param over service context', () => {
+	it('resolveComposerDraft ignores URL draft params (session storage carries seeker text)', () => {
 		expect(
 			resolveComposerDraft({
-				draftParam: 'Custom draft',
+				draftParam: 'Should not appear from URL',
 				serviceContextParam: 'Deep tissue',
 				pendingBody: null,
 				hasExistingThread: false
 			})
-		).toBe('Custom draft');
+		).toBe('Re: Deep tissue');
 	});
 
-	it('resolveComposerDraft ignores draft and service context when thread exists', () => {
+	it('resolveComposerDraft ignores service context when thread exists', () => {
 		expect(
 			resolveComposerDraft({
-				draftParam: 'Still in URL from session draft',
+				draftParam: null,
 				serviceContextParam: 'Deep tissue',
 				pendingBody: null,
 				hasExistingThread: true

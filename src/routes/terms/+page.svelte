@@ -1,6 +1,4 @@
 <script lang="ts">
-	import Navigation from '$lib/components/Navigation.svelte';
-
 	let { data }: { data: { version: string } } = $props();
 </script>
 
@@ -8,8 +6,6 @@
 	<title>Terms of Service — Peach Finder</title>
 	<meta name="description" content="The rules for using Peach Finder as a seeker or provider." />
 </svelte:head>
-
-<Navigation current="search" variant="top" />
 
 <main class="page" data-testid="terms-of-service-page">
 	<header class="intro">
@@ -36,6 +32,42 @@
 			You must provide accurate account information, keep your login secure, treat other people
 			respectfully, and follow applicable law. Providers are responsible for the services they offer
 			and for any arrangements made off-platform.
+		</p>
+	</section>
+
+	<section class="section" aria-labelledby="terms-listing-heading">
+		<h2 id="terms-listing-heading" class="title">Provider listings and billing</h2>
+		<p class="body copy">
+			A provider's listing is free for an introductory period, then billed monthly at the price
+			shown on the billing page before you pay. If a payment fails there is a grace period while
+			your listing stays live; if it is still unpaid afterwards your profile is hidden from search,
+			with everything you built kept. Paying republishes it straight away, with no review step.
+		</p>
+	</section>
+
+	<section class="section" aria-labelledby="terms-reviews-heading">
+		<h2 id="terms-reviews-heading" class="title">Reviews</h2>
+		<p class="body copy">
+			Seekers can review a provider after they have been in contact for at least a day. Reviews must
+			describe a real experience. Providers may post one public reply to each review.
+		</p>
+	</section>
+
+	<section class="section" aria-labelledby="terms-moderation-heading">
+		<h2 id="terms-moderation-heading" class="title">Reports and moderation</h2>
+		<p class="body copy">
+			Anyone can report a profile, photo, review or conversation. Our safety team reviews every
+			report and may remove content, hide a profile, revoke a badge or suspend an account. When we
+			act, we tell the affected person why.
+		</p>
+	</section>
+
+	<section class="section" aria-labelledby="terms-disputes-heading">
+		<h2 id="terms-disputes-heading" class="title">Disagreements</h2>
+		<p class="body copy">
+			Sessions, prices and payments for massage are agreed directly between seekers and providers,
+			so disagreements about a session are between them. Moderation and billing notices always
+			explain what we decided and why.
 		</p>
 	</section>
 

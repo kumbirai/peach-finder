@@ -1,16 +1,14 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Button from '$lib/components/Button.svelte';
+	import { formatClockTime } from '$lib/format-datetime';
 
 	let {
-		notification,
+		expiresAt,
 		formAction = '?/renewAvailability'
 	}: {
-		notification: {
-			id: string;
-			title: string;
-			body: string;
-		};
+		/** Expiry of the current availability window; the copy is always built from live state. */
+		expiresAt: string;
 		formAction?: string;
 	} = $props();
 
@@ -19,8 +17,10 @@
 
 <aside class="renewal-banner" aria-live="polite" data-testid="availability-renewal-banner">
 	<div class="copy">
-		<p class="title label">{notification.title}</p>
-		<p class="body">{notification.body}</p>
+		<p class="title label">Your availability ends soon</p>
+		<p class="body">
+			You stop showing as available at {formatClockTime(expiresAt)}. Still free to see clients?
+		</p>
 	</div>
 	<form
 		method="POST"
@@ -37,7 +37,6 @@
 			};
 		}}
 	>
-		<input type="hidden" name="notificationId" value={notification.id} />
 		<Button variant="primary" type="submit" disabled={saving}>
 			<span data-testid="still-available-button">Still available</span>
 		</Button>
@@ -51,7 +50,7 @@
 		background: var(--color-paper);
 		border-radius: var(--radius-lg);
 		padding: var(--space-lg);
-		box-shadow: var(--shadow-rest);
+		box-shadow: var(--shadow-ambient-rest);
 		border-left: 4px solid var(--color-peach-deep);
 	}
 	.copy {

@@ -1,4 +1,4 @@
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ne } from 'drizzle-orm';
 import type { Database } from '../../../db';
 import { anonymousAuth } from '../../../shared/auth-context';
 import { getDisplayIdentity } from '../../identity-and-access';
@@ -9,8 +9,8 @@ import {
 	getOwnedProfileIdDb,
 	getPublicProfile
 } from '../../provider-profile';
-import type { PublicProfile } from '../../provider-profile/infra/serializers';
-import { reviews } from '../../provider-reviews/infra/schema';
+import type { PublicProfile } from '../../provider-profile';
+import { getReviewReportContext } from '../../provider-reviews';
 import type { ProviderProfileId, ReportId, UserId } from '../../../shared/ids';
 import { asId } from '../../../shared/ids';
 import {
@@ -75,6 +75,37 @@ export type ReportsQueueStats = {
 	maxAgeHours: number | null;
 };
 
+export async function getReportReporterId(
+	db: Database,
+	reportId: ReportId
+): Promise<UserId | null> {
+	const rows = await db
+		.select({ reporterId: reports.reporterId })
+		.from(reports)
+		.where(eq(reports.id, reportId))
+		.limit(1);
+	return (rows[0]?.reporterId as UserId | undefined) ?? null;
+}
+
+export async function reportMatchesThread(
+	db: Database,
+	reportId: ReportId,
+	threadId: string
+): Promise<boolean> {
+	const rows = await db
+		.select({ id: reports.id })
+		.from(reports)
+		.where(
+			and(
+				eq(reports.id, reportId),
+				eq(reports.targetType, 'thread'),
+				eq(reports.targetId, threadId)
+			)
+		)
+		.limit(1);
+	return rows.length > 0;
+}
+
 function historySummary(prior: ReportHistoryItem[]): string {
 	if (prior.length === 0) return 'No prior reports';
 	const dismissed = prior.filter((item) => item.status === 'dismissed').length;
@@ -137,12 +168,8 @@ async function resolveReportedParty(
 			return { displayName: identity.displayName };
 		}
 		case 'review': {
-			const reviewRows = await db
-				.select({ providerProfileId: reviews.providerProfileId })
-				.from(reviews)
-				.where(eq(reviews.id, targetId))
-				.limit(1);
-			const profileId = reviewRows[0]?.providerProfileId;
+			const review = await getReviewReportContext(db, asId<'ReviewId'>(targetId));
+			const profileId = review?.providerProfileId;
 			if (!profileId) return { displayName: 'Unknown provider' };
 			return {
 				displayName: await getProfileOwnerDisplayName(db, asId<'ProviderProfileId'>(profileId)),
@@ -221,8 +248,7 @@ async function loadContentInContext(
 	}
 
 	if (targetType === 'review') {
-		const reviewRows = await db.select().from(reviews).where(eq(reviews.id, row.targetId)).limit(1);
-		const review = reviewRows[0];
+		const review = await getReviewReportContext(db, asId<'ReviewId'>(row.targetId));
 		if (!review) return {};
 		return {
 			review: {
@@ -297,6 +323,48 @@ export async function listReportsQueue(db: Database, now: Date): Promise<ReportQ
 		items.push(await mapReportRow(db, row, now));
 	}
 	return items;
+}
+
+export const REPORTS_QUEUE_PAGE_SIZE = 25;
+
+export type ReportsQueueQuery = {
+	page: number;
+	reason: ReportReason | null;
+	sort: 'oldest' | 'newest';
+};
+
+export type ReportsQueuePage = {
+	items: ReportQueueItem[];
+	total: number;
+	page: number;
+	pageCount: number;
+};
+
+/** One page of the open queue, filtered and sorted in SQL so large queues stay fast (A-01). */
+export async function listReportsQueuePage(
+	db: Database,
+	now: Date,
+	query: ReportsQueueQuery
+): Promise<ReportsQueuePage> {
+	const where = query.reason
+		? and(eq(reports.status, 'open'), eq(reports.reason, query.reason))
+		: eq(reports.status, 'open');
+	const [{ total } = { total: 0 }] = await db.select({ total: count() }).from(reports).where(where);
+	const pageCount = Math.max(1, Math.ceil(total / REPORTS_QUEUE_PAGE_SIZE));
+	const page = Math.min(Math.max(1, Math.trunc(query.page) || 1), pageCount);
+	const rows = await db
+		.select()
+		.from(reports)
+		.where(where)
+		.orderBy(
+			query.sort === 'newest' ? desc(reports.createdAt) : asc(reports.createdAt),
+			asc(reports.id)
+		)
+		.limit(REPORTS_QUEUE_PAGE_SIZE)
+		.offset((page - 1) * REPORTS_QUEUE_PAGE_SIZE);
+
+	const items = await Promise.all(rows.map((row) => mapReportRow(db, row, now)));
+	return { items, total, page, pageCount };
 }
 
 export async function getReportsQueueStats(db: Database, now: Date): Promise<ReportsQueueStats> {

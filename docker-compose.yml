@@ -20,7 +20,9 @@ services:
       retries: 20
 
   minio:
-    image: minio/minio:latest
+    # Official minio/minio is no longer pullable from Docker Hub; Chainguard is the drop-in.
+    # If migrating from the old image, chown the data volume once: uid/gid 65532 (nonroot).
+    image: cgr.dev/chainguard/minio:latest
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: peachfinder
@@ -32,7 +34,8 @@ services:
       - peach_minio_data:/data
 
   minio-init:
-    image: minio/mc:latest
+    # latest-dev includes a shell for the bootstrap script (minio-client entrypoint is `mc` only).
+    image: cgr.dev/chainguard/minio-client:latest-dev
     depends_on:
       - minio
     restart: on-failure

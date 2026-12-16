@@ -17,23 +17,15 @@ async function uploadTestPhoto(page: import('@playwright/test').Page) {
 		.jpeg()
 		.toBuffer();
 
-	const uploadRes = await page.request.post('/api/media/uploads', {
-		multipart: {
-			file: { name: 'profile.jpg', mimeType: 'image/jpeg', buffer },
-			scope: 'profile_photo'
-		}
-	});
-	expect(uploadRes.ok()).toBeTruthy();
-	const uploadBody = (await uploadRes.json()) as { data: { photoId: string } };
-
-	const attachRes = await page.request.post('/api/provider/profile/photos', {
-		data: { photoId: uploadBody.data.photoId },
-		headers: { 'Content-Type': 'application/json' }
-	});
-	expect(attachRes.ok()).toBeTruthy();
-
-	await page.goto('/provider/onboarding?step=photos');
+	const file = { name: 'profile.jpg', mimeType: 'image/jpeg', buffer };
+	const picker = page.getByLabel('Upload profile photo');
+	await picker.setInputFiles(file);
 	await expect(page.getByTestId('gallery-thumb')).toHaveCount(1, { timeout: 20_000 });
+	await expect(page.getByText('Photo added to your gallery.')).toBeVisible();
+	await expect(page).toHaveURL(/step=photos/);
+	await picker.setInputFiles(file);
+	await expect(page.getByText('This photo is already in your gallery.')).toBeVisible();
+	await expect(page.getByTestId('gallery-thumb')).toHaveCount(1);
 	await expect(page.getByRole('link', { name: 'Continue' })).toBeVisible({ timeout: 10_000 });
 }
 
@@ -57,6 +49,27 @@ async function registerFreshProvider(
 }
 
 test.describe('US-PONB-02 guided onboarding', () => {
+	test('all six steps and the empty dashboard fit at phone widths', async ({ page, request }) => {
+		await registerFreshProvider(page, request);
+		for (const width of [320, 390]) {
+			await page.setViewportSize({ width, height: 844 });
+			for (const step of ['photos', 'intro', 'services', 'languages', 'area', 'publish']) {
+				await page.goto(`/provider/onboarding?step=${step}`);
+				await expect(page.getByRole('heading', { name: 'Set up your profile' })).toBeVisible();
+				const documentWidth = await page.evaluate(async () => {
+					await document.fonts.ready;
+					return document.documentElement.scrollWidth;
+				});
+				expect(documentWidth, `${step} at ${width}px`).toBeLessThanOrEqual(width);
+			}
+			await page.goto('/provider/dashboard');
+			await expect(page.getByRole('heading', { name: 'Your dashboard' })).toBeVisible();
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+				width
+			);
+		}
+	});
+
 	test('TC-PONB-02a: checklist resumes at services after photos and intro', async ({
 		page,
 		request,
@@ -69,11 +82,12 @@ test.describe('US-PONB-02 guided onboarding', () => {
 		await page.getByRole('link', { name: 'Continue' }).click();
 
 		await expect(page.getByRole('heading', { name: 'Write your introduction' })).toBeVisible();
+		await page.locator('main.page[data-form-ready="true"]').waitFor();
 		await page
 			.locator('#introField')
 			.fill('Deep tissue specialist with a calm, focused approach to sports recovery.');
 		await page.getByRole('button', { name: 'Continue' }).click();
-		await expect(page.getByRole('heading', { name: 'Add your services' })).toBeVisible({
+		await expect(page.getByRole('heading', { name: 'Add a service' })).toBeVisible({
 			timeout: 15_000
 		});
 
@@ -81,13 +95,14 @@ test.describe('US-PONB-02 guided onboarding', () => {
 
 		const freshContext = await browser.newContext();
 		const freshPage = await freshContext.newPage();
-		await freshPage.goto('/sign-in?flow=sign-in');
+		await freshPage.goto('/sign-in?flow=sign-in&returnTo=/provider/onboarding');
+		await freshPage.locator('form[data-form-ready="true"]').waitFor();
 		await freshPage.getByLabel('Email').fill(credentials.email);
 		await freshPage.getByLabel('Password').fill(credentials.password);
 		await freshPage.getByRole('button', { name: 'Sign in' }).click();
-		await freshPage.goto('/provider/onboarding');
+		await expect(freshPage).toHaveURL('/provider/onboarding');
 
-		await expect(freshPage.getByRole('heading', { name: 'Add your services' })).toBeVisible({
+		await expect(freshPage.getByRole('heading', { name: 'Add a service' })).toBeVisible({
 			timeout: 20_000
 		});
 		await freshContext.close();
@@ -101,9 +116,10 @@ test.describe('US-PONB-02 guided onboarding', () => {
 
 		await uploadTestPhoto(page);
 		await page.getByRole('link', { name: 'Continue' }).click();
+		await page.locator('main.page[data-form-ready="true"]').waitFor();
 		await page.locator('#introField').fill('Intro for readiness test.');
 		await page.getByRole('button', { name: 'Continue' }).click();
-		await expect(page.getByRole('heading', { name: 'Add your services' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Add a service' })).toBeVisible();
 
 		await page.goto('/provider/onboarding?step=publish');
 

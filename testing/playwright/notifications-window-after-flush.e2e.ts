@@ -1,11 +1,15 @@
 import { expect, test } from '@playwright/test';
+import { restorePrimaryListing } from './restore-primary-listing';
 import {
 	SEED_CORE_PRIMARY_PROFILE_ID,
 	SEED_DUAL_ROLE_EMAIL,
 	SEED_DUAL_ROLE_PASSWORD,
 	SEED_DUAL_ROLE_USER_ID
 } from '../../scripts/seed-core';
-import { SEED_SAFE02_AMARA_EMAIL, SEED_SAFE02_AMARA_PASSWORD } from '../../scripts/seed-blocking-constants';
+import {
+	SEED_SAFE02_AMARA_EMAIL,
+	SEED_SAFE02_AMARA_PASSWORD
+} from '../../scripts/seed-blocking-constants';
 
 const AMARA_OWNER_ID = '01900000-0000-7000-8000-000000000001';
 const DUAL_ROLE_DISPLAY_NAME = 'Jordan B.';
@@ -16,6 +20,7 @@ async function signIn(
 	password: string
 ): Promise<void> {
 	await page.goto(`/sign-in?flow=sign-in&returnTo=${encodeURIComponent('/profile')}`);
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill(password);
 	await page.getByRole('button', { name: 'Sign in' }).click();
@@ -37,6 +42,7 @@ async function dispatchNotifications(request: import('@playwright/test').APIRequ
 test.describe('LLD §2.11 window after flush', () => {
 	test('a message after flush opens a second notification window', async ({ browser }) => {
 		test.setTimeout(180_000);
+		await restorePrimaryListing(browser);
 		const seekerContext = await browser.newContext();
 		const providerContext = await browser.newContext();
 		const seekerPage = await seekerContext.newPage();
@@ -70,9 +76,12 @@ test.describe('LLD §2.11 window after flush', () => {
 		);
 		expect(firstWindow.length).toBeGreaterThanOrEqual(1);
 
-		const secondSend = await seekerPage.request.post(`/api/messaging/threads/${threadId}/messages`, {
-			data: { body: 'Window two after flush' }
-		});
+		const secondSend = await seekerPage.request.post(
+			`/api/messaging/threads/${threadId}/messages`,
+			{
+				data: { body: 'Window two after flush' }
+			}
+		);
 		expect(secondSend.ok()).toBeTruthy();
 		await dispatchNotifications(seekerPage.request);
 

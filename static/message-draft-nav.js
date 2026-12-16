@@ -1,3 +1,4 @@
+// Draft text stays in sessionStorage (pf_message_draft_*). Navigation must not copy it into URLs.
 document.addEventListener(
 	'click',
 	(event) => {
@@ -10,9 +11,7 @@ document.addEventListener(
 		const draft = sessionStorage.getItem(key);
 		if (!draft) return;
 		event.preventDefault();
-		const url = new URL(anchor.href);
-		url.searchParams.set('draft', draft);
-		window.location.assign(url.href);
+		window.location.assign(anchor.href);
 	},
 	true
 );

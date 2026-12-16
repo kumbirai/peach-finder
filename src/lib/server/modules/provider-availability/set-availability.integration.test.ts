@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { withTestDatabase } from '../../db/test-harness';
 import { seedCore } from '../../../../../scripts/seed-core';
-import { seedPlatform, loadConfigCache, listAreas } from '../platform-configuration';
+import { seedPlatform, loadConfigCache, listAreas, getConfig } from '../platform-configuration';
 import { registerProvider, verifyOtp } from '../identity-and-access/infra/otp-commands';
 import { getDevOtpCode } from '../identity-and-access/infra/dev-verification';
 import { runSearch } from '../discovery-search';
@@ -20,6 +20,10 @@ import {
 import { getAvailabilityStatusForOwner, setAvailabilityForOwner } from '../provider-availability';
 import type { AreaId, UserId } from '../../shared/ids';
 import { anonymousAuth } from '../../shared/auth-context';
+
+function minutesAgo(minutes: number, from = new Date()): Date {
+	return new Date(from.getTime() - minutes * 60_000);
+}
 
 async function registerVerifiedProvider(
 	db: Parameters<typeof withTestDatabase>[0] extends (db: infer D) => unknown ? D : never,
@@ -97,7 +101,7 @@ describe('US-AVAIL-01 one tap available', () => {
 				'Availability one tap integration intro.'
 			);
 
-			const setAt = new Date('2026-09-05T12:00:00Z');
+			const setAt = minutesAgo(10);
 			const set = await setAvailabilityForOwner(db, ownerId, 'corr-avail-set', setAt);
 			expect(set.ok).toBe(true);
 			if (!set.ok) throw new Error('set failed');
@@ -139,7 +143,7 @@ describe('US-AVAIL-01 one tap available', () => {
 				'Discovery availability mirror intro.'
 			);
 
-			const setAt = new Date('2026-09-05T15:30:00Z');
+			const setAt = minutesAgo(8);
 			const set = await setAvailabilityForOwner(db, ownerId, 'corr-avail-disc', setAt);
 			expect(set.ok).toBe(true);
 
@@ -194,8 +198,8 @@ describe('US-AVAIL-01 one tap available', () => {
 				'Bravo availability ordering intro.'
 			);
 
-			const firstSet = new Date('2026-09-05T10:00:00Z');
-			const secondSet = new Date('2026-09-05T11:00:00Z');
+			const firstSet = minutesAgo(40);
+			const secondSet = minutesAgo(30);
 			expect((await setAvailabilityForOwner(db, ownerA, 'corr-a1', firstSet)).ok).toBe(true);
 			expect((await setAvailabilityForOwner(db, ownerB, 'corr-b1', secondSet)).ok).toBe(true);
 
@@ -211,7 +215,7 @@ describe('US-AVAIL-01 one tap available', () => {
 				availableBefore.indexOf(profileA.profileId)
 			);
 
-			const renewAt = new Date('2026-09-05T12:00:00Z');
+			const renewAt = minutesAgo(5);
 			const renewed = await setAvailabilityForOwner(db, ownerA, 'corr-a2', renewAt);
 			expect(renewed.ok).toBe(true);
 			if (!renewed.ok) throw new Error('renew failed');
@@ -259,9 +263,10 @@ describe('US-AVAIL-01 one tap available', () => {
 				'Expiry warned collapse intro.'
 			);
 
-			const warnedAt = new Date('2026-09-05T13:45:00Z');
-			const setAt = new Date('2026-09-05T10:00:00Z');
-			const expiresAt = new Date('2026-09-05T14:00:00Z');
+			const expiryMinutes = getConfig('provider-availability.expiry_minutes');
+			const setAt = minutesAgo(expiryMinutes - 20);
+			const expiresAt = new Date(setAt.getTime() + expiryMinutes * 60_000);
+			const warnedAt = minutesAgo(5);
 			await db.execute(sql`
 				insert into provider_availability.availability_status (
 					provider_profile_id, state, set_at, expires_at, warned_at, updated_at

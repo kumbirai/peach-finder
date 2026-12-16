@@ -6,7 +6,7 @@ import {
 	SEED_TRIAL_ENDS_AT
 } from '../../../../../scripts/seed-core';
 import { seedPlatform, loadConfigCache } from '../platform-configuration';
-import { getBillingStatusForOwner } from './app/get-billing-status-for-owner';
+import { getBillingStatusForOwner } from './index';
 import { asId } from '../../shared/ids';
 
 describe('US-BILL-01 billing status integration', () => {

@@ -68,6 +68,40 @@ describe('US-PRIV-02 EXIF privacy', () => {
 			expect(uploaded.ok, uploaded.ok ? '' : JSON.stringify(uploaded)).toBe(true);
 			if (!uploaded.ok) return;
 
+			const retry = await uploadProfilePhoto(
+				db,
+				ownerId,
+				source,
+				'profile_photo',
+				ready,
+				crypto.randomUUID(),
+				new Date()
+			);
+			expect(retry).toEqual(uploaded);
+			const retryAtCapacity = await uploadProfilePhoto(
+				db,
+				ownerId,
+				source,
+				'profile_photo',
+				12,
+				crypto.randomUUID(),
+				new Date()
+			);
+			expect(retryAtCapacity).toEqual(uploaded);
+			const otherOwner = await registerProviderUser(db);
+			const otherUpload = await uploadProfilePhoto(
+				db,
+				otherOwner,
+				source,
+				'profile_photo',
+				0,
+				crypto.randomUUID(),
+				new Date()
+			);
+			expect(otherUpload.ok).toBe(true);
+			if (!otherUpload.ok) throw new Error('Other owner upload failed');
+			expect(otherUpload.value.photoId).not.toBe(uploaded.value.photoId);
+
 			const variants = await getPhotoVariantUrls(db, uploaded.value.photoId);
 			expect(Object.keys(variants).length).toBeGreaterThan(0);
 

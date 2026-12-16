@@ -4,11 +4,7 @@ const PRODUCTION_APEX = new Set(['peachfinder.com', 'peach-finder.com']);
 
 export function isProductionHostname(hostname: string | undefined): boolean {
 	if (!hostname) return false;
-	const labels = String(hostname)
-		.toLowerCase()
-		.replace(/\.$/, '')
-		.split('.')
-		.filter(Boolean);
+	const labels = String(hostname).toLowerCase().replace(/\.$/, '').split('.').filter(Boolean);
 	if (labels.length < 2) return false;
 	const apex = labels.slice(-2).join('.');
 	if (!PRODUCTION_APEX.has(apex)) return false;

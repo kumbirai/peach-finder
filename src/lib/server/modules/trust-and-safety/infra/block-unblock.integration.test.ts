@@ -8,8 +8,13 @@ import {
 	SEED_DUAL_ROLE_PROFILE_ID,
 	SEED_DUAL_ROLE_USER_ID
 } from '../../../../../../scripts/seed-core';
+import {
+	SEED_MSG01_BLOCKED_SEEKER_ID,
+	SEED_SAFE02_SEEKER_ID,
+	seedBlocking
+} from '../../../../../../scripts/seed-blocking';
 import { asId } from '../../../shared/ids';
-import { createAuthContext } from '../../../shared/auth-context';
+import { createAuthContext, type AuthContext } from '../../../shared/auth-context';
 import {
 	sendOrHoldMessage,
 	sendMessageInThread,
@@ -17,15 +22,29 @@ import {
 } from '../../direct-messaging';
 import { runSearch } from '../../discovery-search';
 import { blockedPair } from '../../discovery-search/infra/schema';
-import { blockUser } from '../app/block-user';
-import { unblockUser } from '../app/unblock-user';
-import { listBlocks } from '../app/list-blocks';
+import { blockUser, unblockUser, listBlocks } from '../index';
 import { blocks } from './schema';
 import { notificationLog } from '../../user-notifications/infra/schema';
 import { blockCache } from '../../direct-messaging/infra/schema';
 import { notifBlockCache } from '../../user-notifications/infra/schema';
 import { users } from '../../identity-and-access/infra/schema';
 import type { Database } from '../../../db';
+
+async function searchCatalogProfileIds(db: Database, viewer: AuthContext): Promise<string[]> {
+	const ids: string[] = [];
+	let cursor: string | null = null;
+	for (let page = 0; page < 10; page += 1) {
+		const result = await runSearch(
+			db,
+			{ lexicon: [], limit: 50, ...(cursor ? { cursor } : {}) },
+			viewer
+		);
+		ids.push(...result.cards.map((card) => card.providerProfileId));
+		cursor = result.nextCursor;
+		if (!cursor) break;
+	}
+	return ids;
+}
 
 async function seedSeeker(db: Database, id: string, displayName: string): Promise<void> {
 	await db
@@ -41,6 +60,26 @@ async function seedSeeker(db: Database, id: string, displayName: string): Promis
 }
 
 describe('US-SAFE-02 block instant silent messages both ways', () => {
+	it('seedBlocking clears blocks left on shared seed users', async () => {
+		await withTestDatabase(async (db) => {
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedBlocking(db);
+
+			await db.insert(blocks).values({
+				blockerId: SEED_DUAL_ROLE_USER_ID,
+				blockedId: SEED_SAFE02_SEEKER_ID,
+				createdAt: new Date('2026-12-14T09:20:45.648Z')
+			});
+
+			await seedBlocking(db);
+			const rows = await db.select().from(blocks);
+			expect(rows.map((row) => `${row.blockerId}:${row.blockedId}`)).toEqual([
+				`01900000-0000-7000-8000-000000000001:${SEED_MSG01_BLOCKED_SEEKER_ID}`
+			]);
+		});
+	});
+
 	it('TC-SAFE-02a: instant bidirectional message block', async () => {
 		await withTestDatabase(async (db) => {
 			await seedPlatform(db);
@@ -116,22 +155,28 @@ describe('US-SAFE-02 block instant silent messages both ways', () => {
 				ipAddress: '127.0.0.1'
 			});
 
-			const hiddenFromBlocked = await runSearch(db, { lexicon: [] }, blockedViewer);
-			expect(
-				hiddenFromBlocked.cards.some((card) => card.providerProfileId === SEED_DUAL_ROLE_PROFILE_ID)
-			).toBe(false);
+			const hiddenFromBlocked = await searchCatalogProfileIds(db, blockedViewer);
+			expect(hiddenFromBlocked).not.toContain(SEED_DUAL_ROLE_PROFILE_ID);
 
-			const visibleToBlocker = await runSearch(db, { lexicon: [] }, blockerViewer);
-			expect(
-				visibleToBlocker.cards.some(
-					(card) => card.providerProfileId === SEED_CORE_PRIMARY_PROFILE_ID
-				)
-			).toBe(true);
+			const visibleToBlocker = await searchCatalogProfileIds(db, blockerViewer);
+			expect(visibleToBlocker).toContain(SEED_CORE_PRIMARY_PROFILE_ID);
 
 			const pairRows = await db.select().from(blockedPair);
 			expect(pairRows).toHaveLength(1);
 			expect(pairRows[0]?.blockerId).toBe(blockerId);
 			expect(pairRows[0]?.blockedId).toBe(blockedId);
+
+			const unblocked = await unblockUser(db, {
+				blockerId,
+				blockedId,
+				now: new Date(now.getTime() + 1000),
+				correlationId: 'corr-safe02b-unblock'
+			});
+			expect(unblocked.ok).toBe(true);
+
+			const restoredForBlocked = await searchCatalogProfileIds(db, blockedViewer);
+			expect(restoredForBlocked).toContain(SEED_DUAL_ROLE_PROFILE_ID);
+			expect(await db.select().from(blockedPair)).toHaveLength(0);
 		});
 	});
 

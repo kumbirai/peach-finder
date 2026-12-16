@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { SEED_CORE_PHONE_OFF_PROFILE_ID } from '../../scripts/seed-core';
-import { coreJsPayloadBudgetBytes, filterApplyBudgetMs } from '../../src/lib/performance/cwv-budgets';
+import {
+	coreJsPayloadBudgetBytes,
+	filterApplyBudgetMs
+} from '../../src/lib/performance/cwv-budgets';
 import { assertPrimaryListingLive, assertSearchContainsProfile } from './live-backend-assert';
 
 test.describe('perceived quality + live discovery', () => {
@@ -33,7 +36,7 @@ test.describe('perceived quality + live discovery', () => {
 		await page.getByRole('link', { name: 'Speaks isiZulu' }).click();
 		await expect(page).toHaveURL(/lang=zu/);
 		expect(Date.now() - started).toBeLessThan(filterApplyBudgetMs());
-		await expect(page.getByText(/therapists found/i)).toBeVisible();
+		await expect(page.getByText(/Showing \d+ of \d+ therapists?/i)).toBeVisible();
 		await assertSearchContainsProfile(page.request, SEED_CORE_PHONE_OFF_PROFILE_ID, '?lang=zu');
 	});
 

@@ -5,6 +5,7 @@ import type { AuthContext } from '../../shared/auth-context';
 import { asId, InvalidIdError, type ProviderProfileId, type UserId } from '../../shared/ids';
 import { Err, Ok, type Result, type UseCaseError } from '../../shared/result';
 import { getContactPhone, getDisplayIdentity } from '../identity-and-access';
+import { getConfig } from '../platform-configuration';
 import { listPublicReviewsForProvider } from '../provider-reviews';
 import { providerProfiles } from './infra/schema';
 import {
@@ -12,6 +13,7 @@ import {
 	listPublishedProfileIds as listPublishedIds
 } from './infra/read-public-profile';
 import { toPublicProfile, type PublicProfile } from './infra/serializers';
+export type { PublicProfile } from './infra/serializers';
 
 export function parseProviderProfileId(raw: string): Result<ProviderProfileId, UseCaseError> {
 	try {
@@ -116,16 +118,19 @@ export async function getPublicProfile(
 
 	const identity = await getDisplayIdentity(db, asId<'UserId'>(view.ownerId));
 
-	const { reviews } = await listPublicReviewsForProvider(db, providerProfileId, { limit: 20 });
+	const { reviews, nextCursor } = await listPublicReviewsForProvider(db, providerProfileId, {
+		limit: 20
+	});
 
 	const enriched = {
 		...view,
 		displayName: identity.isDeleted ? 'Former user' : identity.displayName,
 		phone: await getContactPhone(db, asId<'UserId'>(view.ownerId)),
-		reviews
+		reviews,
+		reviewsNextCursor: nextCursor
 	};
 
-	return Ok(toPublicProfile(enriched, viewer));
+	return Ok(toPublicProfile(enriched, viewer, getConfig('provider-availability.expiry_minutes')));
 }
 
 export async function listPublishedProfileIds(db: Database): Promise<ProviderProfileId[]> {
@@ -147,12 +152,15 @@ export { dispatchPendingProviderProfileModerationEffects } from './infra/dev-mod
 export { publishProfileForOwner } from './infra/publish-profile';
 export { createDraftProfile } from './infra/create-draft-profile';
 export { loadOwnerProfile, type OwnerProfileDto } from './infra/read-owner-profile';
+export { listServiceTagIdsForProfileDb } from './infra/read-owner-profile';
 export {
 	updateIntro,
 	updateArea,
 	addService,
+	saveService,
 	setLanguages,
 	setServiceTags,
+	linkMatchedServiceTag,
 	updatePhoneVisibility,
 	attachOnboardingPhoto,
 	listActiveLanguages,
@@ -175,6 +183,7 @@ export {
 export { handleMediaProcessed, handleMediaRemoved } from './infra/subscriptions';
 export { getProfilePreviewForOwner, type PreviewAudience } from './infra/preview-profile';
 export { loadPrimarySharePhotoUrl } from './infra/read-public-profile';
+export { updatedAtSince } from './infra/profile-activity-read';
 export { buildShareMetadata } from './domain/share-metadata';
 export { formatMissingFields, MISSING_FIELD_LABELS } from './domain/missing-field-labels';
 export { INTRO_MAX_LENGTH, validateIntro } from './domain/intro-policy';
@@ -183,7 +192,6 @@ export {
 	type OnboardingStep,
 	type MissingField
 } from './domain/publish-readiness';
-export { updatedAtSince } from './infra/profile-activity-read';
 
 export async function exportFor(_userId: UserId): Promise<Record<string, never>> {
 	return {};

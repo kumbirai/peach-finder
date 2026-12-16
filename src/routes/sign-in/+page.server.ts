@@ -2,30 +2,56 @@ import { fail, redirect, type Actions, type Cookies } from '@sveltejs/kit';
 import type { Role } from '$lib/server/shared/auth-context';
 import type { UserId } from '$lib/server/shared/ids';
 import { getDb } from '$lib/server/db';
+import { getPublicProfile, parseProviderProfileId } from '$lib/server/modules/provider-profile';
 import { bucketSpec, consumeRateLimit } from '$lib/server/shared/rate-limit';
+import { rateLimitMessage } from '$lib/server/shared/rate-limit-message';
 import {
 	buildPostAuthRedirect,
 	createSession,
+	isGoogleOAuthConfigured,
+	isReturningVisitor,
 	loginPassword,
 	parseGatedAction,
 	registerSeeker,
+	safeReturnPath,
 	setSessionCookie
 } from '$lib/server/modules/identity-and-access';
 
 export const _requiredRole: Role = 'anonymous';
 
-export function load({ url }) {
-	const returnTo = url.searchParams.get('returnTo') ?? '/';
+/** The provider a gated action is about, shown at the top so the seeker keeps context (H-09). */
+async function loadActionContext(
+	providerProfileId: string | null,
+	auth: App.Locals['auth']
+): Promise<{ displayName: string; photoUrl: string | null } | null> {
+	if (!providerProfileId) return null;
+	const parsed = parseProviderProfileId(providerProfileId);
+	if (!parsed.ok) return null;
+	const profile = await getPublicProfile(getDb(), parsed.value, auth);
+	if (!profile.ok) return null;
+	const primary =
+		profile.value.photos.find((photo) => photo.isPrimary) ?? profile.value.photos[0] ?? null;
+	return { displayName: profile.value.displayName, photoUrl: primary?.url ?? null };
+}
+
+export async function load({ url, cookies, locals }) {
+	const returnTo = safeReturnPath(url.searchParams.get('returnTo') ?? '/');
 	const action = parseGatedAction(url.searchParams.get('action'));
 	const providerProfileId = url.searchParams.get('providerProfileId');
 	const flow = url.searchParams.get('flow');
+	// Most first-time visitors who tap a gated action have no account yet (H-09).
+	const signUpFirst =
+		flow === 'sign-up' || (flow == null && action != null && !isReturningVisitor(cookies));
 
 	return {
 		returnTo,
 		action,
 		providerProfileId,
-		messageDraft: url.searchParams.get('draft') ?? '',
-		initialMode: flow === 'sign-in' ? ('sign-in' as const) : ('sign-up' as const)
+		actionContext: action ? await loadActionContext(providerProfileId, locals.auth) : null,
+		initialMode: signUpFirst ? ('sign-up' as const) : ('sign-in' as const),
+		googleOAuth: isGoogleOAuthConfigured(),
+		passwordUpdated: url.searchParams.get('reset') === '1',
+		oauthUnavailable: url.searchParams.get('oauth') === 'unavailable'
 	};
 }
 
@@ -33,13 +59,10 @@ function clientIp(request: Request): string {
 	return request.headers.get('cf-connecting-ip') ?? '127.0.0.1';
 }
 
-function setSessionCookieOnRequest(cookies: Cookies, token: string): void {
-	setSessionCookie(cookies, token, false);
-}
-
 async function finishAuth(input: {
 	cookies: Cookies;
 	request: Request;
+	secure: boolean;
 	userId: UserId;
 	returnTo: string;
 	action: ReturnType<typeof parseGatedAction>;
@@ -54,7 +77,7 @@ async function finishAuth(input: {
 		userAgent: input.request.headers.get('user-agent'),
 		now
 	});
-	setSessionCookieOnRequest(input.cookies, token);
+	setSessionCookie(input.cookies, token, input.secure);
 	const redirectTo = buildPostAuthRedirect({
 		returnTo: input.returnTo,
 		action: input.action,
@@ -65,11 +88,11 @@ async function finishAuth(input: {
 }
 
 export const actions: Actions = {
-	register: async ({ request, cookies }) => {
+	register: async ({ request, cookies, url }) => {
 		const db = getDb();
 		const now = new Date();
 		const data = await request.formData();
-		const returnTo = String(data.get('returnTo') ?? '/');
+		const returnTo = safeReturnPath(String(data.get('returnTo') ?? '/'));
 		const action = parseGatedAction(String(data.get('action') ?? ''));
 		const providerProfileId = data.get('providerProfileId')
 			? String(data.get('providerProfileId'))
@@ -81,7 +104,7 @@ export const actions: Actions = {
 				? { ok: true as const, value: undefined }
 				: await consumeRateLimit(db, bucketSpec('register'), `ip:${clientIp(request)}`, now);
 		if (!limited.ok) {
-			return fail(429, { message: 'Too many attempts. Try again in a moment.' });
+			return fail(429, { message: rateLimitMessage(limited.error) });
 		}
 
 		const result = await registerSeeker(
@@ -107,13 +130,13 @@ export const actions: Actions = {
 			const params = new URLSearchParams({ returnTo });
 			if (action) params.set('action', action);
 			if (providerProfileId) params.set('providerProfileId', providerProfileId);
-			if (messageDraft) params.set('draft', messageDraft);
 			redirect(303, `/sign-in?${params.toString()}`);
 		}
 
 		await finishAuth({
 			cookies,
 			request,
+			secure: url.protocol === 'https:',
 			userId: result.value.userId!,
 			returnTo,
 			action,
@@ -122,11 +145,11 @@ export const actions: Actions = {
 		});
 	},
 
-	login: async ({ request, cookies }) => {
+	login: async ({ request, cookies, url }) => {
 		const db = getDb();
 		const now = new Date();
 		const data = await request.formData();
-		const returnTo = String(data.get('returnTo') ?? '/');
+		const returnTo = safeReturnPath(String(data.get('returnTo') ?? '/'));
 		const action = parseGatedAction(String(data.get('action') ?? ''));
 		const providerProfileId = data.get('providerProfileId')
 			? String(data.get('providerProfileId'))
@@ -136,14 +159,9 @@ export const actions: Actions = {
 		const limited =
 			process.env.ALLOW_DEV_HELPERS === '1'
 				? { ok: true as const, value: undefined }
-				: await consumeRateLimit(
-						db,
-						bucketSpec('auth_login'),
-						`ip:${clientIp(request)}`,
-						now
-					);
+				: await consumeRateLimit(db, bucketSpec('auth_login'), `ip:${clientIp(request)}`, now);
 		if (!limited.ok) {
-			return fail(429, { message: 'Too many attempts. Try again in a moment.' });
+			return fail(429, { message: rateLimitMessage(limited.error, 'reset your password') });
 		}
 
 		const result = await loginPassword(db, {
@@ -158,6 +176,7 @@ export const actions: Actions = {
 		await finishAuth({
 			cookies,
 			request,
+			secure: url.protocol === 'https:',
 			userId: result.value.userId,
 			returnTo,
 			action,

@@ -1,5 +1,6 @@
-import sharp from 'sharp';
+import sharp, { type Sharp } from 'sharp';
 import { eq } from 'drizzle-orm';
+import { isUniqueConstraintViolation } from '../../../shared/unique-constraint';
 import type { Database } from '../../../db';
 import { newId, type PhotoId, type UserId } from '../../../shared/ids';
 import { Err, Ok, type Result, type UseCaseError } from '../../../shared/result';
@@ -8,6 +9,7 @@ import type { DomainEvent } from '../../../shared/events';
 import { publish } from '../../../shared/outbox';
 import { VARIANT_SPECS, type VariantKind } from '../domain/variant-spec';
 import { photos, photoVariants } from './schema';
+import { findReadyMediaPhoto } from './photo-read';
 import {
 	deleteObject,
 	mediaPublicUrl,
@@ -25,7 +27,7 @@ export type ProcessedVariant = {
 	mimeType: 'image/webp' | 'image/jpeg';
 };
 
-export async function decodeImage(bytes: Buffer): Promise<sharp.Sharp> {
+export async function decodeImage(bytes: Buffer): Promise<Sharp> {
 	try {
 		return sharp(bytes, { failOn: 'none' });
 	} catch {
@@ -93,13 +95,14 @@ export async function processPhotoById(
 	db: Database,
 	photoId: PhotoId,
 	stagingKey: string,
+	contentHash: string,
 	correlationId: string,
 	now: Date
-): Promise<Result<void, UseCaseError>> {
+): Promise<Result<PhotoId, UseCaseError>> {
 	const rows = await db.select().from(photos).where(eq(photos.id, photoId)).limit(1);
 	const row = rows[0];
 	if (!row) return Err({ kind: 'not_found', resource: 'photo' });
-	if (row.status === 'ready') return Ok(undefined);
+	if (row.status === 'ready') return Ok(photoId);
 
 	let source: Buffer;
 	try {
@@ -112,8 +115,8 @@ export async function processPhotoById(
 		});
 	}
 
-	const decodable = await assertDecodable(source);
-	if (!decodable) {
+	if (!(await assertDecodable(source))) {
+		await deleteObject(stagingKey);
 		await markFailed(db, photoId, 'This file is not a supported image format.', now);
 		return Err({
 			kind: 'validation_failed',
@@ -126,9 +129,17 @@ export async function processPhotoById(
 		.set({ status: 'processing', updatedAt: now })
 		.where(eq(photos.id, photoId));
 
+	const ownerId = row.ownerId as UserId;
+	const writtenKeys: string[] = [];
+
 	try {
 		const encoded = await encodeVariants(source);
-		const contentHash = sha256(encoded[0]!.bytes);
+		// Older uploads stored a hash of the first rendition without owner scoping.
+		const existing = await findReadyMediaPhoto(db, ownerId, [sha256(encoded[0]!.bytes)]);
+		if (existing) {
+			await db.delete(photos).where(eq(photos.id, photoId));
+			return Ok(existing);
+		}
 		const variantUrls: Record<string, string> = {};
 		const variantRows: Array<{
 			photoId: string;
@@ -140,7 +151,8 @@ export async function processPhotoById(
 
 		for (const item of encoded) {
 			const ext = item.mimeType === 'image/webp' ? 'webp' : 'jpg';
-			const objectKey = `${contentHash}/${item.kind}.${ext}`;
+			const objectKey = `${photoId}/${item.kind}.${ext}`;
+			writtenKeys.push(objectKey);
 			await writeFinalObject(objectKey, item.bytes);
 			const url = mediaPublicUrl(objectKey);
 			const variantKey = `${item.kind}_${ext === 'webp' ? 'webp' : 'jpeg'}`;
@@ -159,7 +171,7 @@ export async function processPhotoById(
 				.update(photos)
 				.set({
 					status: 'ready',
-					objectKey: `${contentHash}/card_640.webp`,
+					objectKey: `${photoId}/card_640.webp`,
 					contentHash,
 					mimeType: 'image/webp',
 					sizeBytes: source.length,
@@ -190,9 +202,16 @@ export async function processPhotoById(
 			await publish(tx, event);
 		});
 
-		await deleteObject(stagingKey);
-		return Ok(undefined);
-	} catch {
+		return Ok(photoId);
+	} catch (error) {
+		await Promise.all(writtenKeys.map(deleteObject));
+		if (isUniqueConstraintViolation(error)) {
+			const existing = await findReadyMediaPhoto(db, ownerId, [contentHash]);
+			if (existing) {
+				await db.delete(photos).where(eq(photos.id, photoId));
+				return Ok(existing);
+			}
+		}
 		await markFailed(
 			db,
 			photoId,
@@ -205,6 +224,8 @@ export async function processPhotoById(
 				{ path: 'file', message: 'We could not process this image. Please try another photo.' }
 			]
 		});
+	} finally {
+		await deleteObject(stagingKey);
 	}
 }
 

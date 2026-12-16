@@ -1,15 +1,11 @@
 import type { Database } from '../src/lib/server/db';
-import {
-	SEED_SAFE02_AMARA_EMAIL,
-	SEED_SAFE02_AMARA_PASSWORD
-} from './seed-blocking-constants';
+import { SEED_SAFE02_AMARA_EMAIL, SEED_SAFE02_AMARA_PASSWORD } from './seed-blocking-constants';
 import type { UserId } from '../src/lib/server/shared/ids';
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { users, adminTotp } from '../src/lib/server/modules/identity-and-access/infra/schema';
 import {
 	languages,
 	providerLanguages,
-	providerPhotos,
 	providerProfiles,
 	providerServiceTags,
 	services,
@@ -24,13 +20,14 @@ import {
 	providerBadges,
 	badgeState
 } from '../src/lib/server/modules/trust-and-safety/infra/schema';
-import { listings } from '../src/lib/server/modules/listing-billing/infra/schema';
-import { photos } from '../src/lib/server/modules/media-processing/infra/schema';
+import { featuringAddons, listings } from '../src/lib/server/modules/listing-billing/infra/schema';
+import { seedFeaturingAddonId } from './seed-featuring-addon-id';
 import {
 	searchProjection,
 	suggestTerm
 } from '../src/lib/server/modules/discovery-search/infra/schema';
 import { areas } from '../src/lib/server/modules/platform-configuration/infra/schema';
+import { CONFIG_DEFAULTS } from '../src/lib/server/modules/platform-configuration/domain/config-registry';
 import { threads, messages } from '../src/lib/server/modules/direct-messaging/infra/schema';
 import { formatIntroExtract } from '../src/lib/server/modules/discovery-search/domain/intro-extract';
 import { hashPassword } from '../src/lib/server/modules/identity-and-access/infra/password-hash';
@@ -39,8 +36,8 @@ import {
 	commitAdminTotpEnrollment
 } from '../src/lib/server/modules/identity-and-access/infra/admin-totp-commands';
 
-const PLACEHOLDER_CARD = '/placeholder-photo.svg';
-const PLACEHOLDER_GALLERY = '/placeholder-photo.svg';
+import type { ProfilePhotoFixture } from '../testing/playwright/fixtures/profile-photo';
+import { seedProfilePhoto } from './seed-profile-photo';
 
 /** Fixed trial end for seeded free-listed providers (within E2E trial-ending reminder window). */
 export const SEED_TRIAL_ENDS_AT = new Date('2027-09-09T10:00:00.000Z');
@@ -67,6 +64,7 @@ type ProviderSeed = {
 	profileId: string;
 	photoId: string;
 	providerPhotoId: string;
+	fixture: ProfilePhotoFixture;
 	serviceId: string;
 	displayName: string;
 	phone: string;
@@ -74,7 +72,7 @@ type ProviderSeed = {
 	areaSlug: string;
 	intro: string;
 	available: boolean;
-	availabilitySetAt: Date | null;
+	availabilityMinutesAgo: number | null;
 	verified: boolean;
 	activeThisWeek: boolean;
 	featured: boolean;
@@ -90,6 +88,7 @@ const PROVIDERS: ProviderSeed[] = [
 		profileId: '01900000-0000-7000-8000-000000000101',
 		photoId: '01900000-0000-7000-8000-000000000301',
 		providerPhotoId: '01900000-0000-7000-8000-000000000401',
+		fixture: 'courtyard-portrait',
 		serviceId: '01900000-0000-7000-8000-000000000501',
 		displayName: 'Amara T.',
 		phone: '+27821234001',
@@ -97,7 +96,7 @@ const PROVIDERS: ProviderSeed[] = [
 		areaSlug: 'rosebank',
 		intro: 'Deep tissue specialist helping you unwind after long work weeks.',
 		available: true,
-		availabilitySetAt: new Date('2026-09-04T18:00:00Z'),
+		availabilityMinutesAgo: 20,
 		verified: true,
 		activeThisWeek: true,
 		featured: true,
@@ -111,6 +110,7 @@ const PROVIDERS: ProviderSeed[] = [
 		profileId: '01900000-0000-7000-8000-000000000102',
 		photoId: '01900000-0000-7000-8000-000000000302',
 		providerPhotoId: '01900000-0000-7000-8000-000000000402',
+		fixture: 'window-portrait',
 		serviceId: '01900000-0000-7000-8000-000000000502',
 		displayName: 'Thandi M.',
 		phone: '+27821234002',
@@ -118,7 +118,7 @@ const PROVIDERS: ProviderSeed[] = [
 		areaSlug: 'sandton',
 		intro: 'Swedish massage with a calm, restorative touch.',
 		available: true,
-		availabilitySetAt: new Date('2026-09-04T16:30:00Z'),
+		availabilityMinutesAgo: 40,
 		verified: true,
 		activeThisWeek: false,
 		featured: false,
@@ -132,6 +132,7 @@ const PROVIDERS: ProviderSeed[] = [
 		profileId: '01900000-0000-7000-8000-000000000103',
 		photoId: '01900000-0000-7000-8000-000000000303',
 		providerPhotoId: '01900000-0000-7000-8000-000000000403',
+		fixture: 'wellness-practitioner-portrait',
 		serviceId: '01900000-0000-7000-8000-000000000503',
 		displayName: 'Lerato K.',
 		phone: '+27821234003',
@@ -139,7 +140,7 @@ const PROVIDERS: ProviderSeed[] = [
 		areaSlug: 'johannesburg',
 		intro: 'Sports recovery massage for active lifestyles.',
 		available: true,
-		availabilitySetAt: new Date('2026-09-04T19:15:00Z'),
+		availabilityMinutesAgo: 5,
 		verified: false,
 		activeThisWeek: true,
 		featured: false,
@@ -153,6 +154,7 @@ const PROVIDERS: ProviderSeed[] = [
 		profileId: '01900000-0000-7000-8000-000000000104',
 		photoId: '01900000-0000-7000-8000-000000000304',
 		providerPhotoId: '01900000-0000-7000-8000-000000000404',
+		fixture: 'courtyard-portrait',
 		serviceId: '01900000-0000-7000-8000-000000000504',
 		displayName: 'Nomsa P.',
 		phone: '+27821234004',
@@ -160,7 +162,7 @@ const PROVIDERS: ProviderSeed[] = [
 		areaSlug: 'pretoria',
 		intro: 'Gentle Swedish sessions in a warm, private studio.',
 		available: false,
-		availabilitySetAt: null,
+		availabilityMinutesAgo: null,
 		verified: true,
 		activeThisWeek: true,
 		featured: false,
@@ -174,6 +176,7 @@ const PROVIDERS: ProviderSeed[] = [
 		profileId: '01900000-0000-7000-8000-000000000105',
 		photoId: '01900000-0000-7000-8000-000000000305',
 		providerPhotoId: '01900000-0000-7000-8000-000000000405',
+		fixture: 'window-portrait',
 		serviceId: '01900000-0000-7000-8000-000000000505',
 		displayName: 'Zanele D.',
 		phone: '+27821234005',
@@ -181,7 +184,7 @@ const PROVIDERS: ProviderSeed[] = [
 		areaSlug: 'cape-town',
 		intro: 'Deep tissue relief with mindful pressure.',
 		available: false,
-		availabilitySetAt: null,
+		availabilityMinutesAgo: null,
 		verified: false,
 		activeThisWeek: false,
 		featured: true,
@@ -195,6 +198,7 @@ const PROVIDERS: ProviderSeed[] = [
 		profileId: '01900000-0000-7000-8000-000000000106',
 		photoId: '01900000-0000-7000-8000-000000000306',
 		providerPhotoId: '01900000-0000-7000-8000-000000000406',
+		fixture: 'outdoor-portrait',
 		serviceId: '01900000-0000-7000-8000-000000000506',
 		displayName: 'Sipho N.',
 		phone: '+27821234006',
@@ -202,7 +206,7 @@ const PROVIDERS: ProviderSeed[] = [
 		areaSlug: 'sea-point',
 		intro: 'Sports massage focused on mobility and recovery.',
 		available: true,
-		availabilitySetAt: new Date('2026-09-04T14:00:00Z'),
+		availabilityMinutesAgo: 60,
 		verified: true,
 		activeThisWeek: false,
 		featured: false,
@@ -216,6 +220,7 @@ const PROVIDERS: ProviderSeed[] = [
 		profileId: '01900000-0000-7000-8000-000000000107',
 		photoId: '01900000-0000-7000-8000-000000000307',
 		providerPhotoId: '01900000-0000-7000-8000-000000000407',
+		fixture: 'wellness-practitioner-portrait',
 		serviceId: '01900000-0000-7000-8000-000000000507',
 		displayName: 'Ayanda R.',
 		phone: '+27821234007',
@@ -223,7 +228,7 @@ const PROVIDERS: ProviderSeed[] = [
 		areaSlug: 'durban',
 		intro: 'Swedish and deep tissue blend for full-body calm.',
 		available: false,
-		availabilitySetAt: null,
+		availabilityMinutesAgo: null,
 		verified: true,
 		activeThisWeek: true,
 		featured: false,
@@ -237,6 +242,7 @@ const PROVIDERS: ProviderSeed[] = [
 		profileId: '01900000-0000-7000-8000-000000000108',
 		photoId: '01900000-0000-7000-8000-000000000308',
 		providerPhotoId: '01900000-0000-7000-8000-000000000408',
+		fixture: 'recovery-coach-portrait',
 		serviceId: '01900000-0000-7000-8000-000000000508',
 		displayName: 'Kagiso L.',
 		phone: '+27821234008',
@@ -244,7 +250,7 @@ const PROVIDERS: ProviderSeed[] = [
 		areaSlug: 'rosebank',
 		intro: 'Therapeutic deep tissue for desk-bound professionals.',
 		available: true,
-		availabilitySetAt: new Date('2026-09-04T17:45:00Z'),
+		availabilityMinutesAgo: 25,
 		verified: false,
 		activeThisWeek: false,
 		featured: false,
@@ -258,6 +264,7 @@ const PROVIDERS: ProviderSeed[] = [
 		profileId: '01900000-0000-7000-8000-000000000109',
 		photoId: '01900000-0000-7000-8000-000000000309',
 		providerPhotoId: '01900000-0000-7000-8000-000000000409',
+		fixture: 'courtyard-portrait',
 		serviceId: '01900000-0000-7000-8000-000000000509',
 		displayName: 'Naledi S.',
 		phone: '+27821234009',
@@ -265,7 +272,7 @@ const PROVIDERS: ProviderSeed[] = [
 		areaSlug: 'sandton',
 		intro: 'Swedish relaxation with aromatherapy accents.',
 		available: false,
-		availabilitySetAt: null,
+		availabilityMinutesAgo: null,
 		verified: true,
 		activeThisWeek: false,
 		featured: true,
@@ -279,6 +286,7 @@ const PROVIDERS: ProviderSeed[] = [
 		profileId: '01900000-0000-7000-8000-00000000010a',
 		photoId: '01900000-0000-7000-8000-00000000030a',
 		providerPhotoId: '01900000-0000-7000-8000-00000000040a',
+		fixture: 'window-portrait',
 		serviceId: '01900000-0000-7000-8000-00000000050a',
 		displayName: 'Boitumelo H.',
 		phone: '+27821234010',
@@ -286,7 +294,7 @@ const PROVIDERS: ProviderSeed[] = [
 		areaSlug: 'johannesburg',
 		intro: 'Sports massage for runners and cyclists.',
 		available: true,
-		availabilitySetAt: new Date('2026-09-04T15:00:00Z'),
+		availabilityMinutesAgo: 50,
 		verified: true,
 		activeThisWeek: true,
 		featured: false,
@@ -300,6 +308,7 @@ const PROVIDERS: ProviderSeed[] = [
 		profileId: '01900000-0000-7000-8000-00000000010b',
 		photoId: '01900000-0000-7000-8000-00000000030b',
 		providerPhotoId: '01900000-0000-7000-8000-00000000040b',
+		fixture: 'studio-portrait',
 		serviceId: '01900000-0000-7000-8000-00000000050b',
 		displayName: 'Mandla Z.',
 		phone: '+27821234011',
@@ -307,7 +316,7 @@ const PROVIDERS: ProviderSeed[] = [
 		areaSlug: 'cape-town',
 		intro: 'Deep tissue and trigger-point work.',
 		available: false,
-		availabilitySetAt: null,
+		availabilityMinutesAgo: null,
 		verified: false,
 		activeThisWeek: false,
 		featured: false,
@@ -321,6 +330,7 @@ const PROVIDERS: ProviderSeed[] = [
 		profileId: '01900000-0000-7000-8000-00000000010c',
 		photoId: '01900000-0000-7000-8000-00000000030c',
 		providerPhotoId: '01900000-0000-7000-8000-00000000040c',
+		fixture: 'wellness-practitioner-portrait',
 		serviceId: '01900000-0000-7000-8000-00000000050c',
 		displayName: 'Refilwe G.',
 		phone: '+27821234012',
@@ -328,7 +338,7 @@ const PROVIDERS: ProviderSeed[] = [
 		areaSlug: 'durban',
 		intro: 'Swedish massage with focus on stress relief.',
 		available: true,
-		availabilitySetAt: new Date('2026-09-04T12:00:00Z'),
+		availabilityMinutesAgo: 75,
 		verified: true,
 		activeThisWeek: false,
 		featured: false,
@@ -455,7 +465,18 @@ export async function seedCore(db: Database): Promise<void> {
 	const publishedAt = new Date('2026-08-01T10:00:00Z');
 	const trialEndsAt = SEED_TRIAL_ENDS_AT;
 
+	const seededAt = Date.now();
 	for (const p of PROVIDERS) {
+		const availabilitySetAt =
+			p.availabilityMinutesAgo == null
+				? null
+				: new Date(seededAt - p.availabilityMinutesAgo * 60_000);
+		const availabilityExpiresAt = availabilitySetAt
+			? new Date(
+					availabilitySetAt.getTime() +
+						CONFIG_DEFAULTS['provider-availability.expiry_minutes'] * 60_000
+				)
+			: null;
 		const areaId = areaBySlug.get(p.areaSlug);
 		if (!areaId) throw new Error(`missing area ${p.areaSlug}`);
 
@@ -537,59 +558,37 @@ export async function seedCore(db: Database): Promise<void> {
 			})
 			.onConflictDoNothing();
 
-		await db
-			.insert(photos)
-			.values({
-				id: p.photoId,
-				ownerId: p.userId,
-				bucket: 'media',
-				status: 'ready',
-				objectKey: 'seed/placeholder',
-				contentHash: `seed-${p.photoId}`,
-				mimeType: 'image/svg+xml',
-				sizeBytes: 0
-			})
-			.onConflictDoNothing();
-
-		await db.execute(sql`
-			insert into media_processing.photo_variant (photo_id, variant, url, width, height)
-			values
-				(${p.photoId}::uuid, 'card_640_webp', ${PLACEHOLDER_CARD}, 640, 480),
-				(${p.photoId}::uuid, 'gallery_1280_webp', ${PLACEHOLDER_GALLERY}, 1280, 720)
-			on conflict do nothing
-		`);
-
-		await db
-			.insert(providerPhotos)
-			.values({
-				id: p.providerPhotoId,
-				providerProfileId: p.profileId,
-				photoId: p.photoId,
-				status: 'ready',
-				sortOrder: 0,
-				isPrimary: true
-			})
-			.onConflictDoNothing();
+		const photoPrimaryUrl = await seedProfilePhoto(db, p, { ...p, sortOrder: 0 });
 
 		await db
 			.insert(availability)
 			.values({
 				providerProfileId: p.profileId,
 				state: p.available ? 'available' : 'not_available',
-				setAt: p.availabilitySetAt,
+				setAt: availabilitySetAt,
+				expiresAt: availabilityExpiresAt,
 				updatedAt: new Date()
 			})
-			.onConflictDoNothing();
+			.onConflictDoUpdate({
+				target: availability.providerProfileId,
+				set: {
+					state: p.available ? 'available' : 'not_available',
+					setAt: availabilitySetAt,
+					expiresAt: availabilityExpiresAt,
+					warnedAt: null,
+					updatedAt: new Date()
+				}
+			});
 
-		if (p.available && p.availabilitySetAt) {
+		if (p.available && availabilitySetAt) {
 			await db
 				.insert(availabilityHistory)
 				.values({
 					id: crypto.randomUUID(),
 					providerProfileId: p.profileId,
 					eventType: 'set',
-					occurredAt: p.availabilitySetAt,
-					setAt: p.availabilitySetAt,
+					occurredAt: availabilitySetAt,
+					setAt: availabilitySetAt,
 					correlationId: `seed-core-${p.profileId}`
 				})
 				.onConflictDoNothing();
@@ -667,6 +666,30 @@ export async function seedCore(db: Database): Promise<void> {
 			})
 			.onConflictDoNothing();
 
+		if (p.featured) {
+			await db
+				.insert(featuringAddons)
+				.values({
+					id: seedFeaturingAddonId(p.profileId),
+					providerProfileId: p.profileId,
+					state: 'active',
+					currentPeriodEndsAt: SEED_TRIAL_ENDS_AT,
+					cancelAtPeriodEnd: false,
+					createdAt: publishedAt,
+					updatedAt: publishedAt
+				})
+				.onConflictDoUpdate({
+					target: featuringAddons.id,
+					set: {
+						state: 'active',
+						currentPeriodEndsAt: SEED_TRIAL_ENDS_AT,
+						cancelAtPeriodEnd: false,
+						providerProfileId: p.profileId,
+						updatedAt: publishedAt
+					}
+				});
+		}
+
 		const searchText = `${p.intro} 60 minute session ${tag.name}`;
 		const introExtract = formatIntroExtract(p.intro);
 		await db
@@ -683,19 +706,25 @@ export async function seedCore(db: Database): Promise<void> {
 				priceMinCents: 65000,
 				priceMaxCents: 65000,
 				availabilityState: p.available ? 'available' : 'not_available',
-				availabilitySetAt: p.availabilitySetAt,
+				availabilitySetAt: availabilitySetAt,
 				ratingAverage: p.rating ? String(p.rating.average) : null,
 				ratingCount: p.rating?.count ?? 0,
 				badgeIdentityVerified: p.verified,
 				badgeActiveThisWeek: p.activeThisWeek,
 				isFeatured: p.featured,
 				featuredSince: p.featured ? publishedAt : null,
-				lastActivityAt: p.availabilitySetAt ?? publishedAt,
-				photoPrimaryUrl: PLACEHOLDER_CARD,
+				lastActivityAt: availabilitySetAt ?? publishedAt,
+				photoPrimaryUrl,
 				publishedAt,
 				updatedAt: new Date()
 			})
 			.onConflictDoNothing();
+		if (photoPrimaryUrl) {
+			await db
+				.update(searchProjection)
+				.set({ photoPrimaryUrl })
+				.where(eq(searchProjection.providerProfileId, p.profileId));
+		}
 	}
 
 	// US-VIEW-05 review fixtures for Amara T.
@@ -720,7 +749,7 @@ export async function seedCore(db: Database): Promise<void> {
 		await db.insert(suggestTerm).values(row).onConflictDoNothing();
 	}
 
-	await seedDualRoleUser(db, areaBySlug, publishedAt);
+	await seedDualRoleUser(db, areaBySlug, publishedAt, new Date(seededAt - 55 * 60_000));
 }
 
 async function seedView05Reviews(db: Database, providerProfileId: string): Promise<void> {
@@ -813,67 +842,32 @@ async function seedView05Reviews(db: Database, providerProfileId: string): Promi
 }
 
 async function seedAmaraProfileExtras(db: Database, amara: ProviderSeed): Promise<void> {
-	const extraPhotos = [
-		{
-			photoId: '01900000-0000-7000-8000-000000000311',
-			providerPhotoId: '01900000-0000-7000-8000-000000000411',
-			sortOrder: 1
-		},
-		{
-			photoId: '01900000-0000-7000-8000-000000000312',
-			providerPhotoId: '01900000-0000-7000-8000-000000000412',
-			sortOrder: 2
-		}
-	];
-
-	for (const photo of extraPhotos) {
-		await db
-			.insert(photos)
-			.values({
-				id: photo.photoId,
-				ownerId: amara.userId,
-				bucket: 'media',
-				status: 'ready',
-				objectKey: 'seed/placeholder',
-				contentHash: `seed-${photo.photoId}`,
-				mimeType: 'image/svg+xml',
-				sizeBytes: 0
-			})
-			.onConflictDoNothing();
-
-		await db.execute(sql`
-			insert into media_processing.photo_variant (photo_id, variant, url, width, height)
-			values
-				(${photo.photoId}::uuid, 'card_640_webp', ${PLACEHOLDER_CARD}, 640, 480),
-				(${photo.photoId}::uuid, 'gallery_1280_webp', ${PLACEHOLDER_GALLERY}, 1280, 720)
-			on conflict do nothing
-		`);
-
-		await db
-			.insert(providerPhotos)
-			.values({
-				id: photo.providerPhotoId,
-				providerProfileId: amara.profileId,
-				photoId: photo.photoId,
-				status: 'ready',
-				sortOrder: photo.sortOrder,
-				isPrimary: false
-			})
-			.onConflictDoNothing();
-	}
+	await seedProfilePhoto(db, amara, {
+		photoId: '01900000-0000-7000-8000-000000000311',
+		providerPhotoId: '01900000-0000-7000-8000-000000000411',
+		fixture: 'practice-room',
+		sortOrder: 1
+	});
+	await seedProfilePhoto(db, amara, {
+		photoId: '01900000-0000-7000-8000-000000000312',
+		providerPhotoId: '01900000-0000-7000-8000-000000000412',
+		fixture: 'equipment-detail',
+		sortOrder: 2
+	});
 
 	const responseSeekers = [
 		'01900000-0000-7000-8000-000000000091',
 		'01900000-0000-7000-8000-000000000092',
 		'01900000-0000-7000-8000-000000000093'
 	];
+	const responseWindowAnchor = new Date();
 
 	for (let i = 0; i < responseSeekers.length; i++) {
 		const seekerId = responseSeekers[i]!;
 		const threadId = `01900000-0000-7000-8000-0000000008${String(i).padStart(2, '0')}`;
 		const seekerMessageId = `01900000-0000-7000-8000-0000000009${String(i).padStart(2, '0')}`;
 		const providerReplyId = `01900000-0000-7000-8000-000000000a${String(i).padStart(2, '0')}`;
-		const threadCreated = new Date(`2026-09-01T10:00:00Z`);
+		const threadCreated = new Date(responseWindowAnchor.getTime() - (5 + i) * 24 * 60 * 60 * 1000);
 		const providerReplyAt = new Date(threadCreated.getTime() + 10 * 60_000);
 
 		await db
@@ -896,7 +890,13 @@ async function seedAmaraProfileExtras(db: Database, amara: ProviderSeed): Promis
 				createdAt: threadCreated,
 				lastActivityAt: providerReplyAt
 			})
-			.onConflictDoNothing();
+			.onConflictDoUpdate({
+				target: threads.id,
+				set: {
+					createdAt: threadCreated,
+					lastActivityAt: providerReplyAt
+				}
+			});
 
 		await db
 			.insert(messages)
@@ -907,7 +907,10 @@ async function seedAmaraProfileExtras(db: Database, amara: ProviderSeed): Promis
 				body: 'Are you available this week?',
 				sentAt: threadCreated
 			})
-			.onConflictDoNothing();
+			.onConflictDoUpdate({
+				target: messages.id,
+				set: { sentAt: threadCreated }
+			});
 
 		await db
 			.insert(messages)
@@ -918,11 +921,14 @@ async function seedAmaraProfileExtras(db: Database, amara: ProviderSeed): Promis
 				body: 'Yes, I have openings — let me know what works.',
 				sentAt: providerReplyAt
 			})
-			.onConflictDoNothing();
+			.onConflictDoUpdate({
+				target: messages.id,
+				set: { sentAt: providerReplyAt }
+			});
 	}
 
 	const recentPresenceAt = new Date();
-	const presenceThreadId = '01900000-0000-7000-8000-000000000800';
+	const presenceThreadId = '01900000-0000-7000-8000-00000000080f';
 	await db
 		.insert(threads)
 		.values({
@@ -932,18 +938,27 @@ async function seedAmaraProfileExtras(db: Database, amara: ProviderSeed): Promis
 			createdAt: new Date(recentPresenceAt.getTime() - 60_000),
 			lastActivityAt: recentPresenceAt
 		})
-		.onConflictDoNothing();
+		.onConflictDoUpdate({
+			target: threads.id,
+			set: {
+				createdAt: new Date(recentPresenceAt.getTime() - 60_000),
+				lastActivityAt: recentPresenceAt
+			}
+		});
 
 	await db
 		.insert(messages)
 		.values({
-			id: '01900000-0000-7000-8000-000000000b01',
+			id: '01900000-0000-7000-8000-000000000b0f',
 			threadId: presenceThreadId,
 			senderId: amara.userId,
 			body: 'Recent activity for presence display.',
 			sentAt: recentPresenceAt
 		})
-		.onConflictDoNothing();
+		.onConflictDoUpdate({
+			target: messages.id,
+			set: { sentAt: recentPresenceAt }
+		});
 }
 
 async function seedView02PresenceFixtures(db: Database, thandi: ProviderSeed): Promise<void> {
@@ -975,10 +990,14 @@ async function seedView02PresenceFixtures(db: Database, thandi: ProviderSeed): P
 async function seedDualRoleUser(
 	db: Database,
 	areaBySlug: Map<string, string>,
-	publishedAt: Date
+	publishedAt: Date,
+	availabilitySetAt: Date
 ): Promise<void> {
 	const amara = PROVIDERS[0]!;
 	const thandi = PROVIDERS[1]!;
+	const availabilityExpiresAt = new Date(
+		availabilitySetAt.getTime() + CONFIG_DEFAULTS['provider-availability.expiry_minutes'] * 60_000
+	);
 	const areaId = areaBySlug.get('rosebank');
 	if (!areaId) throw new Error('missing area rosebank for dual-role seed');
 
@@ -1047,6 +1066,37 @@ async function seedDualRoleUser(
 		.onConflictDoNothing();
 
 	await db
+		.insert(availability)
+		.values({
+			providerProfileId: SEED_DUAL_ROLE_PROFILE_ID,
+			state: 'available',
+			setAt: availabilitySetAt,
+			expiresAt: availabilityExpiresAt,
+			updatedAt: new Date()
+		})
+		.onConflictDoUpdate({
+			target: availability.providerProfileId,
+			set: {
+				state: 'available',
+				setAt: availabilitySetAt,
+				expiresAt: availabilityExpiresAt,
+				warnedAt: null,
+				updatedAt: new Date()
+			}
+		});
+
+	const photoPrimaryUrl = await seedProfilePhoto(
+		db,
+		{ userId: SEED_DUAL_ROLE_USER_ID, profileId: SEED_DUAL_ROLE_PROFILE_ID },
+		{
+			photoId: '01900000-0000-7000-8000-000000000313',
+			providerPhotoId: '01900000-0000-7000-8000-000000000413',
+			fixture: 'studio-portrait',
+			sortOrder: 0
+		}
+	);
+
+	await db
 		.insert(searchProjection)
 		.values({
 			providerProfileId: SEED_DUAL_ROLE_PROFILE_ID,
@@ -1062,15 +1112,15 @@ async function seedDualRoleUser(
 			priceMinCents: 70000,
 			priceMaxCents: 70000,
 			availabilityState: 'available',
-			availabilitySetAt: new Date('2026-09-04T14:00:00Z'),
+			availabilitySetAt,
 			ratingAverage: null,
 			ratingCount: 0,
 			badgeIdentityVerified: false,
 			badgeActiveThisWeek: true,
 			isFeatured: false,
 			featuredSince: null,
-			lastActivityAt: new Date('2026-09-04T14:00:00Z'),
-			photoPrimaryUrl: PLACEHOLDER_CARD,
+			lastActivityAt: availabilitySetAt,
+			photoPrimaryUrl,
 			publishedAt,
 			updatedAt: publishedAt
 		})
@@ -1196,15 +1246,15 @@ async function seedDualRoleUser(
 			priceMinCents: 70000,
 			priceMaxCents: 70000,
 			availabilityState: 'available',
-			availabilitySetAt: new Date('2026-09-04T14:00:00Z'),
+			availabilitySetAt,
 			ratingAverage: null,
 			ratingCount: 0,
 			badgeIdentityVerified: false,
 			badgeActiveThisWeek: true,
 			isFeatured: false,
 			featuredSince: null,
-			lastActivityAt: new Date('2026-09-04T14:00:00Z'),
-			photoPrimaryUrl: PLACEHOLDER_CARD,
+			lastActivityAt: availabilitySetAt,
+			photoPrimaryUrl,
 			publishedAt,
 			updatedAt: publishedAt
 		})
@@ -1214,6 +1264,7 @@ async function seedDualRoleUser(
 				ownerId: SEED_DUAL_ROLE_USER_ID,
 				displayName: 'Jordan B.',
 				searchText: 'Swedish and deep tissue dual role provider',
+				...(photoPrimaryUrl ? { photoPrimaryUrl } : {}),
 				updatedAt: publishedAt
 			}
 		});
@@ -1224,5 +1275,5 @@ export const SEED_CORE_PHONE_ON_NUMBER = PROVIDERS[0]!.phone;
 export const SEED_CORE_PHONE_OFF_PROFILE_ID = PROVIDERS[1]!.profileId;
 export const SEED_CORE_PHONE_OFF_NUMBER = PROVIDERS[1]!.phone;
 export const SEED_CORE_PHONE_OFF_DISPLAY_NAME = PROVIDERS[1]!.displayName;
-export const SEED_CORE_ZERO_REVIEW_PROFILE_ID = PROVIDERS[2]!.profileId;
-export const SEED_CORE_ZERO_REVIEW_DISPLAY_NAME = PROVIDERS[2]!.displayName;
+export const SEED_CORE_ZERO_REVIEW_PROFILE_ID = PROVIDERS[7]!.profileId;
+export const SEED_CORE_ZERO_REVIEW_DISPLAY_NAME = PROVIDERS[7]!.displayName;

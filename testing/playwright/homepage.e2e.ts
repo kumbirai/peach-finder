@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { waitForAppReady } from './app-ready';
 import { assertPrimaryListingLive, assertSearchContainsProfile } from './live-backend-assert';
 
 const NOMSA_PROFILE_ID = '01900000-0000-7000-8000-000000000104';
@@ -8,19 +9,41 @@ test.describe('homepage smoke', () => {
 	test('renders the SSR homepage with design-system tokens', async ({ page }) => {
 		const response = await page.goto('/');
 		expect(response?.ok()).toBe(true);
-		await expect(page.getByRole('heading', { level: 1 })).toContainText('Find relief, right now.');
+		await expect(page.getByRole('heading', { level: 1 })).toContainText(
+			'Find a massage therapist, right now.'
+		);
 		const cream = await page.locator('body').evaluate((el) => getComputedStyle(el).backgroundColor);
 		expect(cream).toBe('rgb(251, 247, 242)');
 		await expect(page.locator('[data-admin-ink-strip]')).toHaveCount(0);
 		const html = await page.content();
-		expect(html).toContain('Find relief, right now');
+		expect(html).toContain('Find a massage therapist, right now');
 		await assertPrimaryListingLive(page.request);
 		await assertSearchContainsProfile(page.request, NOMSA_PROFILE_ID, '?q=Nomsa');
-		await expect(page.getByRole('heading', { name: 'More therapists nearby' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'More therapists' })).toBeVisible();
 		await expect(page.locator('article.card').filter({ hasText: 'Amara T.' })).toBeVisible();
+		await page.goto('/?q=Nomsa');
 		await expect(page.locator('article.card').filter({ hasText: 'Nomsa P.' })).toBeVisible({
 			timeout: 15_000
 		});
+	});
+
+	test('restores loaded result pages after Back', async ({ page }) => {
+		await page.goto('/?limit=4');
+		await waitForAppReady(page);
+		await expect(page.locator('article.card').first()).toBeVisible();
+		const before = await page.locator('article.card').count();
+		const loadMore = page.getByRole('link', { name: 'Show more therapists' });
+		await expect(loadMore).toBeVisible();
+		await loadMore.click();
+		await expect
+			.poll(async () => page.locator('article.card').count(), { timeout: 15_000 })
+			.toBeGreaterThan(before);
+		const after = await page.locator('article.card').count();
+		await page.locator('article.card').first().getByRole('link').first().click();
+		await expect(page).toHaveURL(/\/provider\//);
+		await page.goBack();
+		await expect(page).toHaveURL(/\/\?limit=4$/);
+		await expect.poll(async () => page.locator('article.card').count()).toBe(after);
 	});
 
 	test('has no critical or serious axe violations', async ({ page }) => {

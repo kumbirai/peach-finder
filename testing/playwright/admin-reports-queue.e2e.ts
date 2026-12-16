@@ -30,10 +30,11 @@ async function signInAdmin(request: import('@playwright/test').APIRequestContext
 
 async function signInSeeker(page: import('@playwright/test').Page) {
 	await page.goto('/sign-in?flow=sign-in&returnTo=%2Fprofile');
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Email').fill(SEED_DUAL_ROLE_EMAIL);
 	await page.getByLabel('Password').fill(SEED_DUAL_ROLE_PASSWORD);
 	await page.getByRole('button', { name: 'Sign in' }).click();
-	await expect(page).toHaveURL(/\/profile/, { timeout: 15_000 });
+	await expect(page).toHaveURL((url) => url.pathname === '/profile', { timeout: 15_000 });
 }
 
 async function readProfileSnapshot(
@@ -83,9 +84,26 @@ test.describe('US-ADMIN-03 work the reports queue to human resolution', () => {
 
 		const items = page.getByTestId('reports-queue-item');
 		await expect(items.first()).toHaveAttribute('data-report-id', SEED_REPORT_OLD_OPEN_ID);
+		// Rows are collapsed to one line until opened (A-01).
+		await expect(page.getByTestId('report-context').first()).toBeHidden();
+		for (const row of await items.all()) {
+			await row.locator('summary.queue-row__summary').click();
+		}
 		await expect(page.getByTestId('report-context').first()).toBeVisible();
-		await expect(page.getByTestId('report-thread-context')).toBeVisible();
-		await expect(page.getByTestId('report-history').first()).toBeVisible();
+		const threadEvidence = page
+			.locator('details')
+			.filter({ has: page.getByTestId('report-thread-context') })
+			.first();
+		await threadEvidence.getByText('Review evidence', { exact: true }).click();
+		await expect(threadEvidence.getByTestId('report-thread-context')).toBeVisible();
+		const history = items
+			.first()
+			.locator('details')
+			.filter({ has: page.getByTestId('report-history') });
+		if ((await history.getAttribute('open')) === null) {
+			await history.getByText('Review evidence', { exact: true }).click();
+		}
+		await expect(history.getByTestId('report-history')).toBeVisible();
 	});
 
 	test('TC-ADMIN-03c: unrelated thread messages are unreachable without a filed report', async ({
@@ -138,7 +156,9 @@ test.describe('US-ADMIN-03 work the reports queue to human resolution', () => {
 
 			expect(await dispatchUntilNotification(seekerRequest, 'report_resolution')).toBeTruthy();
 
-			const hidden = await seekerRequest.get(`/api/provider/profile/${SEED_CORE_PRIMARY_PROFILE_ID}`);
+			const hidden = await seekerRequest.get(
+				`/api/provider/profile/${SEED_CORE_PRIMARY_PROFILE_ID}`
+			);
 			expect(hidden.status()).toBeGreaterThanOrEqual(400);
 		} finally {
 			await seekerContext.close();

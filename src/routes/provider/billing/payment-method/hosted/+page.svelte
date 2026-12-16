@@ -2,31 +2,10 @@
 	import Button from '$lib/components/Button.svelte';
 	import Card from '$lib/components/Card.svelte';
 
-	let { data }: { data: { reference: string; callback: string } } = $props();
-
-	let completing = $state(false);
-	let error = $state<string | null>(null);
-
-	async function completeHostedCapture() {
-		error = null;
-		completing = true;
-		try {
-			const res = await fetch('/api/dev/billing-complete-fake-auth', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ reference: data.reference })
-			});
-			if (!res.ok) {
-				error = 'Could not complete secure card capture.';
-				return;
-			}
-			window.location.href = data.callback;
-		} catch {
-			error = 'Could not complete secure card capture.';
-		} finally {
-			completing = false;
-		}
-	}
+	let {
+		data,
+		form
+	}: { data: { reference: string; callback: string }; form?: { message?: string } } = $props();
 </script>
 
 <svelte:head>
@@ -43,12 +22,14 @@
 		<p class="label partner-note">
 			Payment partner checkout · Reference {data.reference.slice(-8)}
 		</p>
-		{#if error}
-			<p class="error label" role="alert">{error}</p>
+		{#if form?.message}
+			<p class="error label" role="alert">{form.message}</p>
 		{/if}
-		<Button variant="primary" disabled={completing} onclick={completeHostedCapture}>
-			{completing ? 'Saving card…' : 'Save card securely'}
-		</Button>
+		<form method="POST" action="?/complete">
+			<input type="hidden" name="reference" value={data.reference} />
+			<input type="hidden" name="callback" value={data.callback} />
+			<Button variant="primary" type="submit">Save card securely</Button>
+		</form>
 	</Card>
 </main>
 

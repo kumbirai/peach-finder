@@ -14,13 +14,14 @@ async function registerAndVerifySeeker(
 	page: import('@playwright/test').Page,
 	email: string
 ): Promise<void> {
-	await page.goto('/sign-in?returnTo=/profile');
+	await page.goto('/sign-in?flow=sign-up&returnTo=/profile');
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Your name').fill('Burst Report Seeker');
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill('password123');
 	await page.locator('input[name="acceptedTerms"]').check();
 	await page.getByRole('button', { name: 'Create account' }).click();
-	await expect(page).toHaveURL(/\/profile/, { timeout: 15_000 });
+	await expect(page).toHaveURL((url) => url.pathname === '/profile', { timeout: 15_000 });
 
 	let tokenRes = await page.request.post('/api/dev/verification-token', { data: { email } });
 	if (!tokenRes.ok()) {
@@ -31,7 +32,7 @@ async function registerAndVerifySeeker(
 	const { data } = (await tokenRes.json()) as { data: { token: string } };
 	await page.goto(`/verify-email?token=${data.token}&returnTo=/profile`);
 	await page.getByRole('button', { name: 'Verify email' }).click();
-	await expect(page).toHaveURL(/\/profile/, { timeout: 15_000 });
+	await expect(page).toHaveURL((url) => url.pathname === '/profile', { timeout: 15_000 });
 }
 
 test.describe('LLD §2.7 rapid reports do not auto-hide', () => {

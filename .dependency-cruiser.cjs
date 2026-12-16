@@ -23,7 +23,10 @@ module.exports = {
 			severity: 'error',
 			from: {
 				path: '^src/lib/server/modules/([^/]+)/.+',
-				pathNot: '\\.(integration\\.)?test\\.ts$'
+				pathNot: [
+					'\\.(integration\\.)?test\\.ts$',
+					'^src/lib/server/modules/listing-billing/index\\.ts$'
+				]
 			},
 			to: {
 				path: '^src/lib/server/modules/([^/]+)/(domain|app|infra)/',
@@ -43,6 +46,16 @@ module.exports = {
 			severity: 'error',
 			from: { path: '^src/routes' },
 			to: { path: '(infra/schema|drizzle-orm)' }
+		},
+		{
+			name: 'dev-fixtures-only-from-dev-routes',
+			comment: 'cross-context fixture adapters are only reachable from explicitly dev-only routes',
+			severity: 'error',
+			from: {
+				path: '^src/(?!routes/api/dev/).*',
+				pathNot: '\\.test\\.ts$'
+			},
+			to: { path: '^src/lib/server/dev-fixtures/' }
 		}
 	],
 	options: {

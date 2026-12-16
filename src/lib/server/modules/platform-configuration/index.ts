@@ -1,5 +1,6 @@
 import sanitizeHtml from 'sanitize-html';
 import { and, eq, sql } from 'drizzle-orm';
+import { pickNearestArea } from '../../../geo/haversine';
 import type { Database, Transaction } from '../../db';
 import { areas, config, lexiconEntries } from './infra/schema';
 import {
@@ -48,7 +49,10 @@ export {
 	forceConfigTtlElapsed,
 	resetConfigCacheForTests
 };
-export { stripForbiddenExportKeys, exportPayloadHasForbiddenMaterial } from './infra/export-sanitize';
+export {
+	stripForbiddenExportKeys,
+	exportPayloadHasForbiddenMaterial
+} from './infra/export-sanitize';
 export { CONFIG_KEYS, CONFIG_DEFAULTS, isConfigKey, type ConfigKey };
 export {
 	isValidAuditCursor,
@@ -267,6 +271,16 @@ export async function listAreas(db: Database) {
 	return db.select().from(areas);
 }
 
+/** Active areas a seeker can name in a natural-language query ("massage in Sandton"). */
+export async function listActiveSearchAreas(
+	db: Database
+): Promise<Array<{ slug: string; name: string }>> {
+	return db
+		.select({ slug: areas.slug, name: areas.name })
+		.from(areas)
+		.where(eq(areas.isActive, true));
+}
+
 export async function getActiveAreaById(
 	db: Database,
 	areaId: string
@@ -277,6 +291,26 @@ export async function getActiveAreaById(
 		.where(and(eq(areas.id, areaId), eq(areas.isActive, true)))
 		.limit(1);
 	return rows[0] ?? null;
+}
+
+export async function findNearestActiveArea(
+	db: Database,
+	lat: number,
+	lng: number
+): Promise<{ slug: string; name: string; centroidLat: number; centroidLng: number } | null> {
+	if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+		return null;
+	}
+	const rows = await db
+		.select({
+			slug: areas.slug,
+			name: areas.name,
+			centroidLat: areas.centroidLat,
+			centroidLng: areas.centroidLng
+		})
+		.from(areas)
+		.where(eq(areas.isActive, true));
+	return pickNearestArea(rows, lat, lng);
 }
 
 export async function getActiveAreaBySlug(

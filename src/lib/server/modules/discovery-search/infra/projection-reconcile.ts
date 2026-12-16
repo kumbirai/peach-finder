@@ -1,15 +1,15 @@
 import { eq, notInArray } from 'drizzle-orm';
 import type { Database } from '../../../db';
 import type { ProviderProfileId } from '../../../shared/ids';
-import { listDiscoverableListedProfileIds } from '../../listing-billing/infra/subscription-read';
 import {
 	getActiveFeaturing,
-	getActiveFeaturingActivatedAt
-} from '../../listing-billing/infra/featuring-read';
+	getActiveFeaturingActivatedAt,
+	listDiscoverableListedProfileIds
+} from '../../listing-billing';
 import { listPublishedProfileIds } from '../../provider-profile';
-import { getAvailabilityProjectionMirror } from '../../provider-availability/infra/availability-read';
-import { getRatingAggregate } from '../../provider-reviews/infra/rating-read';
-import { loadBadgeDisplayState } from '../../trust-and-safety/infra/badge-read';
+import { getAvailabilityProjectionMirror } from '../../provider-availability';
+import { getRatingAggregate } from '../../provider-reviews';
+import { loadBadgeDisplayState } from '../../trust-and-safety';
 import { upsertSearchProjection } from './projection-upsert';
 import { searchProjection } from './schema';
 

@@ -14,6 +14,7 @@ async function signIn(
 	returnTo = '/profile'
 ) {
 	await page.goto(`/sign-in?returnTo=${encodeURIComponent(returnTo)}&flow=sign-in`);
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill(password);
 	await page.getByRole('button', { name: 'Sign in' }).click();
@@ -27,13 +28,14 @@ async function registerAndVerifySeeker(
 	password: string,
 	name: string
 ) {
-	await page.goto('/sign-in?returnTo=/profile');
+	await page.goto('/sign-in?flow=sign-up&returnTo=/profile');
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Your name').fill(name);
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill(password);
 	await page.locator('input[name="acceptedTerms"]').check();
 	await page.getByRole('button', { name: 'Create account' }).click();
-	await expect(page).toHaveURL(/\/profile/);
+	await expect(page).toHaveURL((url) => url.pathname === '/profile');
 	await page.waitForLoadState('domcontentloaded');
 
 	let tokenRes = await request.post('/api/dev/verification-token', { data: { email } });
@@ -47,7 +49,7 @@ async function registerAndVerifySeeker(
 		waitUntil: 'domcontentloaded'
 	});
 	await page.getByRole('button', { name: 'Verify email' }).click();
-	await expect(page).toHaveURL(/\/profile/);
+	await expect(page).toHaveURL((url) => url.pathname === '/profile');
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -145,6 +147,7 @@ test.describe('US-PRIV-03 data that expires on schedule', () => {
 		expect(ping.status()).toBe(401);
 
 		const login = await page.request.post('/sign-in?/login', {
+			headers: { Origin: new URL(page.url()).origin },
 			form: {
 				email,
 				password,

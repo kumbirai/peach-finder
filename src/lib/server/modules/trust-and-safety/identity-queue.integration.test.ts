@@ -10,7 +10,7 @@ import {
 	SEED_VERIF_PENDING_OLD_CASE_ID
 } from '../../../../../scripts/seed-verification-constants';
 import { seedVerification } from '../../../../../scripts/seed-verification';
-import { asId } from '../../shared/ids';
+import { asId, newId } from '../../shared/ids';
 import { auditLog, outbox } from '../../shared/schema';
 import { unpublishProfileForOwnerDb } from '../provider-profile';
 import {
@@ -49,6 +49,32 @@ describe('US-ADMIN-02 identity queue integration', () => {
 
 			const stats = await getIdentityQueueStats(db, now);
 			expect(stats.pendingCount).toBeGreaterThanOrEqual(2);
+		});
+	});
+
+	it('reseed drops pending cases that are not the two queue fixtures', async () => {
+		await withTestDatabase(async (db) => {
+			process.env.MEDIA_LOCAL_ROOT = `/tmp/peach-media-admin02-stray-${Date.now()}`;
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedVerification(db);
+
+			// A second pending case on a profile that already has one violates
+			// verification_case_pending_idx. The rejected fixture profile does not.
+			await db.insert(verificationCases).values({
+				id: newId<'VerificationCaseId'>(),
+				providerProfileId: '01900000-0000-7000-8000-000000000102',
+				status: 'pending',
+				docPhotoIds: [],
+				submittedAt: new Date('2026-12-14T09:22:00.000Z')
+			});
+
+			await seedVerification(db);
+			const queue = await listIdentityQueue(db, new Date('2026-09-06T12:00:00.000Z'));
+			expect(queue.map((item) => item.caseId)).toEqual([
+				SEED_VERIF_PENDING_OLD_CASE_ID,
+				SEED_VERIF_PENDING_NEW_CASE_ID
+			]);
 		});
 	});
 

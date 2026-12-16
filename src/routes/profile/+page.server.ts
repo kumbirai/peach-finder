@@ -2,6 +2,7 @@ import { fail, redirect, type Actions } from '@sveltejs/kit';
 import type { Role } from '$lib/server/shared/auth-context';
 import { getDb } from '$lib/server/db';
 import { bucketSpec, consumeRateLimit } from '$lib/server/shared/rate-limit';
+import { rateLimitMessage } from '$lib/server/shared/rate-limit-message';
 import {
 	changePassword,
 	clearSessionCookie,
@@ -76,7 +77,7 @@ export const actions: Actions = {
 			now
 		);
 		if (!limited.ok) {
-			return fail(429, { message: 'Too many attempts. Try again in a moment.' });
+			return fail(429, { message: rateLimitMessage(limited.error) });
 		}
 
 		const result = await changePassword(

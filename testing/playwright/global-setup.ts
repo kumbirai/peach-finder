@@ -1,57 +1,28 @@
-import { execSync } from 'node:child_process';
-import path from 'node:path';
-import {
-	buildDatabasePrepCommand,
-	resolveE2eBaseUrl,
-	resolveE2ePort
-} from '../../src/lib/playwright-env';
-
-const repoRoot = path.resolve(__dirname, '../..');
-
-/** Dev helpers return 422 on invalid body; without them the route is 404. */
-async function devHelpersEnabled(baseURL: string): Promise<boolean> {
-	try {
-		const res = await fetch(`${baseURL}/api/dev/otp-code`, {
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: '{}'
-		});
-		return res.status === 422;
-	} catch {
-		return false;
-	}
-}
-
-/** A reused Vite process can outlive a wiped Postgres volume — confirm the DB is seeded. */
-async function liveStackReady(baseURL: string): Promise<boolean> {
-	try {
-		const res = await fetch(`${baseURL}/api/discovery/search`);
-		if (!res.ok) return false;
-		const body = (await res.json()) as { data?: unknown };
-		return Array.isArray(body.data) && body.data.length > 0;
-	} catch {
-		return false;
-	}
-}
-
-function killPort(port: number): void {
-	try {
-		execSync(`fuser -k ${port}/tcp`, { stdio: 'ignore' });
-	} catch {
-		// Nothing listening.
-	}
-}
+import { resolveE2eBaseUrl, resolveE2ePort } from '../../src/lib/playwright-env';
 
 export default async function globalSetup(): Promise<void> {
-	const port = resolveE2ePort();
-	const baseURL = resolveE2eBaseUrl(port);
-	const helpersOk = await devHelpersEnabled(baseURL);
-	const stackReady = helpersOk ? await liveStackReady(baseURL) : false;
+	const baseURL = resolveE2eBaseUrl(resolveE2ePort());
+	const headers = { 'content-type': 'application/json' };
+	const helpers = await fetch(new URL('/api/dev/otp-code', baseURL), {
+		method: 'POST',
+		headers,
+		body: '{}',
+		signal: AbortSignal.timeout(10_000)
+	});
 
-	if (!helpersOk || !stackReady) {
-		killPort(port);
-		if (process.env.PLAYWRIGHT_SKIP_DB_PREP !== '1') {
-			execSync(buildDatabasePrepCommand(), { cwd: repoRoot, stdio: 'inherit' });
-		}
+	if (helpers.status !== 422) {
+		throw new Error(`Playwright requires dev helpers at ${baseURL} (received ${helpers.status}).`);
+	}
+
+	const search = await fetch(new URL('/api/discovery/search', baseURL), {
+		signal: AbortSignal.timeout(10_000)
+	});
+	if (!search.ok) {
+		throw new Error(`Playwright fixture check failed at ${baseURL} (received ${search.status}).`);
+	}
+
+	const body: { data?: unknown } = await search.json();
+	if (!Array.isArray(body.data) || body.data.length === 0) {
+		throw new Error(`Playwright found no discovery fixtures at ${baseURL}.`);
 	}
 }

@@ -24,7 +24,9 @@ test.describe('US-ACC-02 sign up mid-action', () => {
 		});
 		await message.click();
 		await expect(page).toHaveURL(/\/sign-in\?/);
-		await expect(page).toHaveURL(/draft=/);
+		await expect(page).not.toHaveURL(/draft=/);
+		await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
+		await page.locator('form[data-form-ready="true"]').waitFor();
 
 		await page.getByLabel('Your name').fill('E2E Seeker');
 		await page.getByLabel('Email').fill(email);
@@ -32,9 +34,7 @@ test.describe('US-ACC-02 sign up mid-action', () => {
 		await page.locator('input[name="acceptedTerms"]').check();
 		await page.getByRole('button', { name: 'Create account' }).click();
 
-		await expect(page).toHaveURL(
-			new RegExp(`/messages/compose/${SEED_CORE_PRIMARY_PROFILE_ID}\\?draft=`)
-		);
+		await expect(page).toHaveURL(new RegExp(`/messages/compose/${SEED_CORE_PRIMARY_PROFILE_ID}$`));
 		await expect(page.getByLabel('Your message')).toHaveValue(DRAFT, { timeout: 10_000 });
 	});
 
@@ -46,8 +46,9 @@ test.describe('US-ACC-02 sign up mid-action', () => {
 		const composeUrl = `/messages/compose/${SEED_CORE_PRIMARY_PROFILE_ID}`;
 
 		await page.goto(
-			`/sign-in?returnTo=${encodeURIComponent(composeUrl)}&action=message&providerProfileId=${SEED_CORE_PRIMARY_PROFILE_ID}`
+			`/sign-in?flow=sign-up&returnTo=${encodeURIComponent(composeUrl)}&action=message&providerProfileId=${SEED_CORE_PRIMARY_PROFILE_ID}`
 		);
+		await page.locator('form[data-form-ready="true"]').waitFor();
 		await page.getByLabel('Your name').fill('Held Seeker');
 		await page.getByLabel('Email').fill(email);
 		await page.getByLabel('Password').fill('password123');
@@ -55,7 +56,10 @@ test.describe('US-ACC-02 sign up mid-action', () => {
 		await page.getByRole('button', { name: 'Create account' }).click();
 		await expect(page).toHaveURL(new RegExp(`/messages/compose/`));
 
-		await page.getByLabel('Your message').fill(DRAFT);
+		await page.locator('form.composer[data-composer-ready="true"]').waitFor();
+		const message = page.getByLabel('Your message');
+		await message.fill(DRAFT);
+		await expect(message).toHaveValue(DRAFT);
 		await page.getByRole('button', { name: 'Send message' }).click();
 		await expect(page.getByText(/deliver this message/i)).toBeVisible({ timeout: 10_000 });
 
@@ -68,7 +72,7 @@ test.describe('US-ACC-02 sign up mid-action', () => {
 		await page.goto(`/verify-email?token=${data.token}&returnTo=${encodeURIComponent(composeUrl)}`);
 		await page.getByRole('button', { name: 'Verify email' }).click();
 
-		await expect(page).toHaveURL(new RegExp(`/messages/compose/`));
+		await expect(page).toHaveURL(new RegExp(`/messages/[^/]+$`));
 
 		await expect
 			.poll(async () => {
@@ -99,22 +103,21 @@ test.describe('US-ACC-02 sign up mid-action', () => {
 			.getByRole('link', { name: /^Message / })
 			.click();
 		await expect(page).toHaveURL(/\/sign-in/);
-		await expect(page.getByRole('button', { name: 'Create account' })).toBeVisible();
-		await expect(page.getByRole('link', { name: 'Continue with Google' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
+		await expect(page.getByTestId('sign-in-action-context')).toContainText('Message');
 		// No wizard step indicators / next buttons beyond sign-in|sign-up toggle
 		await expect(page.getByRole('button', { name: 'Next' })).toHaveCount(0);
 
 		if ((await page.getByLabel('Your name').count()) === 0) {
-			await page.locator('.toggle').getByRole('button', { name: 'Create account' }).click();
+			await page.getByRole('link', { name: 'Create account' }).click();
 		}
+		await page.locator('form[data-form-ready="true"]').waitFor();
 		await page.getByLabel('Your name').fill('One Screen Seeker');
 		await page.getByLabel('Email').fill(email);
 		await page.getByLabel('Password').fill('password123');
 		await page.locator('input[name="acceptedTerms"]').check();
 		await page.getByRole('button', { name: 'Create account' }).click();
-		await expect(page).toHaveURL(
-			new RegExp(`/messages/compose/${SEED_CORE_PRIMARY_PROFILE_ID}`)
-		);
+		await expect(page).toHaveURL(new RegExp(`/messages/compose/${SEED_CORE_PRIMARY_PROFILE_ID}`));
 		await expect(page.getByLabel('Your message')).toHaveValue(DRAFT, { timeout: 10_000 });
 
 		await page.getByRole('button', { name: 'Send message' }).click();

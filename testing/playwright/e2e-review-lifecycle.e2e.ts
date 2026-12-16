@@ -22,6 +22,7 @@ async function signInProvider(
 	returnTo = '/provider/reviews'
 ) {
 	await page.goto(`/sign-in?flow=sign-in&returnTo=${encodeURIComponent(returnTo)}`);
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Email').fill(SEED_REV_PROVIDER_EMAIL);
 	await page.getByLabel('Password').fill(SEED_REV_PROVIDER_PASSWORD);
 	await page.getByRole('button', { name: 'Sign in' }).click();
@@ -71,13 +72,12 @@ test.describe('US-REV-01 leave a review that counts', () => {
 		);
 		await expect(page.getByTestId('review-compose-form')).toHaveCount(0);
 
+		// The profile explains the same reason in place instead of linking to a dead end (H-13).
 		await page.goto(`/provider/${SEED_REV_PROVIDER_PROFILE_ID}`);
-		await page
-			.getByRole('group', { name: 'Profile actions' })
-			.getByRole('link', { name: 'Review' })
-			.click();
-		await expect(page).toHaveURL(new RegExp(`/provider/${SEED_REV_PROVIDER_PROFILE_ID}/review`));
-		await expect(page.getByTestId('review-ineligible-reason')).toBeVisible();
+		await expect(page.getByTestId('profile-review-ineligible')).toHaveText(
+			SEED_REV_INELIGIBLE_REASON
+		);
+		await expect(page.getByRole('link', { name: 'Write a review' })).toHaveCount(0);
 
 		await assertPrimaryListingLive(page.request);
 		const axe = await new AxeBuilder({ page }).include('[data-testid="review-panel"]').analyze();
@@ -138,7 +138,20 @@ test.describe('US-REV-01 leave a review that counts', () => {
 		).toBe(true);
 
 		await page.goto(`/provider/${SEED_REV_PROVIDER_PROFILE_ID}/review`);
-		await expect(page.getByTestId('review-ineligible-reason')).toContainText('already reviewed');
+		await expect(page.getByTestId('review-manage-copy')).toContainText(
+			'Your review is live on this profile.'
+		);
+		await expect(page.getByTestId('review-compose-form')).toHaveCount(0);
+
+		const eligibilityRes = await page.request.get(
+			`/api/reviews/eligibility/${SEED_REV_PROVIDER_PROFILE_ID}`
+		);
+		expect(eligibilityRes.ok()).toBeTruthy();
+		const eligibilityBody = (await eligibilityRes.json()) as {
+			data: { eligible: boolean; reason?: string };
+		};
+		expect(eligibilityBody.data.eligible).toBe(false);
+		expect(eligibilityBody.data.reason).toContain('already reviewed');
 
 		const duplicateRes = await page.request.post('/api/reviews', {
 			data: {

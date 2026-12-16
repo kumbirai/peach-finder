@@ -151,6 +151,13 @@ export async function seedBlocking(db: Database): Promise<void> {
 
 	await seedSafe02BlockHistoryFixture(db);
 
+	// Prior E2E runs leave blocks on shared seed users. The pack's only block
+	// is the primary provider against the MSG-01 seeker.
+	await db.delete(notifBlockCache);
+	await db.delete(blockCache);
+	await db.delete(blockedPair);
+	await db.delete(blocks);
+
 	await db
 		.insert(blocks)
 		.values({

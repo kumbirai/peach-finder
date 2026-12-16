@@ -5,7 +5,6 @@
 	import Card from '$lib/components/Card.svelte';
 	import Chip from '$lib/components/Chip.svelte';
 	import Input from '$lib/components/Input.svelte';
-	import Navigation from '$lib/components/Navigation.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 
 	let name = $state('');
@@ -61,23 +60,17 @@
 	<section>
 		<h2 class="title">Card</h2>
 		<Card>
-			<div class="card-photo"></div>
-			<div class="card-body">
-				<h3 class="title">Amara T.</h3>
-				<p class="label">Deep tissue · Sandton</p>
-			</div>
+			{#snippet photo()}
+				<div class="card-photo"></div>
+			{/snippet}
+			<h3 class="title">Amara T.</h3>
+			<p class="label">Deep tissue · Sandton</p>
 		</Card>
 	</section>
 
 	<section>
 		<h2 class="title">Skeleton</h2>
 		<Skeleton lines={3} />
-	</section>
-
-	<section>
-		<h2 class="title">Navigation</h2>
-		<Navigation current="search" variant="tabs" />
-		<Navigation current="search" variant="top" />
 	</section>
 </main>
 

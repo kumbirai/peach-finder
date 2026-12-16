@@ -5,10 +5,11 @@ import { assertPrimaryListingLive } from './live-backend-assert';
 
 async function signInAsSeedProvider(page: import('@playwright/test').Page) {
 	await page.goto('/sign-in?flow=sign-in&returnTo=/provider/billing');
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Email').fill(SEED_DUAL_ROLE_EMAIL);
 	await page.getByLabel('Password').fill(SEED_DUAL_ROLE_PASSWORD);
 	await page.getByRole('button', { name: 'Sign in' }).click();
-	await expect(page).toHaveURL(/\/provider\/billing/, { timeout: 15_000 });
+	await expect(page).toHaveURL((url) => url.pathname === '/provider/billing', { timeout: 15_000 });
 }
 
 test.describe('US-BILL-03 painless self-serve billing (live stack)', () => {
@@ -39,7 +40,9 @@ test.describe('US-BILL-03 painless self-serve billing (live stack)', () => {
 		await page.goto(initBody.data.authorizationUrl);
 		await expect(page.getByTestId('billing-hosted-payment-page')).toBeVisible();
 		await page.getByRole('button', { name: 'Save card securely' }).click();
-		await expect(page).toHaveURL(/\/provider\/billing/, { timeout: 15_000 });
+		await expect(page).toHaveURL((url) => url.pathname === '/provider/billing', {
+			timeout: 15_000
+		});
 		await expect(page.getByTestId('billing-payment-on-file')).toContainText(/4242/);
 	});
 
@@ -69,20 +72,20 @@ test.describe('US-BILL-03 painless self-serve billing (live stack)', () => {
 
 		await page.reload();
 		await expect(page.getByTestId('billing-cancel-renewal')).toBeVisible();
-		const cancelResponse = page.waitForResponse(
-			(res) =>
-				res.url().includes('/api/billing/subscription/cancel-renewal') &&
-				res.request().method() === 'POST'
-		);
-		await page.getByTestId('billing-cancel-renewal').getByRole('button').click();
-		expect((await cancelResponse).ok()).toBeTruthy();
+		await expect(
+			page.getByTestId('billing-cancel-renewal').getByRole('button', { name: /Cancel renewal/i })
+		).toBeEnabled({ timeout: 15_000 });
+
+		await page
+			.getByTestId('billing-cancel-renewal')
+			.getByRole('button', { name: /Cancel renewal/i })
+			.click();
 
 		const statusRes = await page.request.get('/api/billing/status');
 		expect(statusRes.ok()).toBeTruthy();
 		const statusBody = (await statusRes.json()) as { data: { state: string } };
 		expect(statusBody.data.state).toBe('paid_listed');
 
-		await page.reload();
 		await expect(page.getByTestId('billing-renewal-cancelled')).toBeVisible();
 		await expect(page.getByTestId('billing-renewal-cancelled')).toContainText(/stays live/i);
 	});
@@ -90,7 +93,8 @@ test.describe('US-BILL-03 painless self-serve billing (live stack)', () => {
 	test('TC-BILL-03d: itemized billing history after multiple events', async ({ page }) => {
 		await signInAsSeedProvider(page);
 
-		const beforeRes = await page.request.get('/api/billing/history');
+		const historyUrl = '/api/billing/history?limit=100';
+		const beforeRes = await page.request.get(historyUrl);
 		expect(beforeRes.ok()).toBeTruthy();
 		const beforeBody = (await beforeRes.json()) as { data: unknown[] };
 		const beforeCount = beforeBody.data.length;
@@ -99,21 +103,44 @@ test.describe('US-BILL-03 painless self-serve billing (live stack)', () => {
 			data: { count: 2 }
 		});
 		expect(seedRes.ok(), await seedRes.text()).toBeTruthy();
+		const seedBody = (await seedRes.json()) as {
+			data: { inserted: number; pspInvoiceRefs: string[] };
+		};
+		expect(seedBody.data.inserted).toBe(2);
+		expect(seedBody.data.pspInvoiceRefs).toHaveLength(2);
 
-		const historyRes = await page.request.get('/api/billing/history');
+		const historyRes = await page.request.get(historyUrl);
 		expect(historyRes.ok()).toBeTruthy();
 		const historyBody = (await historyRes.json()) as {
 			data: Array<{ lineItemLabel: string; pspInvoiceRef: string | null }>;
 		};
 		expect(historyBody.data.length).toBeGreaterThanOrEqual(beforeCount + 2);
 		expect(historyBody.data.some((row) => row.lineItemLabel.includes('Listing'))).toBeTruthy();
-		expect(historyBody.data.some((row) => row.pspInvoiceRef?.startsWith('TX_dev_'))).toBeTruthy();
+		for (const ref of seedBody.data.pspInvoiceRefs) {
+			expect(historyBody.data.some((row) => row.pspInvoiceRef === ref)).toBeTruthy();
+		}
 
 		await page.reload();
 		await expect(page.getByTestId('billing-history-list')).toBeVisible();
-		expect(
-			await page.getByTestId('billing-history-list').locator('li').count()
-		).toBeGreaterThanOrEqual(beforeCount + 2);
+		const historyList = page.getByTestId('billing-history-list');
+		for (const ref of seedBody.data.pspInvoiceRefs) {
+			await expect(historyList).toContainText(ref);
+		}
+		expect(await historyList.locator('li').count()).toBeLessThanOrEqual(20);
+
+		await page.setViewportSize({ width: 320, height: 844 });
+		const receiptLink = page
+			.getByTestId('billing-history-list')
+			.getByRole('link', { name: 'Download receipt' })
+			.first();
+		await expect(receiptLink).toBeVisible();
+		const receiptPath = await receiptLink.getAttribute('href');
+		expect(receiptPath).toMatch(/^\/api\/billing\/receipts\//);
+		const [download] = await Promise.all([page.waitForEvent('download'), receiptLink.click()]);
+		expect(download.suggestedFilename()).toMatch(/^peach-finder-receipt-.*\.txt$/);
+		const receipt = await page.request.get(receiptPath!);
+		expect(receipt.ok()).toBe(true);
+		expect(await receipt.text()).toContain('Total paid:');
 
 		await assertPrimaryListingLive(page.request);
 		const axe = await new AxeBuilder({ page })

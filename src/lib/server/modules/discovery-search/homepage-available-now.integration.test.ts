@@ -7,6 +7,9 @@ import { runSearch } from './app/search';
 import { anonymousAuth } from '../../shared/auth-context';
 import { lexiconEntries } from '../platform-configuration/infra/schema';
 import { eq } from 'drizzle-orm';
+import { searchProjection } from './infra/schema';
+
+const LERATO_PROFILE_ID = '01900000-0000-7000-8000-000000000103';
 
 async function activeLexicon(db: Parameters<typeof runSearch>[0]) {
 	const lexicon = await db.select().from(lexiconEntries).where(eq(lexiconEntries.isActive, true));
@@ -80,9 +83,15 @@ describe('US-DISC-01 homepage available-now integration', () => {
 				{ lexicon: await activeLexicon(db) },
 				anonymousAuth('127.0.0.1')
 			);
+			const [projection] = await db
+				.select({ setAt: searchProjection.availabilitySetAt })
+				.from(searchProjection)
+				.where(eq(searchProjection.providerProfileId, LERATO_PROFILE_ID));
+
 			const lerato = search.cards.find((c) => c.displayName === 'Lerato K.');
 			expect(lerato?.availability.state).toBe('available');
-			expect(lerato?.availability.setAt).toBe('2026-09-04T19:15:00.000Z');
+			expect(projection?.setAt).toBeInstanceOf(Date);
+			expect(lerato?.availability.setAt).toBe(projection?.setAt?.toISOString() ?? null);
 		});
 	});
 });

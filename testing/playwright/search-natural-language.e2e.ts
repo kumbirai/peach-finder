@@ -16,9 +16,9 @@ test.describe('US-DISC-02 search the way I would say it', () => {
 	}) => {
 		for (const query of BRD_QUERIES) {
 			await page.goto(`/?q=${encodeURIComponent(query)}`);
-			await expect(page.getByText(/therapists found/i)).toBeVisible();
+			await expect(page.getByText(/Showing \d+ of \d+ therapists?/i)).toBeVisible();
 			await expect(page.locator('article.card').first()).toBeVisible();
-			await expect(page.getByText('No therapists match those filters.')).toHaveCount(0);
+			await expect(page.getByTestId('empty-search-state')).toHaveCount(0);
 		}
 	});
 
@@ -43,12 +43,39 @@ test.describe('US-DISC-02 search the way I would say it', () => {
 	test('TC-DISC-02c: derived filters render as removable chips', async ({ page }) => {
 		await page.goto(`/?q=${encodeURIComponent('Massage therapist who speaks Zulu')}`);
 		await expect(page).toHaveURL(/lang=zu/);
-		const zuluChip = page.locator('[data-intent-key="lang:zu"]');
-		await expect(zuluChip).toBeVisible();
-		await zuluChip.click();
-		await expect(page).toHaveURL(/\/(\?.*)?$/);
-		await expect(page).not.toHaveURL(/lang=zu/);
-		await expect(page.locator('[data-intent-key="lang:zu"]')).toHaveCount(0);
+		const zuluApplied = page
+			.getByTestId('applied-filter-summary')
+			.getByRole('link', { name: /Speaks isiZulu.*remove/i });
+		await expect(zuluApplied).toBeVisible();
+		await zuluApplied.click();
+		await expect(page).toHaveURL('/');
+		const zuluFilter = page
+			.getByTestId('desktop-filter-panel')
+			.getByRole('link', { name: 'Speaks isiZulu', exact: true });
+		await expect(zuluFilter).toBeVisible();
+		await expect(zuluFilter).not.toHaveClass(/chip-selected/);
+	});
+
+	test('B-01: a place and a price become filters and the typed words are kept', async ({
+		page
+	}) => {
+		const typed = 'swedish massage in sandton under R700';
+		await page.goto('/');
+		const search = page.getByRole('combobox', { name: 'Search therapists' });
+		await search.fill(typed);
+		await search.press('Enter');
+
+		await expect(page).toHaveURL(
+			(url) =>
+				url.searchParams.get('area') === 'sandton' &&
+				url.searchParams.get('priceMax') === '70000' &&
+				url.searchParams.getAll('tag').length === 1 &&
+				!url.searchParams.has('q')
+		);
+		await expect(page.getByTestId('empty-search-state')).toHaveCount(0);
+		await expect(page.locator('article.card').filter({ hasText: 'Naledi S.' })).toBeVisible();
+		await expect(search).toHaveValue(typed);
+		await expect(page.getByText(/Showing \d+ of \d+ therapists near Sandton/)).toBeVisible();
 	});
 
 	test('TC-DISC-VIS-03: search bar stays sticky while scrolling', async ({ page }) => {
@@ -59,7 +86,7 @@ test.describe('US-DISC-02 search the way I would say it', () => {
 		const after = await sticky.boundingBox();
 		expect(before?.y).toBeDefined();
 		expect(after?.y).toBeDefined();
-		expect(after!.y).toBeGreaterThan(0);
+		expect(after!.y).toBeCloseTo(0, 0);
 	});
 
 	test('has no critical or serious axe violations on search results', async ({ page }) => {

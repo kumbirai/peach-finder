@@ -30,4 +30,3 @@ describe('public media keys', () => {
 		expect(await readFile(path.join(root, key), 'utf8')).toBe('webp-bytes');
 	});
 });
-

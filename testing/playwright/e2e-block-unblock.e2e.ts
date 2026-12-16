@@ -7,6 +7,7 @@ import {
 	SEED_DUAL_ROLE_PROFILE_ID
 } from '../../scripts/seed-core';
 import { assertPrimaryListingLive } from './live-backend-assert';
+import { restorePrimaryListing } from './restore-primary-listing';
 import {
 	SEED_SAFE02_AMARA_EMAIL,
 	SEED_SAFE02_AMARA_PASSWORD,
@@ -19,8 +20,8 @@ import {
 const AMARA_OWNER_ID = '01900000-0000-7000-8000-000000000001';
 const DUAL_AMARA_THREAD_ID = '01900000-0000-7000-8000-000000000881';
 
-function isProfilePage(url: string): boolean {
-	return new URL(url).pathname === '/profile';
+function isProfilePage(url: URL): boolean {
+	return url.pathname === '/profile';
 }
 
 async function expectProfilePage(
@@ -37,6 +38,7 @@ async function signIn(
 	returnTo = '/profile'
 ): Promise<void> {
 	await page.goto(`/sign-in?flow=sign-in&returnTo=${encodeURIComponent(returnTo)}`);
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill(password);
 	await page.getByRole('button', { name: 'Sign in' }).click();
@@ -44,10 +46,22 @@ async function signIn(
 }
 
 async function searchProviderIds(page: import('@playwright/test').Page): Promise<string[]> {
-	const res = await page.request.get('/api/discovery/search');
-	expect(res.ok()).toBeTruthy();
-	const body = (await res.json()) as { data: Array<{ providerProfileId: string }> };
-	return body.data.map((card) => card.providerProfileId);
+	const ids: string[] = [];
+	let cursor: string | null = null;
+	for (let pageNumber = 0; pageNumber < 10; pageNumber += 1) {
+		const params = new URLSearchParams({ limit: '50' });
+		if (cursor) params.set('cursor', cursor);
+		const res = await page.request.get(`/api/discovery/search?${params.toString()}`);
+		expect(res.status(), 'discovery search').toBe(200);
+		const body = (await res.json()) as {
+			data: Array<{ providerProfileId: string }>;
+			meta?: { nextCursor?: string | null };
+		};
+		ids.push(...body.data.map((card) => card.providerProfileId));
+		cursor = body.meta?.nextCursor ?? null;
+		if (!cursor) break;
+	}
+	return ids;
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -57,6 +71,7 @@ test.describe('US-SAFE-02 block instant silent messages both ways', () => {
 	let amaraStorage: BrowserContextOptions['storageState'];
 
 	test.beforeAll(async ({ browser }) => {
+		await restorePrimaryListing(browser);
 		const dualContext = await browser.newContext();
 		const dualPage = await dualContext.newPage();
 		await signIn(dualPage, SEED_DUAL_ROLE_EMAIL, SEED_DUAL_ROLE_PASSWORD);
@@ -189,6 +204,7 @@ test.describe('US-REV-06 blocking does not rewrite history', () => {
 		const page = await context.newPage();
 		const profilePath = `/provider/${SEED_CORE_PRIMARY_PROFILE_ID}`;
 		await page.goto(`/sign-in?flow=sign-in&returnTo=${encodeURIComponent(profilePath)}`);
+		await page.locator('form[data-form-ready="true"]').waitFor();
 		await page.getByLabel('Email').fill(SEED_SAFE02_SEEKER_EMAIL);
 		await page.getByLabel('Password').fill(SEED_SAFE02_SEEKER_PASSWORD);
 		await page.getByRole('button', { name: 'Sign in' }).click();
@@ -236,6 +252,7 @@ test.describe('US-REV-06 blocking does not rewrite history', () => {
 		const amaraContext = await browser.newContext();
 		const amaraPage = await amaraContext.newPage();
 		await amaraPage.goto('/sign-in?flow=sign-in&returnTo=%2Fprovider%2Freviews');
+		await amaraPage.locator('form[data-form-ready="true"]').waitFor();
 		await amaraPage.getByLabel('Email').fill(SEED_SAFE02_AMARA_EMAIL);
 		await amaraPage.getByLabel('Password').fill(SEED_SAFE02_AMARA_PASSWORD);
 		await amaraPage.getByRole('button', { name: 'Sign in' }).click();

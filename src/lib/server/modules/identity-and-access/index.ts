@@ -18,9 +18,20 @@ export { exportFor } from './infra/export-for';
 export { buildSignInUrl, gatedActionHref } from './app/sign-in-url';
 export { resolveProfileActionHrefs, type ProfileActionHrefs } from './app/profile-action-hrefs';
 export type { CapabilitiesDto } from './app/capabilities-types';
-export { setSessionCookie, clearSessionCookie, SESSION_COOKIE } from './app/session-cookie';
+export {
+	setSessionCookie,
+	clearSessionCookie,
+	forgetReturningVisitor,
+	isReturningVisitor,
+	SESSION_COOKIE
+} from './app/session-cookie';
 export { parseGatedAction, type GatedAction, type SignInIntent } from './domain/sign-in-intent';
-export { buildPostAuthRedirect } from './domain/post-auth-redirect';
+export {
+	buildPostAuthRedirect,
+	oauthUnavailableSignInPath,
+	safeReturnPath,
+	verificationReturnPath
+} from './domain/post-auth-redirect';
 export {
 	getDisplayIdentity,
 	getContactPhone,
@@ -49,6 +60,7 @@ export {
 	verifyEmailToken,
 	devVerifyEmailByAddress,
 	isEmailVerified,
+	requestFreshVerificationEmail,
 	findOAuthLink,
 	createOAuthUser,
 	linkOAuthToUser,
@@ -77,6 +89,7 @@ export {
 	type AdminLoginChallenge
 } from './app/admin-login-challenge';
 export { generateTotpCode } from './domain/totp';
+export { totpSetupQrSvg } from './infra/totp-qr';
 export {
 	registerProvider,
 	requestOtp,
@@ -100,6 +113,7 @@ export { applySuspension, applyReinstatement } from './infra/suspension-commands
 export { updateDisplayName } from './infra/account-commands';
 import { getUserCapabilities } from './infra/session-commands';
 export { ADMIN_SESSION_IDLE_MS } from './domain/session-policy';
+export { passwordConfirmationIssue } from './domain/password-policy';
 export {
 	createSession,
 	createAdminSession,

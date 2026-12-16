@@ -6,6 +6,7 @@ import type { ProviderProfileId, UserId } from '../../../shared/ids';
 import { asId } from '../../../shared/ids';
 import { Err, Ok, type Result, type UseCaseError } from '../../../shared/result';
 import { getContactPhone, getDisplayIdentity } from '../../identity-and-access';
+import { getConfig } from '../../platform-configuration';
 import { listPublicReviewsForProvider } from '../../provider-reviews';
 import { loadProfileView } from './read-public-profile';
 import { providerProfiles } from './schema';
@@ -61,5 +62,7 @@ export async function getProfilePreviewForOwner(
 		reviews
 	};
 
-	return Ok(toPublicProfile(enriched, forcedViewer));
+	return Ok(
+		toPublicProfile(enriched, forcedViewer, getConfig('provider-availability.expiry_minutes'))
+	);
 }

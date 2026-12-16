@@ -43,12 +43,17 @@ async function createGeotaggedJpeg(): Promise<Buffer> {
 
 async function signInAsSeedProvider(page: import('@playwright/test').Page): Promise<void> {
 	await page.goto('/sign-in?flow=sign-in&returnTo=%2Fmessages');
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Email').fill(SEED_DUAL_ROLE_EMAIL);
 	await page.getByLabel('Password').fill(SEED_DUAL_ROLE_PASSWORD);
 	await page.locator('form button[type="submit"]').click();
 	await expect(page).toHaveURL(/\/messages/, { timeout: 15_000 });
+	await page.getByRole('link', { name: 'Account', exact: true }).click();
+	await expect(page).toHaveURL(/\/profile/);
 	await page.getByRole('link', { name: 'Provider', exact: true }).click();
-	await expect(page).toHaveURL(/\/provider\/dashboard/, { timeout: 15_000 });
+	await expect(page).toHaveURL((url) => url.pathname === '/provider/dashboard', {
+		timeout: 15_000
+	});
 }
 
 test.describe('US-PRIV-02 my address is not in the system', () => {
@@ -96,6 +101,7 @@ test.describe('US-PRIV-02 my address is not in the system', () => {
 		expect(sourceMeta.exif?.length).toBeGreaterThan(0);
 
 		const uploadRes = await page.request.post('/api/media/uploads', {
+			headers: { Origin: new URL(page.url()).origin },
 			multipart: {
 				file: { name: 'studio.jpg', mimeType: 'image/jpeg', buffer: geotagged },
 				scope: 'message_attachment'

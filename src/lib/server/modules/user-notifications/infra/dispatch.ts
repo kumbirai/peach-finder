@@ -3,10 +3,7 @@ import type { Transaction } from '../../../db';
 import { publicAppOrigin } from '../../../env';
 import { getUserEmail } from '../../identity-and-access';
 import { newId, type UserId } from '../../../shared/ids';
-import {
-	notificationEmailHtml,
-	sendTransactionalEmail
-} from '../../../shared/mailer';
+import { notificationEmailHtml, sendTransactionalEmail } from '../../../shared/mailer';
 import type { NotificationChannel } from '../domain/categories';
 import { isNotifBlockedBetween } from './block-cache';
 import { filterEnabledChannels } from './preference-commands';

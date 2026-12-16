@@ -12,6 +12,7 @@ test.describe('US-PRIV-04 terms I actually agreed to', () => {
 		await expect(footer.getByTestId('terms-of-service-link')).toHaveAttribute('href', '/terms');
 
 		await page.goto('/sign-in?flow=sign-up');
+		await page.locator('form[data-form-ready="true"]').waitFor();
 		await expect(page.getByTestId('privacy-policy-link').first()).toHaveAttribute(
 			'href',
 			'/privacy'
@@ -32,6 +33,7 @@ test.describe('US-PRIV-04 terms I actually agreed to', () => {
 		);
 
 		await page.goto('/sign-in?flow=sign-in&returnTo=/provider/onboarding');
+		await page.locator('form[data-form-ready="true"]').waitFor();
 		await page.getByLabel('Email').fill('dual@example.com');
 		await page.getByLabel('Password').fill('password123');
 		await page.getByRole('button', { name: 'Sign in' }).click();
@@ -62,6 +64,7 @@ test.describe('US-PRIV-04 terms I actually agreed to', () => {
 		const email = `e2e-no-terms-${stamp}@example.com`;
 
 		await page.goto('/sign-in?flow=sign-up');
+		await page.locator('form[data-form-ready="true"]').waitFor();
 		await page.getByLabel('Your name').fill('Terms Gate Seeker');
 		await page.getByLabel('Email').fill(email);
 		await page.getByLabel('Password').fill('password123');
@@ -70,6 +73,7 @@ test.describe('US-PRIV-04 terms I actually agreed to', () => {
 		await expect(termsCheckbox).toHaveJSProperty('validity.valid', false);
 
 		const bypass = await page.request.post('/sign-in?/register', {
+			headers: { Origin: new URL(page.url()).origin },
 			form: {
 				displayName: 'Terms Gate Seeker',
 				email,
@@ -81,6 +85,7 @@ test.describe('US-PRIV-04 terms I actually agreed to', () => {
 		const bypassBody = await bypass.text();
 		expect(bypass.status() === 422 || /accept the terms/i.test(bypassBody)).toBeTruthy();
 		const login = await page.request.post('/sign-in?/login', {
+			headers: { Origin: new URL(page.url()).origin },
 			form: {
 				email,
 				password: 'password123',
@@ -102,6 +107,7 @@ test.describe('US-PRIV-04 terms I actually agreed to', () => {
 		const phone = `082${String(stamp).slice(-7)}`;
 
 		await page.goto('/provider/register');
+		await page.locator('form[action="?/register"][data-form-ready="true"]').waitFor();
 		await page.getByLabel('Your name').fill('Terms Gate Provider');
 		await page.getByLabel('Email').fill(email);
 		await page.getByLabel('Mobile number').fill(phone);
@@ -115,6 +121,7 @@ test.describe('US-PRIV-04 terms I actually agreed to', () => {
 		const areaId = await page.locator('#areaId option').nth(1).getAttribute('value');
 		expect(areaId).toBeTruthy();
 		const bypass = await page.request.post('/provider/register?/register', {
+			headers: { Origin: new URL(page.url()).origin },
 			form: {
 				displayName: 'Terms Gate Provider',
 				email,

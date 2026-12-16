@@ -22,22 +22,38 @@
 
 <div class="quick-replies" role="group" aria-label="Quick-start prompts">
 	{#each prompts as prompt (prompt.text)}
-		<button type="button" class="quick-reply" onclick={() => selectPrompt(prompt)}>
+		<button
+			type="button"
+			class="quick-reply"
+			onclick={() => selectPrompt(prompt)}
+			onfocus={(event) => {
+				event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+			}}
+		>
 			{prompt.label}
 		</button>
 	{/each}
 </div>
 
 <style>
+	/* One swipeable row, so prompts never push the composer down or get clipped (M-18). */
 	.quick-replies {
 		display: flex;
+		flex-wrap: nowrap;
 		gap: var(--space-sm);
 		overflow-x: auto;
-		padding-bottom: var(--space-sm);
-		scrollbar-width: thin;
+		overscroll-behavior-x: contain;
+		scroll-snap-type: x proximity;
+		padding: 2px 2px var(--space-sm);
+		scrollbar-width: none;
+	}
+	.quick-replies::-webkit-scrollbar {
+		display: none;
 	}
 	.quick-reply {
 		flex-shrink: 0;
+		scroll-snap-align: start;
+		white-space: nowrap;
 		background: var(--color-blush);
 		color: var(--color-pine);
 		border: none;

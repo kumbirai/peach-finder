@@ -1,25 +1,24 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import sharp from 'sharp';
+import { randomBytes } from 'node:crypto';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import { registerVerifiedProvider } from './provider-session';
 
 async function uploadTestPhoto(page: import('@playwright/test').Page) {
-	const stamp = Date.now();
-	const buffer = await sharp({
-		create: {
-			width: 64 + (stamp % 20),
-			height: 64 + (stamp % 17),
-			channels: 3,
-			background: { r: stamp % 200, g: (stamp >> 3) % 200, b: (stamp >> 5) % 200 }
-		}
+	const width = 480;
+	const height = 480;
+	const buffer = await sharp(randomBytes(width * height * 3), {
+		raw: { width, height, channels: 3 }
 	})
-		.jpeg()
+		.png()
 		.toBuffer();
+	expect(buffer.length).toBeGreaterThan(512 * 1024);
 
 	const uploadRes = await page.request.post('/api/media/uploads', {
+		headers: { Origin: new URL(page.url()).origin },
 		multipart: {
-			file: { name: 'profile.jpg', mimeType: 'image/jpeg', buffer },
+			file: { name: 'profile.png', mimeType: 'image/png', buffer },
 			scope: 'profile_photo'
 		}
 	});
@@ -66,8 +65,9 @@ test.describe('US-PONB-03 build the profile itself', () => {
 		await registerFreshProvider(page, request);
 		await uploadTestPhoto(page);
 
-		const oversize = Buffer.alloc(11 * 1024 * 1024, 1);
-		const uploadRes = await request.post('/api/media/uploads', {
+		const oversize = Buffer.alloc(10 * 1024 * 1024 + 1, 1);
+		const uploadRes = await page.request.post('/api/media/uploads', {
+			headers: { Origin: new URL(page.url()).origin },
 			multipart: {
 				file: {
 					name: 'big.jpg',
@@ -77,7 +77,14 @@ test.describe('US-PONB-03 build the profile itself', () => {
 				scope: 'profile_photo'
 			}
 		});
-		expect(uploadRes.status()).toBeGreaterThanOrEqual(400);
+		expect(uploadRes.status()).toBe(422);
+		expect(await uploadRes.json()).toMatchObject({
+			error: {
+				fields: [
+					{ path: 'file', message: 'This image is too large. Photos must be 10 MB or smaller.' }
+				]
+			}
+		});
 	});
 
 	test('TC-PONB-03d: intro live counter respects 600 char cap', async ({ page, request }) => {
@@ -89,6 +96,7 @@ test.describe('US-PONB-03 build the profile itself', () => {
 		});
 
 		const intro = 'x'.repeat(650);
+		await page.locator('main.page[data-form-ready="true"]').waitFor();
 		await page.locator('#introField').fill(intro);
 		const value = await page.locator('#introField').inputValue();
 		expect(value.length).toBeLessThanOrEqual(600);
@@ -104,11 +112,15 @@ test.describe('US-PONB-03 build the profile itself', () => {
 			timeout: 15_000
 		});
 		const introText = 'Warm, focused deep tissue sessions.';
+		await page.locator('main.page[data-form-ready="true"]').waitFor();
 		await page.locator('#introField').fill(introText);
 		await page.getByRole('button', { name: 'Continue' }).click();
 
+		await page.locator('main.page[data-form-ready="true"]').waitFor();
 		await page.locator('#serviceName').fill('Deep tissue');
+		await page.locator('main.page[data-form-ready="true"]').waitFor();
 		await page.locator('#durationMinutes').fill('60');
+		await page.locator('main.page[data-form-ready="true"]').waitFor();
 		await page.locator('#priceRands').fill('450');
 		await page.getByPlaceholder('Propose a new tag').fill('Hot stone');
 		await page.getByRole('button', { name: 'Propose' }).click();
@@ -116,13 +128,17 @@ test.describe('US-PONB-03 build the profile itself', () => {
 			timeout: 15_000
 		});
 
+		await page.locator('main.page[data-form-ready="true"]').waitFor();
 		await page.locator('#serviceName').fill('Deep tissue');
+		await page.locator('main.page[data-form-ready="true"]').waitFor();
 		await page.locator('#durationMinutes').fill('60');
+		await page.locator('main.page[data-form-ready="true"]').waitFor();
 		await page.locator('#priceRands').fill('450');
 		await page.getByRole('button', { name: 'Continue' }).click();
 		await expect(page.getByRole('heading', { name: 'Languages you speak' })).toBeVisible({
 			timeout: 15_000
 		});
+		await page.locator('main.page[data-form-ready="true"]').waitFor();
 		await page.locator('label.chip-selectable', { hasText: 'English' }).click();
 		await page.getByRole('button', { name: 'Continue' }).click();
 		await expect(page.getByRole('heading', { name: 'Confirm your general area' })).toBeVisible({
@@ -132,6 +148,7 @@ test.describe('US-PONB-03 build the profile itself', () => {
 		await expect(page.locator('#areaField')).toBeVisible();
 		await expect(page.getByLabel('Street address')).toHaveCount(0);
 
+		await page.locator('main.page[data-form-ready="true"]').waitFor();
 		await page.locator('#areaField').selectOption({ index: 1 });
 		await page.getByRole('button', { name: 'Continue' }).click();
 		await expect(page.getByRole('heading', { name: 'Review and publish' })).toBeVisible({

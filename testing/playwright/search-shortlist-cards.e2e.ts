@@ -1,39 +1,47 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { SEED_CORE_PRIMARY_PROFILE_ID } from '../../scripts/seed-core';
+import { SEED_VIEW_05_REVIEW_COUNT } from '../../scripts/seed-core';
 import { assertPrimaryListingLive } from './live-backend-assert';
+
+const AMARA_NEAR_ROSEBANK = '/?q=deep+tissue&near=1&area=rosebank';
 
 test.describe('US-DISC-08 cards I can shortlist from', () => {
 	test.use({ viewport: { width: 360, height: 800 } });
 
 	test('TC-DISC-08a: result cards expose every shortlist field', async ({ page }) => {
-		await page.goto('/?near=1&area=rosebank');
+		await assertPrimaryListingLive(page.request);
+		await page.goto(AMARA_NEAR_ROSEBANK);
 		const amaraCard = page.locator('article.card').filter({ hasText: 'Amara T.' });
-		await expect(amaraCard).toBeVisible();
+		await expect(amaraCard).toBeVisible({ timeout: 15_000 });
 
-		await expect(amaraCard.locator('.card-photo, .placeholder')).toBeVisible();
+		await expect(amaraCard.locator('.photo-wrap')).toBeVisible();
 		await expect(amaraCard.getByRole('heading', { level: 2, name: 'Amara T.' })).toBeVisible();
 		await expect(amaraCard.getByTestId('card-intro')).toContainText(/deep tissue/i);
 		await expect(amaraCard.getByText(/Available now/i)).toBeVisible();
 		await expect(amaraCard.getByText('Identity verified')).toBeVisible();
 		await expect(amaraCard.getByText(/4\.9/)).toBeVisible();
-		await expect(amaraCard.getByText(/128 reviews/)).toBeVisible();
+		await expect(
+			amaraCard.getByText(new RegExp(`${SEED_VIEW_05_REVIEW_COUNT + 1} reviews`))
+		).toBeVisible();
 		await expect(amaraCard.getByText(/From R650/)).toBeVisible();
 		await expect(amaraCard.getByTestId('card-languages')).toContainText('English');
 		await expect(amaraCard.getByText(/away|Rosebank/)).toBeVisible();
 		await expect(amaraCard.getByRole('link', { name: /Message Amara/i })).toBeVisible();
 	});
 
-	test('TC-DISC-08a: unavailable cards show availability state and contact action', async ({
+	test('TC-DISC-08a: unavailable cards show a neutral activity signal and contact action', async ({
 		page
 	}) => {
 		await page.goto('/');
 		const unavailableCard = page
 			.locator('article.card')
-			.filter({ has: page.getByTestId('unavailable-pill') })
+			.filter({ has: page.getByTestId('card-status') })
 			.first();
 		await expect(unavailableCard).toBeVisible();
-		await expect(unavailableCard.getByTestId('unavailable-pill')).toContainText('Not available');
+		await expect(unavailableCard.getByTestId('card-status')).toContainText(
+			/Active this week|Away right now/
+		);
+		await expect(unavailableCard.getByText('Not available')).toHaveCount(0);
 		await expect(unavailableCard.getByRole('link', { name: /Message /i })).toBeVisible();
 	});
 
@@ -44,12 +52,11 @@ test.describe('US-DISC-08 cards I can shortlist from', () => {
 		const card = page.locator('article.card').first();
 		await expect(card.locator('.photo-scrim')).toBeVisible();
 
-		const pill = card.locator(
-			'[data-component="availability-pill"], [data-testid="unavailable-pill"]'
+		const status = card.locator(
+			'[data-component="availability-pill"], [data-testid="card-status"]'
 		);
-		await expect(pill).toBeVisible();
-		await expect(pill.locator('.text')).toBeVisible();
-		await expect(pill.locator('.dot')).toBeVisible();
+		await expect(status).toBeVisible();
+		await expect(status.locator('.text')).toBeVisible();
 
 		const message = card.getByRole('link', { name: /Message /i });
 		const messageBox = await message.boundingBox();
@@ -58,8 +65,8 @@ test.describe('US-DISC-08 cards I can shortlist from', () => {
 	});
 
 	test('message action routes anonymous users to sign-in', async ({ page }) => {
-		await page.goto(`/provider/${SEED_CORE_PRIMARY_PROFILE_ID}`);
-		await page.goto('/');
+		await assertPrimaryListingLive(page.request);
+		await page.goto(AMARA_NEAR_ROSEBANK);
 		await page
 			.locator('article.card')
 			.filter({ hasText: 'Amara T.' })

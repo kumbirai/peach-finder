@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 import type { Database } from '../../../db';
 import { newId, type PhotoId, type UserId } from '../../../shared/ids';
 import { Err, Ok, type Result, type UseCaseError } from '../../../shared/result';
@@ -7,6 +9,7 @@ import {
 	type UploadScope
 } from '../domain/upload-policy';
 import { photos } from './schema';
+import { findReadyMediaPhoto } from './photo-read';
 import { processPhotoById } from './process-photo';
 import { writeStagingObject } from './storage';
 
@@ -32,6 +35,10 @@ export async function uploadMediaPhoto(
 		});
 	}
 
+	const contentHash = createHash('sha256').update(ownerId).update(bytes).digest('hex');
+	const existing = await findReadyMediaPhoto(db, ownerId, [contentHash]);
+	if (existing) return Ok({ photoId: existing, status: 'ready' });
+
 	if (scope === 'profile_photo') {
 		const limitIssue = validateProfileGalleryCount(galleryReadyCount);
 		if (limitIssue) {
@@ -49,12 +56,19 @@ export async function uploadMediaPhoto(
 		status: 'pending'
 	});
 
-	await writeStagingObject(stagingId, bytes);
+	let stagingKey: string;
+	try {
+		stagingKey = await writeStagingObject(stagingId, bytes);
+	} catch (error) {
+		await db.delete(photos).where(eq(photos.id, photoId));
+		throw error;
+	}
 
 	const processed = await processPhotoById(
 		db,
 		photoId,
-		`_staging/${stagingId}`,
+		stagingKey,
+		contentHash,
 		correlationId,
 		now
 	);
@@ -62,5 +76,5 @@ export async function uploadMediaPhoto(
 		return processed;
 	}
 
-	return Ok({ photoId, status: 'ready' });
+	return Ok({ photoId: processed.value, status: 'ready' });
 }

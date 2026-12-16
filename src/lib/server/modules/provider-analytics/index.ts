@@ -1,4 +1,12 @@
-export { getDashboardForOwner } from './app/get-dashboard-for-owner';
+import { createGetDashboardForOwner } from './app/get-dashboard-for-owner';
+import { getOwnedProfileIdDb, listServiceTagIdsForProfileDb } from '../provider-profile';
+import { computeDashboardMetrics } from './infra/dashboard-read';
+
+export const getDashboardForOwner = createGetDashboardForOwner({
+	getOwnedProfileId: getOwnedProfileIdDb,
+	listServiceTagIds: listServiceTagIdsForProfileDb,
+	computeDashboard: computeDashboardMetrics
+});
 export {
 	captureView,
 	captureAppearance,

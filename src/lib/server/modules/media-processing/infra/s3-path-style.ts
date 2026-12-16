@@ -97,15 +97,11 @@ export function signS3Request(input: {
 		payloadHash
 	].join('\n');
 	const scope = `${dateStamp}/${config.region}/s3/aws4_request`;
-	const stringToSign = [
-		'AWS4-HMAC-SHA256',
-		amz,
-		scope,
-		sha256Hex(canonicalRequest)
-	].join('\n');
-	const signature = hmac(signingKey(config.secretKey, dateStamp, config.region), stringToSign).toString(
-		'hex'
-	);
+	const stringToSign = ['AWS4-HMAC-SHA256', amz, scope, sha256Hex(canonicalRequest)].join('\n');
+	const signature = hmac(
+		signingKey(config.secretKey, dateStamp, config.region),
+		stringToSign
+	).toString('hex');
 	const authorization = `AWS4-HMAC-SHA256 Credential=${config.accessKey}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
 	const headers: Record<string, string> = {
 		host,
@@ -131,7 +127,7 @@ export async function putS3Object(
 	const response = await fetch(signed.url, {
 		method: 'PUT',
 		headers: signed.headers,
-		body
+		body: new Uint8Array(body)
 	});
 	if (!response.ok) {
 		throw new Error(`object store PUT ${bucket}/${key} failed: ${response.status}`);

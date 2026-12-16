@@ -75,7 +75,7 @@ describe('parseQuery', () => {
 			expect.arrayContaining([
 				expect.objectContaining({
 					key: 'highlyRated',
-					label: 'Highly rated (4.5+)',
+					label: 'Highly rated (4.5+, 3 reviews)',
 					source: 'query'
 				})
 			])
@@ -129,5 +129,85 @@ describe('parseQuery', () => {
 		const sq = parseQuery('highly rated massage therapist', lexicon, { minRating: 4.8 }, config);
 		expect(sq.minRating).toBe(4.8);
 		expect(sq.minRatingCount).toBe(3);
+	});
+
+	describe('places and prices (B-01)', () => {
+		const SWEDISH_TAG = '01900000-0000-7000-8000-000000000202';
+		const withSwedish = [
+			...lexicon,
+			{
+				term: 'swedish',
+				entryType: 'service_term' as const,
+				mapsTo: { serviceTagId: SWEDISH_TAG }
+			}
+		];
+		const areas = [
+			{ slug: 'sandton', name: 'Sandton' },
+			{ slug: 'cape-town-cbd', name: 'Cape Town CBD' },
+			{ slug: 'sea-point', name: 'Sea Point' }
+		];
+
+		it('turns "swedish massage in sandton under R700" into tag, area and max price', () => {
+			const sq = parseQuery(
+				'swedish massage in sandton under R700',
+				withSwedish,
+				{},
+				config,
+				areas
+			);
+			expect(sq.serviceTagIds).toEqual([SWEDISH_TAG]);
+			expect(sq.areaSlug).toBe('sandton');
+			expect(sq.priceMax).toBe(70_000);
+			expect(sq.freeText).toBe('');
+			expect(sq.appliedIntents.map((intent) => intent.label)).toEqual([
+				'swedish',
+				'Sandton',
+				'Under R700'
+			]);
+			expect(sq.appliedIntents.every((intent) => intent.source === 'query')).toBe(true);
+		});
+
+		it.each([
+			['below R500', null, 50_000],
+			['less than r 450', null, 45_000],
+			['up to 600 rand', null, 60_000],
+			['max R1,200', null, 120_000],
+			['from R300', 30_000, null],
+			['at least R350', 35_000, null],
+			['R400-R700', 40_000, 70_000],
+			['between R700 and R400', 40_000, 70_000],
+			['R400 to R700', 40_000, 70_000]
+		])('parses price phrase %s', (phrase, min, max) => {
+			const sq = parseQuery(`deep tissue ${phrase}`, lexicon, {}, config, areas);
+			expect(sq.priceMin).toBe(min);
+			expect(sq.priceMax).toBe(max);
+			expect(sq.serviceTagIds).toEqual([DEEP_TISSUE_TAG]);
+			expect(sq.freeText).toBe('');
+		});
+
+		it('does not read durations or bare numbers as prices', () => {
+			const sq = parseQuery('deep tissue 60 min', lexicon, {}, config, areas);
+			expect(sq.priceMin).toBeNull();
+			expect(sq.priceMax).toBeNull();
+			expect(sq.freeText).toBe('60 min');
+		});
+
+		it('matches multi-word area names and keeps only the first area', () => {
+			const sq = parseQuery('near cape town cbd or sea point', lexicon, {}, config, areas);
+			expect(sq.areaSlug).toBe('cape-town-cbd');
+			expect(sq.freeText).toBe('sea point');
+		});
+
+		it('prefers lexicon phrases that start with a filler word', () => {
+			const sq = parseQuery('swedish near me', withSwedish, {}, config, areas);
+			expect(sq.nearMe).toBe(true);
+			expect(sq.freeText).toBe('');
+		});
+
+		it('leaves unknown words as free text for ranking', () => {
+			const sq = parseQuery('naledi in sandton', lexicon, {}, config, areas);
+			expect(sq.areaSlug).toBe('sandton');
+			expect(sq.freeText).toBe('naledi');
+		});
 	});
 });

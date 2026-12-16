@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { validateDisplayName, validateEmail, validatePassword } from './password-policy';
+import {
+	passwordConfirmationIssue,
+	validateDisplayName,
+	validateEmail,
+	validatePassword
+} from './password-policy';
 
 describe('password-policy', () => {
 	it('rejects short passwords', () => {
@@ -8,6 +13,14 @@ describe('password-policy', () => {
 
 	it('accepts valid passwords', () => {
 		expect(validatePassword('longenough')).toBeNull();
+	});
+
+	it('attaches a confirmation mismatch to the confirm field', () => {
+		expect(passwordConfirmationIssue('longenough', 'longenough')).toBeNull();
+		expect(passwordConfirmationIssue('longenough', 'different1')).toEqual({
+			path: 'confirmPassword',
+			message: 'Passwords do not match.'
+		});
 	});
 
 	it('validates email format', () => {

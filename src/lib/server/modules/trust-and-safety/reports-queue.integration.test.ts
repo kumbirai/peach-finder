@@ -20,7 +20,8 @@ import {
 	dismissReport,
 	getReportContext,
 	getReportsQueueStats,
-	listReportsQueue
+	listReportsQueue,
+	listReportsQueuePage
 } from './index';
 import { reports } from './infra/schema';
 import { handleReportResolved } from '../user-notifications';
@@ -301,6 +302,37 @@ describe('US-ADMIN-03 reports queue integration', () => {
 				.from(auditLog)
 				.where(and(eq(auditLog.action, 'report.act'), eq(auditLog.targetId, reportId)));
 			expect(audits).toHaveLength(1);
+		});
+	});
+
+	it('A-01: the admin queue pages, filters by reason and sorts in SQL', async () => {
+		await withTestDatabase(async (db) => {
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedReports(db);
+			const now = new Date('2026-09-06T12:00:00.000Z');
+			const all = await listReportsQueue(db, now);
+
+			const oldest = await listReportsQueuePage(db, now, { page: 1, reason: null, sort: 'oldest' });
+			expect(oldest.total).toBe(all.length);
+			expect(oldest.pageCount).toBe(1);
+			expect(oldest.items.map((item) => item.reportId)).toEqual(all.map((item) => item.reportId));
+
+			const newest = await listReportsQueuePage(db, now, { page: 1, reason: null, sort: 'newest' });
+			expect(newest.items[newest.items.length - 1]!.reportId).toBe(SEED_REPORT_OLD_OPEN_ID);
+
+			const reason = all[0]!.reason;
+			const filtered = await listReportsQueuePage(db, now, { page: 1, reason, sort: 'oldest' });
+			expect(filtered.items.length).toBeGreaterThan(0);
+			expect(filtered.items.every((item) => item.reason === reason)).toBe(true);
+			expect(filtered.total).toBe(all.filter((item) => item.reason === reason).length);
+
+			const clamped = await listReportsQueuePage(db, now, {
+				page: 99,
+				reason: null,
+				sort: 'oldest'
+			});
+			expect(clamped.page).toBe(1);
 		});
 	});
 });

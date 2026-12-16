@@ -56,7 +56,9 @@ function rangePeriodLabel(rangeDays: DashboardRangeDays): string {
 }
 
 export function availabilitySummaryLabel(count: number, rangeDays: DashboardRangeDays): string {
-	return `Went available ${count}× ${rangePeriodLabel(rangeDays)}`;
+	const times = count === 1 ? 'once' : count === 2 ? 'twice' : `${count} times`;
+	const period = rangePeriodLabel(rangeDays);
+	return `Went available ${times} ${period === 'this week' ? period : `in ${period}`}`;
 }
 
 export function featuringSummaryLabel(activatedAt: Date): string {

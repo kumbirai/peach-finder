@@ -1,10 +1,10 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import type { Database } from '../../../db';
 import type { ReportId, ThreadId, UserId } from '../../../shared/ids';
 import { Err, Ok, type Result, type UseCaseError } from '../../../shared/result';
 import { getDisplayIdentity } from '../../identity-and-access';
 import { getProfileOwnerDisplayName } from '../../provider-profile';
-import { reports } from '../../trust-and-safety/infra/schema';
+import { reportMatchesThread } from '../../trust-and-safety';
 import { messages, threads } from './schema';
 
 export type ReportThreadMessage = {
@@ -18,18 +18,7 @@ export async function listThreadMessagesForReport(
 	threadId: ThreadId,
 	reportId: ReportId
 ): Promise<Result<ReportThreadMessage[], UseCaseError>> {
-	const reportRows = await db
-		.select()
-		.from(reports)
-		.where(
-			and(
-				eq(reports.id, reportId),
-				eq(reports.targetType, 'thread'),
-				eq(reports.targetId, threadId)
-			)
-		)
-		.limit(1);
-	if (!reportRows[0]) {
+	if (!(await reportMatchesThread(db, reportId, threadId))) {
 		return Err({ kind: 'not_found', resource: 'thread' });
 	}
 

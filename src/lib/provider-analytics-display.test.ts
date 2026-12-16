@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	chartAnnotationMarkerColor,
 	chartAnnotationMarkerSymbol,
+	demandTagOwnership,
 	demandTagOwnershipLabel,
 	sparklineMarkerX,
 	sparklineValueFromTrendLabel
@@ -14,8 +15,15 @@ describe('provider-analytics-display', () => {
 	});
 
 	it('TC-ANLY-03a: exposes text ownership labels for demand tags', () => {
-		expect(demandTagOwnershipLabel(true)).toBe('Your tag');
-		expect(demandTagOwnershipLabel(false)).toBe('Not on your profile');
+		expect(demandTagOwnershipLabel('mine')).toBe('Your tag');
+		expect(demandTagOwnershipLabel('missing')).toBe('Not on your profile');
+		expect(demandTagOwnershipLabel('offered_untagged')).toMatch(/haven't tagged it/);
+	});
+
+	it('B-03: a demanded tag the provider offers but has not tagged is called out', () => {
+		expect(demandTagOwnership('t1', true, ['t1'])).toBe('mine');
+		expect(demandTagOwnership('t1', false, ['t1'])).toBe('offered_untagged');
+		expect(demandTagOwnership('t2', false, ['t1'])).toBe('missing');
 	});
 
 	it('TC-ANLY-04a: maps annotation dates onto sparkline positions and symbols', () => {

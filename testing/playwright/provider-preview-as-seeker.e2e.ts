@@ -17,6 +17,7 @@ async function uploadTestPhoto(page: import('@playwright/test').Page) {
 		.toBuffer();
 
 	const uploadRes = await page.request.post('/api/media/uploads', {
+		headers: { Origin: new URL(page.url()).origin },
 		multipart: {
 			file: { name: 'profile.jpg', mimeType: 'image/jpeg', buffer },
 			scope: 'profile_photo'
@@ -46,6 +47,7 @@ async function registerAndPublishProvider(
 	const phone = `082${String(stamp).slice(-7)}`;
 
 	await page.goto('/provider/register');
+	await page.locator('form[action="?/register"][data-form-ready="true"]').waitFor();
 	await page.getByLabel('Your name').fill('Preview E2E');
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Mobile number').fill(phone);
@@ -65,18 +67,26 @@ async function registerAndPublishProvider(
 	await uploadTestPhoto(page);
 	await page.getByRole('link', { name: 'Continue' }).click();
 	const intro = 'Preview as seeker E2E therapist profile.';
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#introField').fill(intro);
 	await page.getByRole('button', { name: 'Continue' }).click();
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#serviceName').fill('Deep tissue');
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#durationMinutes').fill('60');
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#priceRands').fill('450');
 	await page.getByRole('button', { name: 'Continue' }).click();
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('label.chip-selectable', { hasText: 'English' }).click();
 	await page.getByRole('button', { name: 'Continue' }).click();
+	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#areaField').selectOption({ index: 1 });
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await page.locator('form.publish-form button[type="submit"]').click();
-	await expect(page).toHaveURL(/\/provider\/dashboard/, { timeout: 15_000 });
+	await expect(page).toHaveURL((url) => url.pathname === '/provider/dashboard', {
+		timeout: 15_000
+	});
 
 	const meRes = await page.request.get('/api/provider/me/profile');
 	const meBody = (await meRes.json()) as {
@@ -105,20 +115,23 @@ test.describe('US-PONB-08 preview as seeker', () => {
 		await page.goto('/provider/profile/preview');
 		await expect(page.getByRole('heading', { name: 'Preview as seeker', level: 1 })).toBeVisible();
 
-		const anonymousPanel = page.locator('section').filter({
-			has: page.getByText('Visitors without an account', { exact: true })
+		const anonymousPanel = page.locator('section.preview-panel--desktop-only', {
+			has: page.locator('#anonymous-heading')
 		});
-		const seekerPanel = page.locator('section').filter({
-			has: page.getByText('Signed-in seekers', { exact: true })
+		const seekerPanel = page.locator('section.preview-panel--desktop-only', {
+			has: page.locator('#seeker-heading')
 		});
 
-		await expect(anonymousPanel.getByText('Visitors without an account')).toBeVisible();
-		await expect(seekerPanel.getByText('Signed-in seekers')).toBeVisible();
+		await expect(anonymousPanel.locator('#anonymous-heading')).toBeVisible();
+		await expect(seekerPanel.locator('#seeker-heading')).toBeVisible();
 
 		await expect(anonymousPanel.getByText('Contact')).toHaveCount(0);
 		await expect(anonymousPanel.getByRole('link', { name: 'Call' })).toHaveCount(0);
 
 		await expect(seekerPanel.getByText('Contact')).toBeVisible();
+		await expect(seekerPanel.getByTestId('profile-phone-contact-copy')).toContainText(
+			/signed-in Peach Finder accounts/
+		);
 		await expect(seekerPanel.getByRole('link', { name: 'Call' })).toBeVisible();
 	});
 

@@ -42,11 +42,21 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 	const limitParam = url.searchParams.get('limit');
 	const limit = limitParam ? Number(limitParam) : undefined;
 	const cursor = url.searchParams.get('cursor') ?? undefined;
+	const before = url.searchParams.get('before') ?? undefined;
+	const anchorParam = url.searchParams.get('anchor');
+	const anchor =
+		anchorParam === 'before' || before
+			? ('before' as const)
+			: anchorParam === 'after' || cursor
+				? ('after' as const)
+				: ('latest' as const);
 
 	const db = getDb();
 	const result = await listThreadMessages(db, threadId, locals.auth.userId, {
 		...(limit != null && !Number.isNaN(limit) ? { limit } : {}),
-		...(cursor ? { cursor } : {})
+		...(cursor ? { cursor } : {}),
+		...(before ? { before } : {}),
+		anchor
 	});
 
 	if (!result.ok) {
@@ -54,7 +64,12 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 		return json(mapped.body, { status: mapped.status });
 	}
 
-	return json(success(result.value.messages, { nextCursor: result.value.nextCursor }));
+	return json(
+		success(result.value.messages, {
+			nextCursor: result.value.nextCursor,
+			olderCursor: result.value.olderCursor
+		})
+	);
 };
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {

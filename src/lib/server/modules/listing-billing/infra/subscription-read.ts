@@ -72,9 +72,23 @@ export async function getSubscription(
 	};
 }
 
-export async function listDiscoverableListedProfileIds(
-	db: Database
-): Promise<ProviderProfileId[]> {
+export async function listTrialEndingListings(db: Database): Promise<
+	Array<{
+		providerProfileId: ProviderProfileId;
+		trialEndsAt: Date | null;
+	}>
+> {
+	const rows = await db
+		.select({ providerProfileId: listings.providerProfileId, trialEndsAt: listings.trialEndsAt })
+		.from(listings)
+		.where(eq(listings.state, 'free_listed'));
+	return rows.map((row) => ({
+		providerProfileId: row.providerProfileId as ProviderProfileId,
+		trialEndsAt: row.trialEndsAt
+	}));
+}
+
+export async function listDiscoverableListedProfileIds(db: Database): Promise<ProviderProfileId[]> {
 	const rows = await db
 		.select({ providerProfileId: listings.providerProfileId })
 		.from(listings)

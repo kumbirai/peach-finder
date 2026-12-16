@@ -3,8 +3,7 @@
 	import { enhance } from '$app/forms';
 	import { formatExpiryCountdown } from '$lib/active-this-week-transparency';
 	import { remainingSeconds } from '$lib/availability-expiry-countdown';
-	import ActiveThisWeekTransparency from '$lib/components/provider/ActiveThisWeekTransparency.svelte';
-	import type { ActiveThisWeekTransparencyUi } from '$lib/active-this-week-transparency';
+	import { formatClockTime } from '$lib/format-datetime';
 
 	export type AvailabilityUiState = {
 		state: 'not_available' | 'available' | 'expiry_warned';
@@ -15,12 +14,10 @@
 
 	let {
 		availability,
-		activeThisWeek = null,
 		variant = 'hero',
 		formAction = '?/toggleAvailability'
 	}: {
 		availability: Pick<AvailabilityUiState, 'state' | 'expiresAt' | 'expiresInSeconds'>;
-		activeThisWeek?: ActiveThisWeekTransparencyUi | null;
 		variant?: 'hero' | 'compact';
 		formAction?: string;
 	} = $props();
@@ -31,10 +28,16 @@
 	let nowMs = $state(Date.now());
 	let tickTimer: ReturnType<typeof setInterval> | undefined;
 
-	const serverLive = $derived(availability.state !== 'not_available');
-	const warned = $derived(availability.state === 'expiry_warned');
+	const expiresAtMs = $derived(
+		availability.expiresAt ? new Date(availability.expiresAt).getTime() : null
+	);
+	const lapsed = $derived(expiresAtMs !== null && nowMs >= expiresAtMs);
+	const serverLive = $derived(availability.state !== 'not_available' && !lapsed);
+	const warned = $derived(availability.state === 'expiry_warned' && !lapsed);
 	const live = $derived(userOverride ?? serverLive);
-	const expiresAtLabel = $derived(formatExpiryLabel(availability.expiresAt));
+	const expiresAtLabel = $derived(
+		availability.expiresAt ? formatClockTime(availability.expiresAt) : null
+	);
 	const countdownSeconds = $derived(
 		live
 			? (remainingSeconds(availability.expiresAt, nowMs) ?? availability.expiresInSeconds ?? null)
@@ -70,12 +73,6 @@
 		if (tickTimer) clearInterval(tickTimer);
 	});
 
-	function formatExpiryLabel(expiresAt: string | null): string | null {
-		if (!expiresAt) return null;
-		const date = new Date(expiresAt);
-		return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-	}
-
 	function statusHeadline(isLive: boolean, isWarned: boolean): string {
 		if (!isLive) return "You're away";
 		if (isWarned) return 'Your availability expires soon';
@@ -84,13 +81,13 @@
 
 	function statusCopy(isLive: boolean, isWarned: boolean, expiryLabel: string | null): string {
 		if (!isLive) {
-			return 'Your profile remains listed, but you no longer appear in the available-now group.';
+			return 'Your profile stays listed. Go available to appear first for seekers looking right now.';
 		}
 		if (isWarned && expiryLabel) {
-			return `Expires at ${expiryLabel}. Tap Still available below to stay visible to seekers.`;
+			return `Ends at ${expiryLabel}. Tap Still available to stay visible to seekers.`;
 		}
 		if (expiryLabel) {
-			return `Shown first to nearby seekers. Expires at ${expiryLabel}, and we'll remind you before it does.`;
+			return `Shown first to nearby seekers until ${expiryLabel}. We'll remind you before it ends.`;
 		}
 		return 'Shown first to nearby seekers looking right now.';
 	}
@@ -128,40 +125,39 @@
 >
 	<div class="copy">
 		<h2 class="status-headline" id="availability-status-label">
+			{#if live}<span class="live-dot" aria-hidden="true"></span>{/if}
 			{statusHeadline(live, warned)}
 		</h2>
 		<p class="body status-copy" id="availability-status-copy">
 			{statusCopy(live, warned, expiresAtLabel)}
 		</p>
-		{#if live}
-			<p class="live-hint label" aria-live="polite">
-				<span class="live-dot" aria-hidden="true"></span>
-				Available now
+		{#if live && countdownLabel}
+			<p
+				class="expiry-countdown label"
+				data-testid="availability-expiry-countdown"
+				aria-live="polite"
+			>
+				{countdownLabel}
 			</p>
-			{#if countdownLabel}
-				<p
-					class="expiry-countdown label"
-					data-testid="availability-expiry-countdown"
-					aria-live="polite"
-				>
-					{countdownLabel}
-				</p>
-			{/if}
-		{/if}
-		{#if activeThisWeek}
-			<ActiveThisWeekTransparency {activeThisWeek} />
 		{/if}
 	</div>
 	<button
 		type="submit"
-		class="toggle"
-		role="switch"
-		aria-checked={live}
-		aria-labelledby="availability-status-label"
+		class="availability-action"
+		class:availability-action--go={!live}
 		aria-describedby="availability-status-copy"
+		aria-busy={saving}
 		disabled={saving}
+		data-available={live}
 		data-testid="availability-toggle"
-	></button>
+	>
+		{#if saving}
+			<span class="spinner" aria-hidden="true"></span>
+			{live ? 'Going available…' : 'Going away…'}
+		{:else}
+			{live ? 'Go away' : 'Go available now'}
+		{/if}
+	</button>
 	{#if errorMessage}
 		<p class="error label" role="alert">{errorMessage}</p>
 	{/if}
@@ -176,13 +172,7 @@
 		background: var(--color-paper);
 		border-radius: var(--radius-lg);
 		padding: var(--space-lg);
-		box-shadow: var(--shadow-rest);
-		grid-template-columns: 1fr auto;
-		align-items: center;
-	}
-	.availability-control--compact {
-		grid-template-columns: 1fr auto;
-		align-items: flex-start;
+		box-shadow: var(--shadow-ambient-rest);
 		gap: var(--space-md);
 	}
 	.copy {
@@ -191,96 +181,97 @@
 		min-width: 0;
 	}
 	.status-headline {
+		display: flex;
+		align-items: center;
+		gap: var(--space-sm);
 		margin: 0;
-		font-family: var(--font-display);
+		font-family: var(--font-display-family);
 		font-weight: 500;
-		font-size: 1.375rem;
+		font-size: 1.75rem;
+		line-height: 1.2;
 		color: var(--color-ink);
+	}
+	.availability-control--compact .status-headline {
+		font-size: 1.25rem;
 	}
 	.status-copy {
 		margin: 0;
 		color: var(--color-stone);
 	}
-	.live-hint {
-		margin: var(--space-xs) 0 0;
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-xs);
-		color: var(--color-peach-deep);
-		font-weight: 600;
-	}
 	.expiry-countdown {
 		margin: 0;
-		color: var(--color-stone);
+		color: var(--color-ink);
+		font-weight: 600;
 	}
 	.live-dot {
-		width: 8px;
-		height: 8px;
+		flex: none;
+		width: 12px;
+		height: 12px;
 		border-radius: 50%;
 		background: var(--color-peach-deep);
 		animation: pulse var(--motion-pulse-availability) var(--motion-ease-out-expo) infinite;
 	}
 	.error {
-		grid-column: 1 / -1;
 		margin: 0;
 		color: var(--color-peach-deep);
 	}
-	.toggle {
-		position: relative;
-		width: 60px;
-		height: 44px;
+	/* One-thumb control for the provider's primary action (H-03). */
+	.availability-action {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-sm);
+		width: 100%;
+		min-height: 56px;
+		padding: 0 var(--space-lg);
+		border: 1.5px solid var(--color-ink);
 		border-radius: var(--radius-pill);
-		cursor: pointer;
-		flex-shrink: 0;
-		border: none;
-		background: transparent;
-		padding: 0;
-	}
-	.toggle:disabled {
-		cursor: wait;
-		opacity: 0.7;
-	}
-	.toggle::before {
-		content: '';
-		position: absolute;
-		top: 7px;
-		left: 4px;
-		width: 52px;
-		height: 30px;
-		border-radius: var(--radius-pill);
-		background: var(--color-divider, var(--color-stone-light));
-		transition: background 200ms var(--ease-out-expo, ease-out);
-		pointer-events: none;
-	}
-	.toggle::after {
-		content: '';
-		position: absolute;
-		top: 10px;
-		left: 7px;
-		width: 24px;
-		height: 24px;
-		border-radius: 50%;
 		background: var(--color-paper);
-		box-shadow: var(--shadow-rest);
-		transition: transform 200ms var(--ease-out-expo, ease-out);
-		pointer-events: none;
+		color: var(--color-ink);
+		font-family: var(--font-body-family);
+		font-size: 1.0625rem;
+		font-weight: 600;
+		cursor: pointer;
+		transition:
+			background var(--motion-duration-fast) var(--motion-ease-out-expo),
+			transform var(--motion-duration-fast) var(--motion-ease-out-expo);
 	}
-	.toggle[aria-checked='true']::before {
+	.availability-action--go {
+		border-color: var(--color-peach-deep);
 		background: var(--color-peach-deep);
+		color: var(--color-paper);
+		box-shadow: var(--shadow-ambient-rest);
 	}
-	.toggle[aria-checked='true']::after {
-		transform: translateX(22px);
+	.availability-action:active:not(:disabled) {
+		transform: scale(0.98);
 	}
-	.toggle:focus-visible {
+	.availability-action:disabled {
+		cursor: wait;
+		opacity: 0.8;
+	}
+	.availability-action:focus-visible {
 		outline: 2px solid var(--color-peach-deep);
-		outline-offset: 2px;
+		outline-offset: 3px;
+	}
+	.spinner {
+		width: 16px;
+		height: 16px;
+		border: 2px solid currentColor;
+		border-right-color: transparent;
+		border-radius: 50%;
+		animation: spin 800ms linear infinite;
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.toggle::before,
-		.toggle::after,
+		.availability-action,
+		.spinner,
 		.live-dot {
 			animation: none;
 			transition: none;
+		}
+	}
+	@keyframes spin {
+		to {
+			transform: rotate(360deg);
 		}
 	}
 	@keyframes pulse {

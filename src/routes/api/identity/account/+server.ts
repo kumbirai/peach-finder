@@ -2,7 +2,11 @@ import { json, type RequestHandler } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { Role } from '$lib/server/shared/auth-context';
 import { getDb } from '$lib/server/db';
-import { clearSessionCookie, deleteAccount } from '$lib/server/modules/identity-and-access';
+import {
+	clearSessionCookie,
+	deleteAccount,
+	forgetReturningVisitor
+} from '$lib/server/modules/identity-and-access';
 import { success, useCaseErrorToHttp } from '$lib/server/shared/api';
 
 export const _requiredRole: Role = 'seeker';
@@ -64,5 +68,6 @@ export const DELETE: RequestHandler = async ({ request, locals, cookies }) => {
 	}
 
 	clearSessionCookie(cookies);
+	forgetReturningVisitor(cookies);
 	return json(success(result.value));
 };

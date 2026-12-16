@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import {
+	buildDatabasePrepCommand,
 	buildWebServerCommand,
 	e2eWebServerEnv,
 	loadDotEnv,
@@ -11,6 +12,7 @@ import {
 const repoRoot = path.resolve(__dirname, '../..');
 const port = resolveE2ePort();
 const baseURL = resolveE2eBaseUrl(port);
+const webServerCommand = buildWebServerCommand(port);
 
 export default defineConfig({
 	testDir: '.',
@@ -25,7 +27,10 @@ export default defineConfig({
 		trace: 'on-first-retry'
 	},
 	webServer: {
-		command: buildWebServerCommand(port),
+		command:
+			process.env.PLAYWRIGHT_SKIP_DB_PREP === '1'
+				? webServerCommand
+				: `${buildDatabasePrepCommand()} && ${webServerCommand}`,
 		url: baseURL,
 		reuseExistingServer: !process.env.CI,
 		timeout: 120_000,

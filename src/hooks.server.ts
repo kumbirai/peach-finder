@@ -41,6 +41,26 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 		const denied = rbacFailure({ unauthenticated, forbidden });
 		if (denied) {
+			const pathname = event.url.pathname;
+			const api = /^\/(?:admin\/)?api(?:\/|$)/.test(pathname);
+			const pageNavigation =
+				!api &&
+				(event.isDataRequest ||
+					(['GET', 'HEAD'].includes(event.request.method) &&
+						event.request.headers.get('accept')?.includes('text/html')));
+			if (pageNavigation) {
+				const returnTo = pathname + event.url.search;
+				const adminPage = pathname === '/admin' || pathname.startsWith('/admin/');
+				const signIn = `${adminPage ? '/admin/login' : '/sign-in'}?${new URLSearchParams({ returnTo })}`;
+				return new Response(null, {
+					status: 303,
+					headers: {
+						...securityHeaders(event, correlationId),
+						location: unauthenticated ? signIn : '/profile?access=denied',
+						'cache-control': 'no-store'
+					}
+				});
+			}
 			return json(denied.body, {
 				status: denied.status,
 				headers: securityHeaders(event, correlationId)
@@ -82,8 +102,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	try {
 		const response = await resolve(event);
-		applySecurityHeaders(response, event, correlationId);
-		response.headers.set('x-correlation-id', correlationId);
+		for (const [name, value] of Object.entries(securityHeaders(event, correlationId))) {
+			response.headers.set(name, value);
+		}
 		return response;
 	} catch (error) {
 		if (error instanceof AuthorizationBug) {
@@ -101,7 +122,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 function securityHeaders(
 	event: Parameters<Handle>[0]['event'],
 	correlationId: string
-): HeadersInit {
+): Record<string, string> {
 	return {
 		'x-content-type-options': 'nosniff',
 		'referrer-policy': 'strict-origin-when-cross-origin',
@@ -110,19 +131,9 @@ function securityHeaders(
 	};
 }
 
-function applySecurityHeaders(
-	response: Response,
-	event: Parameters<Handle>[0]['event'],
-	_correlationId: string
-): void {
-	// script-src hashes are set by SvelteKit (svelte.config.js csp.mode = 'hash').
-	response.headers.set('x-content-type-options', 'nosniff');
-	response.headers.set('referrer-policy', 'strict-origin-when-cross-origin');
-	response.headers.set('permissions-policy', permissionsPolicyFor(event));
-}
-
 function permissionsPolicyFor(event: Parameters<Handle>[0]['event']): string {
-	if (event.url.pathname.startsWith('/search')) {
+	// A public document can navigate to Search without a full page reload.
+	if (event.route.id && !/^\/(?:admin|api|media|dev)(?:\/|$)/.test(event.route.id)) {
 		return 'camera=(), microphone=(), geolocation=(self)';
 	}
 	return 'camera=(), microphone=(), geolocation=()';

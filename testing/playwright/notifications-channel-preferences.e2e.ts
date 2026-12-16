@@ -23,18 +23,19 @@ async function registerAndVerifySeeker(
 	password: string,
 	name: string
 ) {
-	await page.goto('/sign-in?returnTo=/profile');
+	await page.goto('/sign-in?flow=sign-up&returnTo=/profile');
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Your name').fill(name);
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill(password);
 	await page.locator('input[name="acceptedTerms"]').check();
 	await page.getByRole('button', { name: 'Create account' }).click();
-	await expect(page).toHaveURL(/\/profile/, { timeout: 15_000 });
+	await expect(page).toHaveURL((url) => url.pathname === '/profile', { timeout: 15_000 });
 
 	const token = await fetchDevVerificationToken(request, email);
 	await page.goto(`/verify-email?token=${token}&returnTo=/profile`);
 	await page.getByRole('button', { name: 'Verify email' }).click();
-	await expect(page).toHaveURL(/\/profile/, { timeout: 15_000 });
+	await expect(page).toHaveURL((url) => url.pathname === '/profile', { timeout: 15_000 });
 }
 
 test.describe('US-NOTIF-02 channel preferences (live stack)', () => {
@@ -44,7 +45,9 @@ test.describe('US-NOTIF-02 channel preferences (live stack)', () => {
 		const email = `e2e-notif-pref-${Date.now()}@example.com`;
 		await registerAndVerifySeeker(page, page.request, email, 'password123', 'Pref Seeker');
 
-		await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
+		const preferences = page.getByRole('region', { name: 'Notifications', exact: true });
+		await expect(preferences.getByRole('heading', { name: 'Notifications' })).toBeVisible();
+		await expect(preferences).toContainText('essential account, billing and safety notices');
 
 		const disablePush = await page.request.put('/api/notifications/preferences', {
 			data: {
@@ -77,17 +80,26 @@ test.describe('US-NOTIF-02 channel preferences (live stack)', () => {
 		);
 	});
 
-	test('TC-NOTIF-02b-live: essential billing category stays always on in UI and API', async ({
+	test('TC-NOTIF-02b-live: essential notices stay always on; seekers see only their categories', async ({
 		page
 	}) => {
 		const email = `e2e-notif-essential-${Date.now()}@example.com`;
 		await registerAndVerifySeeker(page, page.request, email, 'password123', 'Essential Seeker');
 
-		await expect(page.getByText('Always delivered').first()).toBeVisible();
-
-		const billingToggle = page.getByTestId('notif-toggle-billing_payment-email');
-		await expect(billingToggle).toBeDisabled();
-		await expect(billingToggle).toHaveAttribute('aria-checked', 'true');
+		await page.goto('/profile');
+		await expect(page.getByTestId('notif-always-on')).toContainText(
+			"We'll always send account, safety and billing notices"
+		);
+		await expect(page.getByTestId('notif-toggle-new_message-push')).toBeVisible();
+		await expect(page.getByTestId('notif-toggle-report_resolution-in_app')).toBeVisible();
+		await expect(page.getByTestId('notif-toggle-account_welcome-email')).toBeVisible();
+		for (const providerOnly of [
+			'availability_expiry_warning',
+			'review_received',
+			'billing_payment'
+		]) {
+			await expect(page.locator(`[data-testid^="notif-toggle-${providerOnly}-"]`)).toHaveCount(0);
+		}
 
 		const rejectRes = await page.request.put('/api/notifications/preferences', {
 			data: {
@@ -136,9 +148,10 @@ test.describe('US-NOTIF-02 channel preferences (live stack)', () => {
 				res.request().method() === 'POST' &&
 				res.status() === 201
 		);
-		await page.getByTestId('report-reason-spam_scam').click();
+		await page.getByRole('radio', { name: 'Spam or scam' }).check();
+		await page.getByRole('button', { name: 'Submit report' }).click();
 		expect((await reportPost).ok()).toBeTruthy();
-		await expect(page.getByText(/Report started/i)).toBeVisible();
+		await expect(page.getByText(/Report submitted/i)).toBeVisible();
 
 		let found = false;
 		for (let attempt = 0; attempt < 5 && !found; attempt++) {

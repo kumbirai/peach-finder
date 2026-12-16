@@ -15,7 +15,7 @@
 	} = $props();
 
 	let expanded = $state(false);
-	const tipId = `badge-tip-${crypto.randomUUID()}`;
+	const tipId = $props.id();
 
 	const text = $derived(
 		label ??
@@ -119,12 +119,15 @@
 		outline: 2px solid var(--color-peach-deep);
 		outline-offset: 2px;
 	}
+	/* One badge, two tones: verification is filled, activity is outlined (M-01). */
 	.badge-verified {
-		color: var(--color-pine);
+		background: var(--color-pine);
+		color: var(--color-paper);
 	}
 	.badge-active-week {
-		background: var(--color-paper);
+		background: transparent;
 		color: var(--color-pine);
+		box-shadow: inset 0 0 0 1px var(--color-pine);
 	}
 	.badge-available {
 		color: var(--color-peach-deep-hover);

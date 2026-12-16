@@ -1,224 +1,202 @@
 <script lang="ts">
-	import type { Suggestion } from '$lib/types/discovery';
-	import { suggestKindLabel } from '$lib/suggest-kind-label';
+	import { beforeNavigate } from '$app/navigation';
+	import { onMount, tick } from 'svelte';
+	import {
+		DEVICE_AREA_HINTS,
+		hasGrantedLocationPermission,
+		requestCurrentAreaSlug
+	} from '$lib/discovery/device-area';
+	import { recordJourneyEvent } from '$lib/journey-metrics';
+	import SearchBar from './SearchBar.svelte';
 
-	export type ProximityState = {
-		near: boolean;
-		lat: number | null;
-		lng: number | null;
-		areaSlug: string | null;
+	type AreaEntry = 'manual' | keyof typeof DEVICE_AREA_HINTS;
+
+	const areaHints: Record<AreaEntry, string> = {
+		manual: 'Choose an area to see therapists nearby.',
+		...DEVICE_AREA_HINTS
 	};
 
-	type ManualFallbackReason = 'denied' | 'unavailable';
-
 	let {
-		proximityLabel = null,
-		orphanProximity = false,
-		clearProximityHref = '/',
-		onProximityChange
+		proximityLabel,
+		orphanProximity,
+		clearProximityHref,
+		useLocationByDefault,
+		onAreaChange
 	}: {
-		proximityLabel?: string | null;
-		orphanProximity?: boolean;
-		clearProximityHref?: string;
-		onProximityChange?: (state: ProximityState) => void | Promise<void>;
+		proximityLabel: string | null;
+		orphanProximity: boolean;
+		clearProximityHref: string;
+		useLocationByDefault: boolean;
+		onAreaChange: (areaSlug: string, automatic: boolean) => Promise<void>;
 	} = $props();
 
+	let ready = $state(false);
 	let requesting = $state(false);
-	let manualFallbackReason = $state<ManualFallbackReason | null>(null);
-	let areaQuery = $state('');
-	let areaSuggestions = $state<Suggestion[]>([]);
-	let areaLoading = $state(false);
-	let areaOpen = $state(false);
-	let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+	let areaEntry = $state<AreaEntry | null>(null);
+	let control = $state<HTMLDivElement>();
+	let clearLocationLink = $state<HTMLAnchorElement>();
+	let locationRequest: AbortController | undefined;
 
-	// Match server-resolved proximity only — URL params alone can carry an unresolved area slug.
-	const hasProximity = $derived(Boolean(proximityLabel));
-	const statusLabel = $derived(proximityLabel);
-
-	async function emit(state: ProximityState) {
-		await onProximityChange?.(state);
-	}
-
-	const manualFallbackHint = $derived(
-		manualFallbackReason === 'unavailable'
-			? 'Location is unavailable in this browser. Enter your area to sort results by distance.'
-			: 'Location access was denied. Enter your area to sort results by distance.'
+	const announcement = $derived(
+		proximityLabel ? `Searching ${proximityLabel.replace(/^Near /, 'near ')}.` : ''
 	);
 
-	async function requestDeviceLocation() {
-		if (!navigator.geolocation) {
-			manualFallbackReason = 'unavailable';
-			return;
-		}
-		requesting = true;
-		manualFallbackReason = null;
-		try {
-			const position = await new Promise<GeolocationPosition>((resolve, reject) => {
-				navigator.geolocation.getCurrentPosition(resolve, reject, {
-					enableHighAccuracy: false,
-					timeout: 10_000,
-					maximumAge: 60_000
-				});
-			});
-			await emit({
-				near: true,
-				lat: position.coords.latitude,
-				lng: position.coords.longitude,
-				areaSlug: null
-			});
-		} catch {
-			manualFallbackReason = 'denied';
-		} finally {
-			requesting = false;
-		}
-	}
+	beforeNavigate(() => {
+		locationRequest?.abort();
+		areaEntry = null;
+	});
 
-	async function fetchAreaSuggestions(prefix: string) {
-		const q = prefix.trim();
-		if (!q) {
-			areaSuggestions = [];
-			areaLoading = false;
-			areaOpen = false;
-			return;
-		}
-		areaLoading = true;
-		areaOpen = true;
+	onMount(() => {
+		ready = true;
+		if (useLocationByDefault) void locate(true);
+		return () => locationRequest?.abort();
+	});
+
+	async function locate(automatic: boolean) {
+		locationRequest?.abort();
+		const request = new AbortController();
+		locationRequest = request;
+		if (!automatic) requesting = true;
+
 		try {
-			const res = await fetch(`/api/discovery/suggest?q=${encodeURIComponent(q)}`);
-			if (!res.ok) {
-				areaSuggestions = [];
+			if (automatic && !(await hasGrantedLocationPermission())) return;
+			if (request.signal.aborted) return;
+
+			const result = await requestCurrentAreaSlug(request.signal);
+			if (request.signal.aborted) return;
+			if (!result.ok) {
+				if (!automatic) {
+					recordJourneyEvent({
+						event: 'location_resolution',
+						outcome: result.reason === 'denied' ? 'denied' : 'unavailable'
+					});
+					await openAreaEntry(result.reason);
+				}
 				return;
 			}
-			const body = (await res.json()) as { data: Suggestion[] };
-			areaSuggestions = (body.data ?? []).filter((item) => item.kind === 'area');
-		} catch {
-			areaSuggestions = [];
+
+			await onAreaChange(result.areaSlug, automatic);
+			recordJourneyEvent({ event: 'location_resolution', outcome: 'device' });
+			if (!automatic) {
+				await tick();
+				clearLocationLink?.focus();
+			}
 		} finally {
-			areaLoading = false;
+			if (locationRequest === request) locationRequest = undefined;
+			if (!automatic) requesting = false;
 		}
 	}
 
-	function scheduleAreaFetch(next: string) {
-		clearTimeout(debounceTimer);
-		debounceTimer = setTimeout(() => {
-			void fetchAreaSuggestions(next);
-		}, 50);
+	async function openAreaEntry(entry: AreaEntry = 'manual') {
+		locationRequest?.abort();
+		areaEntry = entry;
+		await tick();
+		control?.querySelector<HTMLInputElement>('#manual-area-input')?.focus();
 	}
 
-	function onAreaInput(event: Event) {
-		const next = (event.currentTarget as HTMLInputElement).value;
-		areaQuery = next;
-		scheduleAreaFetch(next);
+	async function cancelManualEntry() {
+		const selector = areaEntry === 'manual' ? '.area-button' : '.device-button';
+		areaEntry = null;
+		await tick();
+		control?.querySelector<HTMLButtonElement>(selector)?.focus();
 	}
 
-	async function selectArea(suggestion: Suggestion) {
-		areaQuery = suggestion.term;
-		areaOpen = false;
-		areaSuggestions = [];
-		manualFallbackReason = null;
-		await emit({
-			near: true,
-			lat: null,
-			lng: null,
-			areaSlug: suggestion.term
-		});
-	}
-
-	async function onAreaSubmit(event: SubmitEvent) {
-		event.preventDefault();
-		const match = areaSuggestions[0];
-		if (match) await selectArea(match);
+	async function selectArea(areaSlug: string) {
+		const previousEntry = areaEntry;
+		await onAreaChange(areaSlug, false);
+		if (!proximityLabel) {
+			areaEntry = previousEntry;
+			return;
+		}
+		areaEntry = null;
+		recordJourneyEvent({ event: 'location_resolution', outcome: 'manual' });
+		await tick();
+		clearLocationLink?.focus();
 	}
 </script>
 
-<div class="near-me" data-testid="near-me-control">
-	{#if hasProximity && statusLabel}
-		<div class="location-row" aria-live="polite" data-testid="proximity-active">
-			<svg
-				class="location-icon"
-				width="14"
-				height="14"
-				viewBox="0 0 24 24"
-				fill="none"
-				aria-hidden="true"
-			>
-				<path
-					d="M12 21s-7-6.1-7-11a7 7 0 1 1 14 0c0 4.9-7 11-7 11z"
-					stroke="currentColor"
-					stroke-width="2"
-				/>
-				<circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="2" />
-			</svg>
-			<span data-testid="proximity-status">{statusLabel}</span>
-			<a class="clear-link" data-testid="proximity-clear" href={clearProximityHref}>Clear</a>
-		</div>
-	{:else if manualFallbackReason}
+{#snippet locationIcon()}
+	<svg
+		class="location-icon"
+		width="14"
+		height="14"
+		viewBox="0 0 24 24"
+		fill="none"
+		aria-hidden="true"
+	>
+		<path
+			d="M12 21s-7-6.1-7-11a7 7 0 1 1 14 0c0 4.9-7 11-7 11z"
+			stroke="currentColor"
+			stroke-width="2"
+		/>
+		<circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="2" />
+	</svg>
+{/snippet}
+
+<div class="near-me" data-testid="near-me-control" bind:this={control}>
+	<span class="visually-hidden" role="status">{announcement}</span>
+	{#if areaEntry}
 		<div class="manual-area" data-testid="manual-area-entry">
-			<p class="manual-area__hint">{manualFallbackHint}</p>
-			<form class="manual-area__form" onsubmit={onAreaSubmit}>
-				<label class="visually-hidden" for="manual-area-input">Your area</label>
-				<input
-					id="manual-area-input"
-					class="manual-area__input"
-					type="search"
-					role="combobox"
-					placeholder="e.g. Rosebank"
-					autocomplete="off"
-					bind:value={areaQuery}
-					oninput={onAreaInput}
-					aria-expanded={areaOpen}
-					aria-controls="manual-area-suggestions"
-				/>
-				{#if areaOpen}
-					<ul id="manual-area-suggestions" class="manual-area__suggestions" role="listbox">
-						{#if areaLoading && areaSuggestions.length === 0}
-							<li class="manual-area__loading" aria-hidden="true">Searching areas…</li>
-						{:else}
-							{#each areaSuggestions as suggestion (suggestion.term)}
-								<li role="presentation">
-									<button
-										type="button"
-										class="manual-area__option"
-										role="option"
-										aria-selected={false}
-										onmousedown={(event) => event.preventDefault()}
-										onclick={() => void selectArea(suggestion)}
-									>
-										<span>{suggestion.term}</span>
-										<span class="manual-area__kind">{suggestKindLabel(suggestion.kind)}</span>
-									</button>
-								</li>
-							{/each}
-						{/if}
-					</ul>
-				{/if}
-			</form>
+			<p class="manual-area__hint" id="manual-area-hint">{areaHints[areaEntry]}</p>
+			<SearchBar
+				id="manual-area-input"
+				label="Your area"
+				descriptionId="manual-area-hint"
+				placeholder="e.g. Rosebank"
+				submitLabel="Set area"
+				compact
+				areaOnly
+				onSearch={selectArea}
+			/>
+			<button
+				type="button"
+				class="near-me-button area-button cancel-button"
+				aria-label="Cancel choosing an area"
+				onclick={cancelManualEntry}
+			>
+				Cancel
+			</button>
+		</div>
+	{:else if proximityLabel}
+		<div class="location-row" data-testid="proximity-active">
+			{@render locationIcon()}
+			<span data-testid="proximity-status">{proximityLabel}</span>
+			<button
+				type="button"
+				class="near-me-button area-button"
+				disabled={!ready}
+				onclick={() => void openAreaEntry()}
+			>
+				Change area
+			</button>
+			<a
+				class="clear-link"
+				data-testid="proximity-clear"
+				href={clearProximityHref}
+				bind:this={clearLocationLink}
+			>
+				Clear
+			</a>
 		</div>
 	{:else}
 		<div class="location-row">
 			<button
 				type="button"
-				class="near-me-button"
+				class="near-me-button device-button"
 				data-testid="near-me-button"
-				disabled={requesting}
-				onclick={() => void requestDeviceLocation()}
+				disabled={!ready || requesting}
+				onclick={() => void locate(false)}
 			>
-				<svg
-					class="location-icon"
-					width="14"
-					height="14"
-					viewBox="0 0 24 24"
-					fill="none"
-					aria-hidden="true"
-				>
-					<path
-						d="M12 21s-7-6.1-7-11a7 7 0 1 1 14 0c0 4.9-7 11-7 11z"
-						stroke="currentColor"
-						stroke-width="2"
-					/>
-					<circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="2" />
-				</svg>
+				{@render locationIcon()}
 				{requesting ? 'Locating…' : 'Near me'}
+			</button>
+			<button
+				type="button"
+				class="near-me-button area-button"
+				disabled={!ready}
+				onclick={() => void openAreaEntry()}
+			>
+				Choose area
 			</button>
 			{#if orphanProximity}
 				<a class="clear-link" data-testid="orphan-proximity-clear" href={clearProximityHref}>
@@ -237,7 +215,8 @@
 	.location-row {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: var(--space-sm);
+		flex-wrap: wrap;
 		color: var(--color-stone);
 		font-size: 0.8125rem;
 		font-weight: 600;
@@ -270,6 +249,13 @@
 		opacity: 0.6;
 		cursor: wait;
 	}
+	.area-button {
+		color: var(--color-peach-deep);
+	}
+	.cancel-button {
+		justify-self: start;
+		min-height: 44px;
+	}
 	.clear-link {
 		margin-left: auto;
 		border: none;
@@ -294,74 +280,6 @@
 	}
 	.manual-area__hint {
 		margin: 0;
-		color: var(--color-stone);
-		font-size: 0.875rem;
-	}
-	.manual-area__form {
-		position: relative;
-	}
-	.manual-area__input {
-		width: 100%;
-		border: 1px solid var(--color-stone);
-		border-radius: 14px;
-		padding: 0.75rem 1rem;
-		min-height: 44px;
-		font-family: var(--font-body-family);
-		font-size: var(--font-body-size);
-		color: var(--color-ink);
-		background: var(--color-paper);
-	}
-	.manual-area__input:focus {
-		outline: none;
-		border-color: var(--color-peach-deep);
-		box-shadow: 0 0 0 3px var(--color-focus-ring);
-	}
-	.manual-area__suggestions {
-		position: absolute;
-		top: calc(100% + var(--space-xs));
-		left: 0;
-		right: 0;
-		z-index: 20;
-		list-style: none;
-		margin: 0;
-		padding: var(--space-xs);
-		background: var(--color-paper);
-		border: 1px solid var(--color-stone);
-		border-radius: var(--radius-md);
-		box-shadow: var(--shadow-ambient-lift);
-		display: grid;
-		gap: 2px;
-	}
-	.manual-area__option {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-md);
-		width: 100%;
-		min-height: 44px;
-		padding: var(--space-sm) var(--space-md);
-		border: none;
-		border-radius: var(--radius-md);
-		background: transparent;
-		color: var(--color-ink);
-		font-family: var(--font-body-family);
-		text-align: left;
-		cursor: pointer;
-	}
-	.manual-area__option:hover,
-	.manual-area__option:focus-visible {
-		background: var(--color-blush);
-		outline: none;
-		box-shadow: 0 0 0 3px var(--color-focus-ring);
-	}
-	.manual-area__kind {
-		font-family: var(--font-label-family);
-		font-size: var(--font-label-size);
-		color: var(--color-stone);
-		text-transform: uppercase;
-	}
-	.manual-area__loading {
-		padding: var(--space-sm) var(--space-md);
 		color: var(--color-stone);
 		font-size: 0.875rem;
 	}

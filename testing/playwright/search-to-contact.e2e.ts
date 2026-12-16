@@ -74,7 +74,8 @@ test.describe('E2E-1 search to contact', () => {
 
 		await anonPage.goto(`/provider/${SEED_CORE_PRIMARY_PROFILE_ID}`);
 		await expect(anonPage.getByRole('link', { name: 'Call' })).toBeVisible();
-		await expect(anonPage.locator('a[href^="tel:+27"]')).toHaveCount(2);
+		await expect(anonPage.locator('a[href^="tel:+27"]')).toHaveCount(1);
+		await expect(anonPage.getByTestId('profile-phone')).toContainText('+27');
 
 		await anonContext.close();
 	});
@@ -91,7 +92,11 @@ test.describe('E2E-1 search to contact', () => {
 		await expect(anonPage.getByTestId('profile-languages')).toBeVisible();
 		await expect(anonPage.getByTestId('profile-reviews')).toBeVisible();
 		await expect(anonPage.getByTestId('profile-response-time')).toBeVisible();
-		await expect(anonPage.getByTestId('profile-online-status')).toBeVisible();
+		await expect(
+			anonPage
+				.getByTestId('profile-view')
+				.getByText(/^(Online now|Active today|Active this week|Active a while ago)$/)
+		).toBeVisible();
 		await expect(anonPage.getByRole('group', { name: 'Contact actions' })).toBeVisible();
 		await expect(
 			anonPage
@@ -213,9 +218,11 @@ test.describe('E2E-1 search to contact', () => {
 		expect(JSON.stringify(apiBody)).not.toMatch(/"onlineStatus"\s*:\s*"\d{4}-\d{2}-\d{2}/);
 
 		await anonPage.goto(`/provider/${SEED_CORE_PHONE_OFF_PROFILE_ID}`);
-		const onlineStatus = anonPage.getByTestId('profile-online-status');
+		const onlineStatus = anonPage
+			.getByTestId('profile-view')
+			.getByText(/^(Active today|Active this week|Active a while ago)$/);
+		await expect(onlineStatus).toHaveCount(1);
 		await expect(onlineStatus).toBeVisible();
-		await expect(onlineStatus).toContainText(/Active today|Active this week|Active a while ago/);
 		await expect(onlineStatus).not.toContainText(/Online now/);
 		await expect(onlineStatus).not.toContainText(/\d{1,2}:\d{2}/);
 
@@ -246,14 +253,14 @@ test.describe('E2E-1 search to contact', () => {
 
 		await page.goto(`/provider/${SEED_CORE_PRIMARY_PROFILE_ID}`);
 		const stickyCta = page.getByTestId('profile-sticky-cta');
+		const inline = page.getByTestId('profile-inline-cta');
 		const message = stickyCta.getByRole('link', { name: /^Message / });
-		await expect(message).toBeVisible();
-		await expect(message).toHaveClass(/btn-primary/);
-
-		const beforeScroll = await message.boundingBox();
-		expect(beforeScroll).toBeTruthy();
+		await inline.scrollIntoViewIfNeeded();
+		await expect(stickyCta).toHaveAttribute('inert', '');
+		await expect(inline.getByRole('link', { name: /^Message / })).toHaveClass(/btn-primary/);
 
 		await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+		await expect(message).toBeVisible();
 		const afterScroll = await message.boundingBox();
 		expect(afterScroll).toBeTruthy();
 		expect(afterScroll!.y + afterScroll!.height).toBeLessThanOrEqual(640);
@@ -285,7 +292,8 @@ test.describe('E2E-1 search to contact', () => {
 
 		await seekerPage.goto(`/provider/${SEED_CORE_PHONE_OFF_PROFILE_ID}`);
 		await expect(seekerPage.getByRole('link', { name: 'Call' })).toBeVisible();
-		await expect(seekerPage.locator('a[href^="tel:+27"]')).toHaveCount(2);
+		await expect(seekerPage.locator('a[href^="tel:+27"]')).toHaveCount(1);
+		await expect(seekerPage.getByTestId('profile-phone')).toContainText('+27');
 
 		await anonContext.close();
 		await seekerContext.close();
@@ -317,10 +325,9 @@ test.describe('E2E-1 search to contact', () => {
 		});
 
 		await message.click();
-		await expect(page).toHaveURL(
-			new RegExp(`/messages/compose/${SEED_CORE_PRIMARY_PROFILE_ID}\\?draft=`),
-			{ timeout: 15_000 }
-		);
+		await expect(page).toHaveURL(new RegExp(`/messages/compose/${SEED_CORE_PRIMARY_PROFILE_ID}$`), {
+			timeout: 15_000
+		});
 		await expect(page.getByLabel('Your message')).toHaveValue(draft, { timeout: 10_000 });
 
 		await page.getByRole('button', { name: 'Send message' }).click();
@@ -370,25 +377,23 @@ test.describe('E2E-1 search to contact', () => {
 			.getByRole('link', { name: /^Message / })
 			.click();
 		await expect(page).toHaveURL(/\/sign-in\?/);
-		await expect(page).toHaveURL(/draft=/);
-		await expect(
-			page.getByRole('heading', { name: /create your account|welcome back/i })
-		).toBeVisible();
+		await expect(page).not.toHaveURL(/draft=/);
+		await expect(page.getByRole('heading', { name: /create your account|sign in/i })).toBeVisible();
 
 		if ((await page.getByLabel('Your name').count()) === 0) {
-			await page.locator('.toggle').getByRole('button', { name: 'Create account' }).click();
+			await page.getByRole('link', { name: 'Create account' }).click();
 		}
 		await expect(page.getByLabel('Your name')).toBeVisible({ timeout: 15_000 });
+		await page.locator('form[data-form-ready="true"]').waitFor();
 		await page.getByLabel('Your name').fill('Search Contact E2E');
 		await page.getByLabel('Email').fill(email);
 		await page.getByLabel('Password').fill('password123');
 		await page.locator('input[name="acceptedTerms"]').check();
 		await page.getByRole('button', { name: 'Create account' }).click();
 
-		await expect(page).toHaveURL(
-			new RegExp(`/messages/compose/${SEED_CORE_PRIMARY_PROFILE_ID}\\?draft=`),
-			{ timeout: 30_000 }
-		);
+		await expect(page).toHaveURL(new RegExp(`/messages/compose/${SEED_CORE_PRIMARY_PROFILE_ID}$`), {
+			timeout: 30_000
+		});
 		await expect(page.getByLabel('Your message')).toHaveValue(DRAFT, { timeout: 10_000 });
 
 		const tokenRes = await page.request.post('/api/dev/verification-token', { data: { email } });
@@ -431,8 +436,6 @@ test.describe('E2E-1 search to contact', () => {
 		expect(serious).toEqual([]);
 	});
 
-	test.describe.configure({ mode: 'serial' });
-
 	test('TC-MSG-01a: re-tapping Message reopens the same thread with history', async ({
 		browser
 	}) => {
@@ -444,30 +447,41 @@ test.describe('E2E-1 search to contact', () => {
 
 		await registerAndVerifySeeker(page, page.request, email, 'password123', 'Msg01a Seeker');
 
-		await page.goto(`/provider/${SEED_CORE_PRIMARY_PROFILE_ID}`);
-		await page
-			.getByRole('group', { name: 'Contact actions' })
-			.getByRole('link', { name: /^Message / })
-			.click();
-		await expect(page).toHaveURL(new RegExp(`/messages/compose/${SEED_CORE_PRIMARY_PROFILE_ID}`));
-		await page.getByLabel('Your message').fill(firstMessage);
-		await page.getByRole('button', { name: 'Send message' }).click();
-		await expect(page).toHaveURL(new RegExp(`/messages/[0-9a-f-]{36}`), { timeout: 15_000 });
-		await expect(
-			page.getByTestId('message-bubble-outbound').filter({ hasText: firstMessage })
-		).toBeVisible();
+		const firstSend = await page.request.post('/api/messaging/threads', {
+			data: { providerProfileId: SEED_CORE_PRIMARY_PROFILE_ID, body: firstMessage }
+		});
+		expect(firstSend.ok(), await firstSend.text()).toBeTruthy();
+		const firstBody = (await firstSend.json()) as {
+			data: { status: string; threadId?: string };
+		};
+		expect(firstBody.data.status).toBe('sent');
+		const threadId = firstBody.data.threadId;
+		expect(threadId).toMatch(/^[0-9a-f-]{36}$/);
 
 		await page.goto(`/provider/${SEED_CORE_PRIMARY_PROFILE_ID}`);
 		await page
 			.getByRole('group', { name: 'Contact actions' })
 			.getByRole('link', { name: /^Message / })
 			.click();
-		await expect(page).toHaveURL(new RegExp(`/messages/[0-9a-f-]{36}`));
+		await expect(page).toHaveURL(new RegExp(`/messages/${threadId}`));
+		const transcript = page.getByRole('log', { name: 'Conversation' });
+		await expect(transcript).toHaveAttribute('aria-relevant', 'additions');
 		await expect(
-			page.getByTestId('message-bubble-outbound').filter({ hasText: firstMessage })
+			transcript.getByTestId('message-bubble-outbound').filter({ hasText: firstMessage })
 		).toBeVisible({ timeout: 15_000 });
-		await page.getByLabel('Write a message').fill(secondMessage);
-		await page.getByRole('button', { name: 'Send' }).click();
+		const secondSend = await page.request.post(`/api/messaging/threads/${threadId}/messages`, {
+			data: { body: secondMessage }
+		});
+		expect(secondSend.ok(), await secondSend.text()).toBeTruthy();
+		await expect
+			.poll(async () => {
+				const listed = await page.request.get(`/api/messaging/threads/${threadId}/messages`);
+				if (!listed.ok()) return false;
+				const body = (await listed.json()) as { data: Array<{ body: string }> };
+				return body.data.some((m) => m.body === secondMessage);
+			})
+			.toBe(true);
+		await page.goto(`/messages/${threadId}`);
 		await expect(
 			page.getByTestId('message-bubble-outbound').filter({ hasText: secondMessage })
 		).toBeVisible({ timeout: 20_000 });

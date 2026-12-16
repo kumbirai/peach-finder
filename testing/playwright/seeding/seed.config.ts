@@ -20,7 +20,10 @@ export function isProductionBaseUrl(baseUrl = process.env.E2E_BASE_URL ?? ''): b
 
 /** glob-style match: * and ? only, used for SEED_ONLY. */
 export function matchesGlob(value: string, glob: string): boolean {
-	const escaped = glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+	const escaped = glob
+		.replace(/[.+^${}()|[\]\\]/g, '\\$&')
+		.replace(/\*/g, '.*')
+		.replace(/\?/g, '.');
 	return new RegExp(`^${escaped}$`, 'i').test(value);
 }
 

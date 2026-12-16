@@ -15,6 +15,7 @@ import { isEmailVerified, getDisplayIdentity } from '../../identity-and-access';
 import {
 	getOwnedProfileIdDb,
 	getProfileOwnerDisplayName,
+	loadPrimarySharePhotoUrl,
 	getProfileOwnerIdDb
 } from '../../provider-profile';
 import { isBlockedBetween } from './block-cache';
@@ -25,11 +26,6 @@ import { countUnreadInThread } from './unread-queries';
 import { isUniqueConstraintViolation } from '../../../shared/unique-constraint';
 
 const MAX_BODY_LENGTH = 4000;
-
-const messagingBlockedError = (): UseCaseError => ({
-	kind: 'forbidden',
-	reason: 'blocked'
-});
 
 const messagingNotFoundError = (): UseCaseError => ({
 	kind: 'not_found',
@@ -87,7 +83,7 @@ export async function sendOrHoldMessage(
 	const ownerId = await getProfileOwnerIdDb(db, input.providerProfileId);
 	if (!ownerId) return Err(messagingNotFoundError());
 	if (await isBlockedBetween(db, input.seekerId, ownerId)) {
-		return Err(messagingBlockedError());
+		return Err(messagingNotFoundError());
 	}
 
 	const verified = await isEmailVerified(db, input.seekerId);
@@ -391,6 +387,8 @@ export async function getPendingForSeekerProvider(
 export type ThreadSummary = {
 	threadId: ThreadId;
 	counterpartName: string;
+	/** The provider's primary photo in a seeker's inbox; seekers have no photo (M-19). */
+	counterpartPhotoUrl: string | null;
 	lastMessagePreview: string;
 	lastActivityAt: Date;
 	unreadCount: number;
@@ -423,12 +421,17 @@ export async function listSeekerThreads(db: Database, seekerId: UserId): Promise
 	const summaries: ThreadSummary[] = [];
 	for (const row of threadRows) {
 		const preview = await latestMessagePreview(db, row.id);
-		const name = await getProfileOwnerDisplayName(db, row.providerProfileId as ProviderProfileId);
+		const providerProfileId = row.providerProfileId as ProviderProfileId;
+		const [name, photoUrl] = await Promise.all([
+			getProfileOwnerDisplayName(db, providerProfileId),
+			loadPrimarySharePhotoUrl(db, providerProfileId)
+		]);
 		const threadId = row.id as ThreadId;
 		const unreadCount = await countUnreadInThread(db, threadId, seekerId);
 		summaries.push({
 			threadId,
 			counterpartName: name,
+			counterpartPhotoUrl: photoUrl,
 			lastMessagePreview: preview?.body ?? '',
 			lastActivityAt: row.lastActivityAt,
 			unreadCount
@@ -460,6 +463,7 @@ export async function listProviderInbox(db: Database, ownerId: UserId): Promise<
 		summaries.push({
 			threadId,
 			counterpartName: seeker.isDeleted ? 'Deleted account' : seeker.displayName,
+			counterpartPhotoUrl: null,
 			lastMessagePreview: preview?.body ?? '',
 			lastActivityAt: row.lastActivityAt,
 			unreadCount

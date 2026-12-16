@@ -3,9 +3,7 @@ import { SEED_CORE_PRIMARY_PROFILE_ID } from '../../scripts/seed-core';
 import { assertSeekSurfaceTokens } from './visual-tokens';
 
 test.describe('visual quality tokens (no invented screenshot baselines)', () => {
-	test('360px homepage keeps reduced-motion pills, tokens, and live listings', async ({
-		page
-	}) => {
+	test('360px homepage keeps reduced-motion pills, tokens, and live listings', async ({ page }) => {
 		await page.setViewportSize({ width: 360, height: 800 });
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await page.goto('/');

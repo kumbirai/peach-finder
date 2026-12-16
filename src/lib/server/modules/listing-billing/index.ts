@@ -1,12 +1,28 @@
 import type { Database, Transaction } from '../../db';
 import type { UserId } from '../../shared/ids';
 import { getOwnedProfileIdDb } from '../provider-profile';
+import { createBillingHistoryQueries } from './app/get-billing-history';
+import {
+	findPaidInvoice as findPaidInvoiceForProfile,
+	listInvoicesForProfile
+} from './infra/invoice-read';
 import { getSubscription } from './infra/subscription-read';
 import { cancelListingForProfile } from './infra/cancel-on-delete';
 import { ensureBuildingListing } from './infra/ensure-building-listing';
 import { startTrialOnPublish } from './infra/start-trial-on-publish';
 import { handlePhoneVerifiedForTrialEligibility } from './infra/trial-eligibility-handler';
 import { runBillingLifecycleTick } from './infra/daily-lifecycle-job';
+import { createInitiateListingPaymentForOwner } from './app/initiate-listing-payment';
+import { getListingBillingRow } from './infra/listing-billing-write';
+import { createBillingStatusQueries } from './app/get-billing-status-for-owner';
+import { getActiveFeaturing } from './infra/featuring-read';
+import { getConfig } from '../platform-configuration';
+import { createFeaturingUseCases } from './app/purchase-featuring';
+import { processFeaturingPaymentWebhook } from './infra/featuring-webhook';
+import { cancelFeaturingRenewal } from './infra/featuring-read';
+import { createSelfServeBillingUseCases } from './app/self-serve-billing';
+import { getAccountSummary } from '../identity-and-access/infra/account-lookup';
+import { savePaymentMethod, cancelListingRenewal } from './infra/listing-billing-write';
 
 export {
 	startTrialOnPublish,
@@ -16,6 +32,7 @@ export {
 };
 export {
 	getSubscription,
+	listTrialEndingListings,
 	getActiveListingCount,
 	listDiscoverableListedProfileIds,
 	listingStateLabel,
@@ -28,14 +45,19 @@ export {
 	type FeaturingActivationEvent
 } from './infra/featuring-read';
 export {
-	getBillingStatusForOwner,
-	getSelfServeBillingForOwner,
 	type BillingStatusDto,
 	type SelfServeBillingDto
 } from './app/get-billing-status-for-owner';
+const billingStatusQueries = createBillingStatusQueries({
+	getOwnedProfileId: getOwnedProfileIdDb,
+	getSubscription,
+	getListing: getListingBillingRow,
+	getActiveFeaturing,
+	getConfig
+});
+export const { getBillingStatusForOwner, getSelfServeBillingForOwner } = billingStatusQueries;
 export {
 	buildProviderBillingStatusView,
-	formatBillingDate,
 	formatListingPrice,
 	type ProviderBillingStatusView
 } from './domain/billing-status';
@@ -46,21 +68,42 @@ export {
 	type BillingContinuity,
 	type TrialStartPlan
 } from './domain/trial-eligibility';
-export {
+export { isDiscoverableListingState } from './domain/listing-visibility';
+export type { BillingPriceDto, InitializePaymentMethodResult } from './app/self-serve-billing';
+const selfServeBilling = createSelfServeBillingUseCases({
+	getOwnedProfileId: getOwnedProfileIdDb,
+	getAccountSummary,
+	getListing: getListingBillingRow,
+	savePaymentMethod,
+	cancelListingRenewal
+});
+export const {
 	initializePaymentMethodForOwner,
 	completePaymentMethodForOwner,
 	getBillingPriceForOwner,
-	cancelListingRenewalForOwner,
-	type BillingPriceDto,
-	type InitializePaymentMethodResult
-} from './app/self-serve-billing';
-export { getBillingHistoryForOwner } from './app/get-billing-history';
-export { initiateListingPaymentForOwner } from './app/initiate-listing-payment';
-export {
+	cancelListingRenewalForOwner
+} = selfServeBilling;
+export const { getBillingHistoryForOwner, getPaidReceiptForOwner } = createBillingHistoryQueries({
+	getOwnedProfileId: getOwnedProfileIdDb,
+	listInvoices: listInvoicesForProfile,
+	findPaidInvoice: findPaidInvoiceForProfile
+});
+export const initiateListingPaymentForOwner = createInitiateListingPaymentForOwner({
+	getListingBillingRow
+});
+const featuringUseCases = createFeaturingUseCases({
+	getOwnedProfileId: getOwnedProfileIdDb,
+	getListing: getListingBillingRow,
+	getActiveFeaturing,
+	getConfig,
+	processPayment: processFeaturingPaymentWebhook,
+	cancelFeaturingRenewal
+});
+export const {
 	purchaseFeaturingForOwner,
 	completeFeaturingPurchaseForOwner,
 	cancelFeaturingRenewalForOwner
-} from './app/purchase-featuring';
+} = featuringUseCases;
 export { createPaymentGateway, getFakePaymentGateway } from './infra/payment-gateway-factory';
 
 export async function cancelListingForOwner(

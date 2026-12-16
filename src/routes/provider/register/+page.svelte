@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { recordJourneyEvent } from '$lib/journey-metrics';
+
 	import Button from '$lib/components/Button.svelte';
 	import Input from '$lib/components/Input.svelte';
 	import LegalConsentText from '$lib/components/LegalConsentText.svelte';
-	import Navigation from '$lib/components/Navigation.svelte';
 	import { enhance } from '$app/forms';
 
 	type FormValues = {
@@ -41,14 +43,22 @@
 	let code = $state('');
 	let resentOtpId = $state('');
 	let resendMessage = $state('');
+	let formReady = $state(false);
 
 	const otpId = $derived(resentOtpId || form?.otpId || '');
 
+	onMount(() => {
+		formReady = true;
+		if (step === 'register') recordJourneyEvent({ event: 'registration_opened' });
+	});
+
 	$effect(() => {
-		displayName = values.displayName;
-		email = values.email;
-		phone = values.phone;
-		areaId = values.areaId;
+		const returned = form?.values;
+		if (!returned) return;
+		displayName = returned.displayName;
+		email = returned.email;
+		phone = returned.phone;
+		areaId = returned.areaId;
 	});
 
 	async function resendOtp() {
@@ -77,8 +87,6 @@
 	<title>Register as a provider — Peach Finder</title>
 </svelte:head>
 
-<Navigation current="profile" variant="top" />
-
 <main class="page">
 	<h1 class="display">List your massage practice</h1>
 	<p class="body intro">
@@ -91,7 +99,13 @@
 	{/if}
 
 	{#if step === 'register'}
-		<form class="form" method="POST" action="?/register" use:enhance>
+		<form
+			class="form"
+			method="POST"
+			action="?/register"
+			use:enhance
+			data-form-ready={formReady ? 'true' : undefined}
+		>
 			<Input id="displayName" name="displayName" label="Your name" bind:value={displayName} />
 			<Input
 				id="email"
@@ -101,12 +115,12 @@
 				bind:value={email}
 				autocomplete="email"
 			/>
-			<p class="body field-hint">We will send a 6-digit code to verify this number.</p>
 			<Input
 				id="phone"
 				name="phone"
 				type="tel"
 				label="Mobile number"
+				description="We will send a 6-digit code to verify this number."
 				bind:value={phone}
 				autocomplete="tel"
 			/>
@@ -162,7 +176,14 @@
 			<input type="hidden" name="displayName" value={values.displayName} />
 			<input type="hidden" name="email" value={values.email} />
 			<input type="hidden" name="phone" value={values.phone} />
-			<Input id="code" name="code" label="Verification code" bind:value={code} />
+			<Input
+				id="code"
+				name="code"
+				label="Verification code"
+				inputmode="numeric"
+				autocomplete="one-time-code"
+				bind:value={code}
+			/>
 			{#if form?.issues}
 				<ul class="issues" role="alert">
 					{#each form.issues as issue (issue.path)}

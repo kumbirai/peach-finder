@@ -1,7 +1,6 @@
 <script lang="ts">
 	import Button from '$lib/components/Button.svelte';
 	import Input from '$lib/components/Input.svelte';
-	import Navigation from '$lib/components/Navigation.svelte';
 	import { enhance } from '$app/forms';
 
 	let {
@@ -18,10 +17,8 @@
 </script>
 
 <svelte:head>
-	<title>Reset password — Peach Finder</title>
+	<title>Reset your password · Peach Finder</title>
 </svelte:head>
-
-<Navigation current="profile" variant="top" />
 
 <main class="page">
 	<h1 class="display">Reset your password</h1>

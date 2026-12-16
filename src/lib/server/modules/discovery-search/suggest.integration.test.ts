@@ -72,4 +72,15 @@ describe('US-DISC-03 search suggestions integration', () => {
 			expect(await runSuggest(db, '   ')).toEqual([]);
 		});
 	});
+
+	it('TC-DISC-05c: area-only suggest matches gazetteer names for manual proximity entry', async () => {
+		await withTestDatabase(async (db) => {
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedCore(db);
+
+			const suggestions = await runSuggest(db, 'Rosebank', 8, 'area');
+			expect(suggestions).toEqual([{ term: 'rosebank', kind: 'area', label: 'Rosebank' }]);
+		});
+	});
 });

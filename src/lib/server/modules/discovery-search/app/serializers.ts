@@ -1,7 +1,12 @@
 import type { AuthContext } from '../../../shared/auth-context';
+import { effectiveAvailabilityState } from '../../../shared/availability-window';
 import { gatedActionHref } from '../../identity-and-access';
 import { toRatingDisplay } from '../../provider-reviews';
 import { resolveLanguageLabels } from '../domain/language-labels';
+import { isOutsideLocalRadius } from '../domain/local-radius';
+import type { Suggestion } from '../../../../types/discovery';
+
+export type { Suggestion };
 
 export type SearchCardRow = {
 	providerProfileId: string;
@@ -33,16 +38,12 @@ export type SearchCard = {
 	priceFromCents: number | null;
 	areaName: string;
 	distanceKm: number | null;
+	outsideLocalRadius: boolean;
 	languages: string[];
 	messageHref: string;
 };
 
 export type SuggestTermRow = {
-	term: string;
-	kind: string;
-};
-
-export type Suggestion = {
 	term: string;
 	kind: string;
 };
@@ -59,8 +60,19 @@ function messageHrefForCard(providerProfileId: string, viewer: AuthContext): str
 	return gatedActionHref('message', profilePath, providerProfileId);
 }
 
-export function toSearchCard(row: SearchCardRow, viewer: AuthContext): SearchCard {
+export function toSearchCard(
+	row: SearchCardRow,
+	viewer: AuthContext,
+	availabilityExpiryMinutes: number,
+	now: Date = new Date()
+): SearchCard {
 	const rating = toRatingDisplay(row.ratingAverage, row.ratingCount);
+	const availabilityState = effectiveAvailabilityState(
+		row.availabilityState === 'available' ? 'available' : 'not_available',
+		row.availabilitySetAt,
+		now,
+		availabilityExpiryMinutes
+	);
 
 	return {
 		providerProfileId: row.providerProfileId,
@@ -68,8 +80,9 @@ export function toSearchCard(row: SearchCardRow, viewer: AuthContext): SearchCar
 		photoUrl: row.photoPrimaryUrl,
 		introExtract: row.introExtract,
 		availability: {
-			state: row.availabilityState === 'available' ? 'available' : 'not_available',
-			setAt: row.availabilitySetAt?.toISOString() ?? null
+			state: availabilityState,
+			setAt:
+				availabilityState === 'available' ? (row.availabilitySetAt?.toISOString() ?? null) : null
 		},
 		rating,
 		badges: {
@@ -80,6 +93,7 @@ export function toSearchCard(row: SearchCardRow, viewer: AuthContext): SearchCar
 		priceFromCents: row.priceMinCents,
 		areaName: row.areaName,
 		distanceKm: row.distanceKm,
+		outsideLocalRadius: isOutsideLocalRadius(row.distanceKm),
 		languages: resolveLanguageLabels(row.languageCodes),
 		messageHref: messageHrefForCard(row.providerProfileId, viewer)
 	};

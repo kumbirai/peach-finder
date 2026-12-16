@@ -15,6 +15,7 @@ async function signIn(
 	returnTo: string
 ) {
 	await page.goto(`/sign-in?flow=sign-in&returnTo=${encodeURIComponent(returnTo)}`);
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill(password);
 	await page.getByRole('button', { name: 'Sign in' }).click();
@@ -62,7 +63,9 @@ test.describe('block-silence for actor-attributed reviews', () => {
 		try {
 			const beforeInbox = await providerPage.request.get('/api/notifications/in-app?limit=50');
 			expect(beforeInbox.ok()).toBeTruthy();
-			const before = (await beforeInbox.json()) as { data: Array<{ id: string; category: string }> };
+			const before = (await beforeInbox.json()) as {
+				data: Array<{ id: string; category: string }>;
+			};
 			const beforeIds = new Set(before.data.map((row) => row.id));
 
 			const dispatch = await providerPage.request.post('/api/dev/notification-dispatch');

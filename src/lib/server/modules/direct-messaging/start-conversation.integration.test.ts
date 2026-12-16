@@ -105,8 +105,9 @@ describe('US-MSG-01 start conversation integration', () => {
 				correlationId: 'corr-msg01c'
 			});
 			expect(send.ok).toBe(false);
-			if (send.ok || send.error.kind !== 'forbidden') throw new Error('expected blocked');
-			expect(send.error.reason).toBe('blocked');
+			if (send.ok || send.error.kind !== 'not_found')
+				throw new Error('expected blocked-as-not-found');
+			expect(send.error.resource).toBe('thread');
 
 			expect(await getThreadForSeekerProvider(db, seekerId, providerProfileId)).toBeNull();
 		});

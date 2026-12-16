@@ -16,9 +16,7 @@ function defaultPort(host: string): number {
 	return 587;
 }
 
-export function parseSmtpSettings(
-	env: NodeJS.Dict<string> = process.env
-): SmtpSettings | null {
+export function parseSmtpSettings(env: NodeJS.Dict<string> = process.env): SmtpSettings | null {
 	const host = env.SMTP_HOST?.trim();
 	if (!host) return null;
 	const rawPort = env.SMTP_PORT?.trim();
@@ -35,8 +33,8 @@ export function parseSmtpSettings(
 		host,
 		port,
 		secure: env.SMTP_SECURE === 'true',
-		user: user || undefined,
-		pass: pass || undefined,
+		...(user ? { user } : {}),
+		...(pass ? { pass } : {}),
 		from: env.SMTP_FROM?.trim() || 'Peach Finder <noreply@localhost>'
 	};
 }

@@ -155,8 +155,8 @@
 		width: 52px;
 		height: 30px;
 		border-radius: var(--radius-pill);
-		background: var(--color-divider, var(--color-stone-light));
-		transition: background 200ms var(--ease-out-expo, ease-out);
+		background: var(--color-divider);
+		transition: background 200ms var(--motion-ease-out-expo);
 		pointer-events: none;
 	}
 	.toggle::after {
@@ -168,8 +168,8 @@
 		height: 24px;
 		border-radius: 50%;
 		background: var(--color-paper);
-		box-shadow: var(--shadow-rest);
-		transition: transform 200ms var(--ease-out-expo, ease-out);
+		box-shadow: var(--shadow-ambient-rest);
+		transition: transform 200ms var(--motion-ease-out-expo);
 		pointer-events: none;
 	}
 	.toggle[aria-checked='true']::before {

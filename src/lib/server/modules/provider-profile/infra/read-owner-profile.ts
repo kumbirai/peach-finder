@@ -9,6 +9,8 @@ import {
 	type OnboardingStep
 } from '../domain/publish-readiness';
 import { providerLanguages, providerProfiles, providerServiceTags, services } from './schema';
+import { matchServiceTag } from '../../../../service-tag-match';
+import { loadTagVocabulary } from './service-tag-vocabulary';
 
 function toIso(value: Date | string | null | undefined): string | null {
 	if (value == null) return null;
@@ -29,6 +31,10 @@ export type OwnerProfileService = {
 	description: string | null;
 	durationMinutes: number;
 	priceCents: number;
+	/** The search tag this service's name stands for, when the vocabulary has one. */
+	matchedTagId: string | null;
+	/** The matched tag is not on the profile, so seekers searching for it cannot find this provider. */
+	missingSearchTag: boolean;
 };
 
 export type OwnerProfileDto = {
@@ -76,8 +82,9 @@ export async function loadOwnerProfile(
 
 	const profileId = profile.id as ProviderProfileId;
 
-	const [photoRows, serviceRows, languageRows, tagRows, areaRow, listingRow] = await Promise.all([
-		db.execute<{ id: string; photo_id: string; is_primary: boolean; card_url: string }>(sql`
+	const [photoRows, serviceRows, languageRows, tagRows, areaRow, listingRow, vocabulary] =
+		await Promise.all([
+			db.execute<{ id: string; photo_id: string; is_primary: boolean; card_url: string }>(sql`
 			select pp.id, pp.photo_id, pp.is_primary,
 				coalesce(
 					(select pv.url from media_processing.photo_variant pv
@@ -90,41 +97,51 @@ export async function loadOwnerProfile(
 			  and pp.status = 'ready'
 			order by pp.sort_order
 		`),
-		db
-			.select({
-				id: services.id,
-				name: services.name,
-				description: services.description,
-				durationMinutes: services.durationMinutes,
-				priceCents: services.priceCents
-			})
-			.from(services)
-			.where(eq(services.providerProfileId, profileId))
-			.orderBy(services.sortOrder),
-		db
-			.select({ code: providerLanguages.languageCode })
-			.from(providerLanguages)
-			.where(eq(providerLanguages.providerProfileId, profileId)),
-		db
-			.select({ tagId: providerServiceTags.serviceTagId })
-			.from(providerServiceTags)
-			.where(eq(providerServiceTags.providerProfileId, profileId)),
-		profile.areaId
-			? db.execute<{ name: string }>(sql`
+			db
+				.select({
+					id: services.id,
+					name: services.name,
+					description: services.description,
+					durationMinutes: services.durationMinutes,
+					priceCents: services.priceCents
+				})
+				.from(services)
+				.where(eq(services.providerProfileId, profileId))
+				.orderBy(services.sortOrder),
+			db
+				.select({ code: providerLanguages.languageCode })
+				.from(providerLanguages)
+				.where(eq(providerLanguages.providerProfileId, profileId)),
+			db
+				.select({ tagId: providerServiceTags.serviceTagId })
+				.from(providerServiceTags)
+				.where(eq(providerServiceTags.providerProfileId, profileId)),
+			profile.areaId
+				? db.execute<{ name: string }>(sql`
 					select name from platform_configuration.area where id = ${profile.areaId}::uuid limit 1
 				`)
-			: Promise.resolve({ rows: [] as { name: string }[] }),
-		db.execute<{
-			state: string;
-			trial_started_at: Date | null;
-			trial_ends_at: Date | null;
-		}>(sql`
+				: Promise.resolve({ rows: [] as { name: string }[] }),
+			db.execute<{
+				state: string;
+				trial_started_at: Date | null;
+				trial_ends_at: Date | null;
+			}>(sql`
 			select state, trial_started_at, trial_ends_at
 			from listing_billing.listing
 			where provider_profile_id = ${profileId}::uuid
 			limit 1
-		`)
-	]);
+		`),
+			loadTagVocabulary(db)
+		]);
+	const selectedTagIds = tagRows.map((row) => row.tagId);
+
+	const serviceTagLink = (name: string) => {
+		const matchedTagId = matchServiceTag(name, vocabulary);
+		return {
+			matchedTagId,
+			missingSearchTag: matchedTagId != null && !selectedTagIds.includes(matchedTagId)
+		};
+	};
 
 	const readyPhotoCount = photoRows.length;
 	const pricedServiceCount = serviceRows.length;
@@ -207,10 +224,11 @@ export async function loadOwnerProfile(
 			name: row.name,
 			description: row.description,
 			durationMinutes: row.durationMinutes,
-			priceCents: row.priceCents
+			priceCents: row.priceCents,
+			...serviceTagLink(row.name)
 		})),
 		languageCodes: languageRows.map((row) => row.code),
-		selectedTagIds: tagRows.map((row) => row.tagId)
+		selectedTagIds
 	};
 }
 

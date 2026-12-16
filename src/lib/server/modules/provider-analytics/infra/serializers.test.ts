@@ -18,11 +18,25 @@ describe('provider-analytics serializers', () => {
 		expect(buildComparison(8, 10).direction).toBe('down');
 	});
 
-	it('TC-ANLY-02b: omits percentage labels when either count is below the privacy floor', () => {
-		expect(buildComparison(3, 1).changeLabel).toBe('Up from prior period');
-		expect(buildComparison(3, 1).priorTotal).toBe('< 5');
-		expect(buildComparison(4, 2).changeLabel).toBe('Up from prior period');
-		expect(buildComparison(2, 8).changeLabel).toBe('Down from prior period');
-		expect(buildComparison(1, 0).changeLabel).toBe('Up from prior period');
+	it('TC-ANLY-02b: omits percentage labels when the prior count is below the privacy floor', () => {
+		expect(buildComparison(9, 1).changeLabel).toBe('Up from prior period');
+		expect(buildComparison(9, 1).priorTotal).toBe('< 5');
+		expect(buildComparison(5, 0).changeLabel).toBe('Up from prior period');
+	});
+
+	it('H-11: claims no trend while the current count is bucketed', () => {
+		for (const [current, prior] of [
+			[3, 1],
+			[4, 2],
+			[2, 8],
+			[0, 0],
+			[1, 0]
+		] as const) {
+			expect(buildComparison(current, prior)).toEqual({
+				priorTotal: prior < 5 ? '< 5' : String(prior),
+				changeLabel: 'Too few to compare yet',
+				direction: 'insufficient'
+			});
+		}
 	});
 });

@@ -1,13 +1,16 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import Button from '$lib/components/Button.svelte';
 	import Card from '$lib/components/Card.svelte';
-	import Navigation from '$lib/components/Navigation.svelte';
 	import ListingBillingStatus from '$lib/components/provider/ListingBillingStatus.svelte';
+	import { formatBillingDate } from '$lib/format-datetime';
 
 	let {
-		data
+		data,
+		form
 	}: {
+		form?: { message?: string };
 		data: {
 			billing: {
 				dashboard: {
@@ -46,11 +49,14 @@
 				lineItemLabel: string;
 				amountLabel: string;
 				statusLabel: string;
+				status: string;
 				issuedAt: string;
 				paidAt: string | null;
 				pspInvoiceRef: string | null;
 			}>;
 			notice: string | null;
+			nextCursor: string | null;
+			olderActivity: boolean;
 		};
 	} = $props();
 
@@ -61,14 +67,20 @@
 		if (code === 'paid') {
 			return 'Payment received — your listing billing is up to date.';
 		}
+		if (code === 'cancel_renewal') {
+			return 'Renewal cancelled. Your listing stays live until the end of your current paid period.';
+		}
+		if (code === 'featuring_active') {
+			return 'Featuring is active — your placement boost follows the fairness rules.';
+		}
+		if (code === 'featuring_renewal_cancelled') {
+			return 'Featuring renewal cancelled. Your boost stays active until the end of your current featuring period.';
+		}
 		return null;
 	}
 
 	let paymentBusy = $state(false);
-	let cancelBusy = $state(false);
 	let payBusy = $state(false);
-	let featuringBusy = $state(false);
-	let featuringCancelBusy = $state(false);
 	let actionError = $state<string | null>(null);
 	let actionMessage = $state<string | null>(null);
 
@@ -102,27 +114,6 @@
 		}
 	}
 
-	async function cancelRenewal() {
-		actionError = null;
-		actionMessage = null;
-		cancelBusy = true;
-		try {
-			const res = await fetch('/api/billing/subscription/cancel-renewal', { method: 'POST' });
-			const body = await res.json();
-			if (!res.ok) {
-				actionError = body?.error?.message ?? 'Could not cancel renewal.';
-				return;
-			}
-			actionMessage =
-				'Renewal cancelled. Your listing stays live until the end of your current paid period.';
-			await goto('/provider/billing', { invalidateAll: true });
-		} catch {
-			actionError = 'Could not cancel renewal. Check your connection and try again.';
-		} finally {
-			cancelBusy = false;
-		}
-	}
-
 	async function payForListing() {
 		actionError = null;
 		actionMessage = null;
@@ -149,67 +140,14 @@
 			payBusy = false;
 		}
 	}
-
-	async function buyFeaturing() {
-		actionError = null;
-		actionMessage = null;
-		featuringBusy = true;
-		try {
-			const res = await fetch('/api/billing/featuring', { method: 'POST' });
-			const body = await res.json();
-			if (!res.ok) {
-				actionError = body?.error?.message ?? 'Could not start featuring purchase.';
-				return;
-			}
-			actionMessage = 'Featuring is active — your placement boost follows the fairness rules.';
-			await goto('/provider/billing', { invalidateAll: true });
-		} catch {
-			actionError = 'Could not complete featuring purchase. Check your connection and try again.';
-		} finally {
-			featuringBusy = false;
-		}
-	}
-
-	async function cancelFeaturingRenewal() {
-		actionError = null;
-		actionMessage = null;
-		featuringCancelBusy = true;
-		try {
-			const res = await fetch('/api/billing/featuring/cancel', { method: 'POST' });
-			const body = await res.json();
-			if (!res.ok) {
-				actionError = body?.error?.message ?? 'Could not cancel featuring renewal.';
-				return;
-			}
-			actionMessage =
-				'Featuring renewal cancelled. Your boost stays active until the end of your current featuring period.';
-			await goto('/provider/billing', { invalidateAll: true });
-		} catch {
-			actionError = 'Could not cancel featuring renewal. Check your connection and try again.';
-		} finally {
-			featuringCancelBusy = false;
-		}
-	}
-
-	function formatDate(iso: string): string {
-		return new Date(iso).toLocaleDateString('en-ZA', {
-			day: 'numeric',
-			month: 'long',
-			year: 'numeric'
-		});
-	}
 </script>
 
 <svelte:head>
 	<title>Listing billing — Peach Finder</title>
 </svelte:head>
 
-<Navigation current="provider" />
-
 <main class="page" data-testid="provider-billing-page">
-	<p class="back-row">
-		<Button variant="secondary" href="/provider/dashboard">Back to dashboard</Button>
-	</p>
+	<a class="back-link" href="/provider/dashboard">Back to dashboard</a>
 
 	<h1 class="headline">Listing billing</h1>
 	<p class="body intro">
@@ -228,7 +166,9 @@
 				{noticeMessage(data.notice) ?? actionMessage}
 			</p>
 		{/if}
-		{#if actionError}
+		{#if form?.message}
+			<p class="error label" role="alert" data-testid="billing-action-error">{form.message}</p>
+		{:else if actionError}
 			<p class="error label" role="alert" data-testid="billing-action-error">{actionError}</p>
 		{/if}
 
@@ -254,7 +194,9 @@
 							{payBusy ? 'Processing…' : `Pay ${data.price?.listing.amountLabel ?? ''}/month`}
 						</Button>
 						{#if !data.billing.paymentMethod.onFile}
-							<p class="body helper">Add a payment method first.</p>
+							<p class="body helper">
+								<a class="text-link" href="#payment-method-heading">Add a payment method</a> first.
+							</p>
 						{/if}
 					</div>
 				</Card>
@@ -262,7 +204,7 @@
 		{/if}
 
 		<section class="section" aria-labelledby="payment-method-heading">
-			<h2 id="payment-method-heading" class="title">Payment method</h2>
+			<h2 id="payment-method-heading" class="title" tabindex="-1">Payment method</h2>
 			<Card>
 				<p class="body helper">
 					Card details are entered on our secure payment partner page — they never pass through
@@ -315,15 +257,16 @@
 				{/if}
 				<div class="action-row" data-testid="billing-featuring-actions">
 					{#if data.billing.featuring.canPurchase}
-						<Button variant="primary" disabled={featuringBusy} onclick={buyFeaturing}>
-							{featuringBusy
-								? 'Processing…'
-								: `Add featuring ${data.price?.featuring.amountLabel ?? ''}/month`}
-						</Button>
+						<form method="POST" action="?/purchaseFeaturing" use:enhance class="inline-form">
+							<Button variant="primary" type="submit">
+								Add featuring {data.price?.featuring.amountLabel ?? ''}/month
+							</Button>
+						</form>
 					{:else if !data.billing.featuring.active}
 						<p class="body helper">
 							{#if !data.billing.paymentMethod.onFile}
-								Add a payment method first.
+								<a class="text-link" href="#payment-method-heading">Add a payment method</a> to turn on
+								featuring.
 							{:else if data.billing.state === 'grace' || data.billing.state === 'unpublished'}
 								Restore your listing before adding featuring.
 							{:else}
@@ -334,13 +277,11 @@
 				</div>
 				{#if data.billing.featuring.canCancelRenewal}
 					<div class="action-row" data-testid="billing-cancel-featuring-renewal">
-						<Button
-							variant="secondary"
-							disabled={featuringCancelBusy}
-							onclick={cancelFeaturingRenewal}
-						>
-							{featuringCancelBusy ? 'Cancelling…' : 'Cancel featuring renewal at period end'}
-						</Button>
+						<form method="POST" action="?/cancelFeaturingRenewal" use:enhance class="inline-form">
+							<Button variant="secondary" type="submit">
+								Cancel featuring renewal at period end
+							</Button>
+						</form>
 					</div>
 				{:else if data.billing.featuring.active && data.billing.featuring.cancelAtPeriodEnd}
 					<p class="body" data-testid="billing-featuring-renewal-cancelled">
@@ -380,9 +321,9 @@
 						normal grace and unpublish lifecycle.
 					</p>
 					<div class="action-row" data-testid="billing-cancel-renewal">
-						<Button variant="secondary" disabled={cancelBusy} onclick={cancelRenewal}>
-							{cancelBusy ? 'Cancelling…' : 'Cancel renewal at period end'}
-						</Button>
+						<form method="POST" action="?/cancelListingRenewal" use:enhance class="inline-form">
+							<Button variant="secondary" type="submit">Cancel renewal at period end</Button>
+						</form>
 					</div>
 				</Card>
 			</section>
@@ -402,7 +343,9 @@
 			<h2 id="history-heading" class="title">Billing history</h2>
 			{#if data.history.length === 0}
 				<Card>
-					<p class="body" data-testid="billing-history-empty">No receipts yet.</p>
+					<p class="body" data-testid="billing-history-empty">
+						{data.olderActivity ? 'No older billing activity.' : 'No billing activity yet.'}
+					</p>
 				</Card>
 			{:else}
 				<ul class="history-list" data-testid="billing-history-list">
@@ -413,7 +356,7 @@
 									<div>
 										<p class="history-line label">{invoice.lineItemLabel}</p>
 										<p class="body history-meta">
-											{formatDate(invoice.issuedAt)}
+											{formatBillingDate(invoice.issuedAt)}
 											{#if invoice.pspInvoiceRef}
 												· Ref {invoice.pspInvoiceRef}
 											{/if}
@@ -422,6 +365,9 @@
 									<div class="history-amount">
 										<p class="price-value">{invoice.amountLabel}</p>
 										<p class="label history-status">{invoice.statusLabel}</p>
+										{#if invoice.status === 'paid'}
+											<a href={`/api/billing/receipts/${invoice.id}`} download>Download receipt</a>
+										{/if}
 									</div>
 								</div>
 							</Card>
@@ -429,21 +375,34 @@
 					{/each}
 				</ul>
 			{/if}
+			{#if data.olderActivity || data.nextCursor}
+				<nav class="history-pagination" aria-label="Billing history pages">
+					{#if data.olderActivity}
+						<Button href="/provider/billing#history-heading" variant="ghost">
+							Recent activity
+						</Button>
+					{/if}
+					{#if data.nextCursor}
+						<Button
+							href={`/provider/billing?${new URLSearchParams({ cursor: data.nextCursor })}#history-heading`}
+							variant="secondary"
+						>
+							Older activity
+						</Button>
+					{/if}
+				</nav>
+			{/if}
 		</section>
 	{/if}
 </main>
 
 <style>
 	.page {
-		max-width: 40rem;
+		max-width: 45rem;
 		margin: 0 auto;
 		padding: var(--space-xl) var(--space-md);
 		display: grid;
 		gap: var(--space-xl);
-	}
-
-	.back-row {
-		margin: 0;
 	}
 
 	.intro,
@@ -465,6 +424,10 @@
 		margin-top: var(--space-md);
 	}
 
+	.inline-form {
+		display: contents;
+	}
+
 	.notice {
 		margin: 0;
 		padding: var(--space-md);
@@ -476,7 +439,7 @@
 
 	.error {
 		margin: 0;
-		color: var(--color-peach-deep);
+		color: var(--color-error);
 	}
 
 	.payment-on-file {
@@ -507,11 +470,19 @@
 
 	.price-value {
 		margin: 0;
-		font-size: var(--text-title);
-		font-weight: 700;
-		color: var(--color-peach-deep);
+		font-size: var(--font-title-size);
+		font-weight: 600;
+		color: var(--color-ink);
+	}
+	section:has(> [id='payment-method-heading']) {
+		scroll-margin-top: calc(var(--sticky-offset) + var(--space-md));
 	}
 
+	.history-pagination {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-sm);
+	}
 	.history-list {
 		list-style: none;
 		margin: 0;
@@ -521,6 +492,8 @@
 	}
 
 	.history-row {
+		flex-wrap: wrap;
+		overflow-wrap: anywhere;
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: space-between;

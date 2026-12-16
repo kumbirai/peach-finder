@@ -1,6 +1,6 @@
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, sql } from 'drizzle-orm';
 import type { Database } from '../../../db';
-import type { MessageId, ThreadId, UserId } from '../../../shared/ids';
+import type { MessageId, ProviderProfileId, ThreadId, UserId } from '../../../shared/ids';
 import { Err, Ok, type Result, type UseCaseError } from '../../../shared/result';
 import { getDisplayIdentity } from '../../identity-and-access';
 import { getProfileOwnerDisplayName } from '../../provider-profile';
@@ -32,18 +32,88 @@ export async function listThreadMessages(
 	db: Database,
 	threadId: ThreadId,
 	callerId: UserId,
-	options?: { cursor?: string; limit?: number }
-): Promise<Result<{ messages: MessageDTO[]; nextCursor: string | null }, UseCaseError>> {
+	options?: {
+		cursor?: string;
+		before?: string;
+		limit?: number;
+		anchor?: 'latest' | 'after' | 'before';
+	}
+): Promise<
+	Result<
+		{ messages: MessageDTO[]; nextCursor: string | null; olderCursor: string | null },
+		UseCaseError
+	>
+> {
 	const access = await resolveThreadAccess(db, threadId, callerId);
 	if (!access.ok) return access;
 
 	const limit = clampLimit(options?.limit);
+	const anchor =
+		options?.anchor ?? (options?.before ? 'before' : options?.cursor ? 'after' : 'latest');
+
+	if (anchor === 'latest') {
+		const rows = await db
+			.select()
+			.from(messages)
+			.where(eq(messages.threadId, threadId))
+			.orderBy(desc(messages.sentAt))
+			.limit(limit + 1);
+
+		const hasOlder = rows.length > limit;
+		const page = rows.slice(0, limit).reverse();
+		const olderCursor = hasOlder ? (page[0]?.id ?? null) : null;
+
+		const dtos: MessageDTO[] = [];
+		for (const row of page) {
+			const name = await senderDisplayName(db, access.value, row.senderId as UserId);
+			dtos.push(toMessageDTO(row, callerId, name));
+		}
+
+		return Ok({ messages: dtos, nextCursor: null, olderCursor });
+	}
+
+	if (anchor === 'before') {
+		const beforeId = options?.before ?? options?.cursor;
+		if (!beforeId) {
+			return Ok({ messages: [], nextCursor: null, olderCursor: null });
+		}
+		const beforeRows = await db
+			.select({ sentAt: messages.sentAt })
+			.from(messages)
+			.where(eq(messages.id, beforeId))
+			.limit(1);
+		const beforeSentAt = beforeRows[0]?.sentAt ?? null;
+		if (!beforeSentAt) {
+			return Ok({ messages: [], nextCursor: null, olderCursor: null });
+		}
+
+		const rows = await db
+			.select()
+			.from(messages)
+			.where(and(eq(messages.threadId, threadId), lt(messages.sentAt, beforeSentAt)))
+			.orderBy(desc(messages.sentAt))
+			.limit(limit + 1);
+
+		const hasOlder = rows.length > limit;
+		const page = rows.slice(0, limit).reverse();
+		const olderCursor = hasOlder ? (page[0]?.id ?? null) : null;
+
+		const dtos: MessageDTO[] = [];
+		for (const row of page) {
+			const name = await senderDisplayName(db, access.value, row.senderId as UserId);
+			dtos.push(toMessageDTO(row, callerId, name));
+		}
+
+		return Ok({ messages: dtos, nextCursor: null, olderCursor });
+	}
+
 	let cursorSentAt: Date | null = null;
-	if (options?.cursor) {
+	const afterId = options?.cursor;
+	if (afterId) {
 		const cursorRows = await db
 			.select({ sentAt: messages.sentAt })
 			.from(messages)
-			.where(eq(messages.id, options.cursor))
+			.where(eq(messages.id, afterId))
 			.limit(1);
 		cursorSentAt = cursorRows[0]?.sentAt ?? null;
 	}
@@ -69,7 +139,7 @@ export async function listThreadMessages(
 		dtos.push(toMessageDTO(row, callerId, name));
 	}
 
-	return Ok({ messages: dtos, nextCursor });
+	return Ok({ messages: dtos, nextCursor, olderCursor: null });
 }
 
 export type PollResult = {
@@ -283,6 +353,7 @@ export async function getThreadHeader(
 			counterpartName: string;
 			counterpartUserId: UserId;
 			viewerRole: 'seeker' | 'provider';
+			providerProfileId: ProviderProfileId;
 		},
 		UseCaseError
 	>
@@ -299,6 +370,7 @@ export async function getThreadHeader(
 		threadId: access.value.threadId,
 		counterpartName,
 		counterpartUserId: access.value.counterpartUserId,
-		viewerRole: access.value.viewerRole
+		viewerRole: access.value.viewerRole,
+		providerProfileId: access.value.providerProfileId
 	});
 }

@@ -6,10 +6,13 @@ import { registerAndPublishProvider } from './provider-session';
 
 async function signInAsSeedProvider(page: import('@playwright/test').Page) {
 	await page.goto('/sign-in?flow=sign-in&returnTo=/provider/dashboard');
+	await page.locator('form[data-form-ready="true"]').waitFor();
 	await page.getByLabel('Email').fill(SEED_DUAL_ROLE_EMAIL);
 	await page.getByLabel('Password').fill(SEED_DUAL_ROLE_PASSWORD);
 	await page.getByRole('button', { name: 'Sign in' }).click();
-	await expect(page).toHaveURL(/\/provider\/dashboard/, { timeout: 15_000 });
+	await expect(page).toHaveURL((url) => url.pathname === '/provider/dashboard', {
+		timeout: 15_000
+	});
 }
 
 test.describe('US-BILL-02 one free period per person (live stack)', () => {
@@ -82,7 +85,7 @@ test.describe('US-BILL-02 one free period per person (live stack)', () => {
 		const firstPage = await first.newPage();
 		await registerAndPublishProvider(firstPage, firstPage.request, {
 			name: 'Reuse First',
-			email: `reuse-first-${stamp}@example.com`,
+			email: `e2e-reuse-first-${stamp}@example.com`,
 			phone,
 			password
 		});
@@ -100,7 +103,7 @@ test.describe('US-BILL-02 one free period per person (live stack)', () => {
 		const secondPage = await second.newPage();
 		await registerAndPublishProvider(secondPage, secondPage.request, {
 			name: 'Reuse Second',
-			email: `reuse-second-${stamp}@example.com`,
+			email: `e2e-reuse-second-${stamp}@example.com`,
 			phone,
 			password
 		});

@@ -1,4 +1,5 @@
-import { and, desc, eq, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import type { Database } from '../../../db';
 import type { InvoiceId, ProviderProfileId } from '../../../shared/ids';
 import { decodeCursor, encodeCursor } from '../../../shared/api';
@@ -17,49 +18,63 @@ export type InvoiceRow = {
 	paidAt: string | null;
 };
 
+const invoiceCursor = z.object({
+	issuedAt: z.iso.datetime(),
+	id: z.uuid()
+});
+
 export async function listInvoicesForProfile(
 	db: Database,
 	providerProfileId: ProviderProfileId,
 	input: { cursor: string | null; limit: number }
 ): Promise<{ items: InvoiceRow[]; nextCursor: string | null }> {
-	const limit = Math.min(Math.max(input.limit, 1), 50);
-	const conditions = [eq(invoices.providerProfileId, providerProfileId)];
-
-	if (input.cursor) {
-		const decoded = decodeCursor(input.cursor);
-		const issuedAt = decoded?.issuedAt;
-		const id = decoded?.id;
-		if (typeof issuedAt === 'string' && typeof id === 'string') {
-			const cursorDate = new Date(issuedAt);
-			conditions.push(
-				or(
-					lt(invoices.issuedAt, cursorDate),
-					and(eq(invoices.issuedAt, cursorDate), lt(invoices.id, id))
-				)!
-			);
-		}
-	}
+	const limit = Number.isFinite(input.limit)
+		? Math.min(Math.max(Math.trunc(input.limit), 1), 50)
+		: 20;
+	const decoded = input.cursor && input.cursor.length <= 256 ? decodeCursor(input.cursor) : null;
+	const cursor = invoiceCursor.safeParse(decoded);
+	const beforeCursor = cursor.success
+		? sql`(${invoices.issuedAt}, ${invoices.id}) <
+			(${cursor.data.issuedAt}::timestamptz, ${cursor.data.id}::uuid)`
+		: undefined;
 
 	const rows = await db
-		.select()
+		.select({
+			...getTableColumns(invoices),
+			// JavaScript Date truncates PostgreSQL timestamps to milliseconds.
+			cursorIssuedAt: sql<string>`to_char(
+				${invoices.issuedAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+			)`
+		})
 		.from(invoices)
-		.where(and(...conditions))
+		.where(and(eq(invoices.providerProfileId, providerProfileId), beforeCursor))
 		.orderBy(desc(invoices.issuedAt), desc(invoices.id))
 		.limit(limit + 1);
 
-	const hasMore = rows.length > limit;
-	const page = rows.slice(0, limit);
-
+	const last = rows.length > limit ? rows[limit - 1] : undefined;
 	return {
-		items: page.map(mapInvoiceRow),
-		nextCursor:
-			hasMore && page.length > 0
-				? encodeCursor({
-						issuedAt: page[page.length - 1]!.issuedAt.toISOString(),
-						id: page[page.length - 1]!.id
-					})
-				: null
+		items: rows.slice(0, limit).map(mapInvoiceRow),
+		nextCursor: last ? encodeCursor({ issuedAt: last.cursorIssuedAt, id: last.id }) : null
 	};
+}
+
+export async function findPaidInvoice(
+	db: Database,
+	providerProfileId: ProviderProfileId,
+	invoiceId: InvoiceId
+): Promise<InvoiceRow | null> {
+	const [row] = await db
+		.select()
+		.from(invoices)
+		.where(
+			and(
+				eq(invoices.id, invoiceId),
+				eq(invoices.providerProfileId, providerProfileId),
+				eq(invoices.status, 'paid')
+			)
+		)
+		.limit(1);
+	return row ? mapInvoiceRow(row) : null;
 }
 
 export async function insertInvoice(

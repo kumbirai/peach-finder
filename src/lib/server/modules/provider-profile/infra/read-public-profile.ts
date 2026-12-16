@@ -1,7 +1,7 @@
 import { asc, eq, sql } from 'drizzle-orm';
 import type { Database } from '../../../db';
 import { asId, type ProviderProfileId } from '../../../shared/ids';
-import { isDiscoverableListingState } from '../../listing-billing/domain/listing-visibility';
+import { isDiscoverableListingState } from '../../listing-billing';
 import { getPresence, getResponseTime } from '../../direct-messaging';
 import { loadBadgeDisplayState } from '../../trust-and-safety';
 import {

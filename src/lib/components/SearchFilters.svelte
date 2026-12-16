@@ -5,7 +5,6 @@
 		isManualFilterActive,
 		manualFilterIntentKey
 	} from '$lib/manual-filters';
-	import type { AppliedIntent } from '$lib/types/discovery';
 
 	let {
 		verified = false,
@@ -14,10 +13,8 @@
 		minRating = null,
 		minReviews = null,
 		priceMax = null,
-		appliedIntents = [],
 		manualFilterHrefs = {},
-		availableToggleHref = '/',
-		intentHrefs = {}
+		availableToggleHref = '/'
 	}: {
 		verified?: boolean;
 		available?: boolean;
@@ -25,50 +22,43 @@
 		minRating?: number | null;
 		minReviews?: number | null;
 		priceMax?: number | null;
-		appliedIntents?: AppliedIntent[];
 		manualFilterHrefs?: Record<string, string>;
 		availableToggleHref?: string;
-		intentHrefs?: Record<string, string>;
 	} = $props();
 
-	const derivedIntents = $derived(
-		appliedIntents.filter((intent) => {
-			if (intent.key === 'verified' || intent.key === 'available') return false;
-			return !DISCOVERY_MANUAL_FILTER_CHIPS.some(
-				(chip) => manualFilterIntentKey(chip) === intent.key
-			);
-		})
-	);
+	const filterState = $derived({
+		q: '',
+		verified,
+		available,
+		langs,
+		tags: [] as string[],
+		minRating,
+		minReviews,
+		priceMin: null,
+		priceMax,
+		near: false,
+		lat: null,
+		lng: null,
+		areaSlug: null
+	});
 </script>
 
 <div class="filters" role="group" aria-label="Search filters">
 	{#each DISCOVERY_MANUAL_FILTER_CHIPS as chip (chip.kind + (chip.kind === 'lang' ? chip.code : chip.kind === 'priceMax' ? chip.cents : chip.kind === 'minRating' ? chip.value : ''))}
-		{@const active = isManualFilterActive(chip, {
-			q: '',
-			verified,
-			available,
-			langs,
-			tags: [],
-			minRating,
-			minReviews,
-			priceMin: null,
-			priceMax,
-			near: false,
-			lat: null,
-			lng: null,
-			areaSlug: null
-		})}
+		{@const active = isManualFilterActive(chip, filterState)}
 		{@const intentKey = manualFilterIntentKey(chip)}
-		<Chip selected={active} {intentKey} href={manualFilterHrefs[intentKey] ?? '/'}>
+		<Chip
+			selected={active}
+			label={chip.label}
+			{intentKey}
+			href={manualFilterHrefs[intentKey] ?? '/'}
+		>
 			{chip.label}
 		</Chip>
 	{/each}
-	<Chip selected={available} intentKey="available" href={availableToggleHref}>Available now</Chip>
-	{#each derivedIntents as intent (intent.key)}
-		<Chip selected intentKey={intent.key} href={intentHrefs[intent.key] ?? '/'}>
-			{intent.label}
-		</Chip>
-	{/each}
+	<Chip selected={available} label="Available now" intentKey="available" href={availableToggleHref}>
+		Available now
+	</Chip>
 </div>
 
 <style>

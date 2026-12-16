@@ -25,21 +25,25 @@ export const POST: RequestHandler = async ({ request }) => {
 	const featuringPrice = getConfig('listing-billing.featuring_price_cents');
 	const now = new Date();
 	const db = getDb();
+	const batch = String(now.getTime());
+	const pspInvoiceRefs: string[] = [];
 
 	for (let i = 0; i < count; i++) {
-		const issuedAt = new Date(now.getTime() - (count - i) * 24 * 60 * 60 * 1000);
+		const issuedAt = new Date(now.getTime() - (count - i) * 60_000);
 		const paidAt = new Date(issuedAt.getTime() + 60_000);
+		const pspInvoiceRef = `TX_dev_${batch}_${i + 1}`;
+		pspInvoiceRefs.push(pspInvoiceRef);
 		await insertInvoice(db, {
 			id: newId(),
 			providerProfileId: asId<'ProviderProfileId'>(SEED_DUAL_ROLE_PROFILE_ID),
 			lineItem: i % 2 === 0 ? 'listing' : 'featuring',
 			amountCents: i % 2 === 0 ? listingPrice : featuringPrice,
 			status: 'paid',
-			pspInvoiceRef: `TX_dev_${i + 1}`,
+			pspInvoiceRef,
 			issuedAt,
 			paidAt
 		});
 	}
 
-	return json({ data: { inserted: count } });
+	return json({ data: { inserted: count, pspInvoiceRefs } });
 };

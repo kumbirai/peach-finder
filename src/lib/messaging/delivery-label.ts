@@ -2,12 +2,16 @@ import type { OutboundDeliveryState } from './types';
 
 export function deliveryStateLabel(state: OutboundDeliveryState): string {
 	switch (state) {
+		case 'sending':
+			return 'Sending…';
 		case 'sent':
 			return 'Sent';
 		case 'delivered':
 			return 'Delivered';
 		case 'read':
 			return 'Read';
+		case 'failed':
+			return 'Failed to send';
 	}
 }
 

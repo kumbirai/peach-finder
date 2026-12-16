@@ -1,9 +1,9 @@
 import { eq, sql } from 'drizzle-orm';
 import type { Database, Transaction } from '../../../db';
-import { hasSentSince } from '../../direct-messaging/infra/presence-read';
-import { hasSignedInSince } from '../../identity-and-access/infra/session-activity-read';
-import { getRecentActivityCount } from '../../provider-availability/infra/availability-commands';
-import { updatedAtSince } from '../../provider-profile/infra/profile-activity-read';
+import { hasSentSince } from '../../direct-messaging';
+import { hasSignedInSince } from '../../identity-and-access';
+import { getRecentActivityCount } from '../../provider-availability';
+import { updatedAtSince } from '../../provider-profile';
 import { asInstant } from '../../../shared/clock';
 import type { DomainEvent } from '../../../shared/events';
 import { newId, type ProviderProfileId, type UserId } from '../../../shared/ids';

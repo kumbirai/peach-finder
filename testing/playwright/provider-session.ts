@@ -1,20 +1,6 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import sharp from 'sharp';
 
-function svelteKitActionIds(body: string): { otpId: string; userId: string } {
-	try {
-		const parsed = JSON.parse(body) as { data?: string };
-		if (!parsed.data) return { otpId: '', userId: '' };
-		const decoded = JSON.parse(parsed.data) as unknown[];
-		return {
-			otpId: typeof decoded[2] === 'string' ? decoded[2] : '',
-			userId: typeof decoded[3] === 'string' ? decoded[3] : ''
-		};
-	} catch {
-		return { otpId: '', userId: '' };
-	}
-}
-
 export async function selectRegistrationArea(page: Page): Promise<string> {
 	const areaId = await page.locator('#areaId option').nth(1).getAttribute('value');
 	expect(areaId, 'registration requires a seeded area').toBeTruthy();
@@ -34,12 +20,13 @@ async function fillBoundField(page: Page, label: string, value: string): Promise
 export async function submitProviderRegistrationForm(
 	page: Page,
 	input: { name: string; email: string; phone: string; password: string }
-): Promise<void> {
+): Promise<string> {
 	await page.goto('/provider/register');
+	await page.locator('form[action="?/register"][data-form-ready="true"]').waitFor();
 	await fillBoundField(page, 'Your name', input.name);
 	await fillBoundField(page, 'Email', input.email);
 	await fillBoundField(page, 'Mobile number', input.phone);
-	await selectRegistrationArea(page);
+	const areaId = await selectRegistrationArea(page);
 	await fillBoundField(page, 'Password', input.password);
 	await page.locator('input[name="acceptedTerms"]').check();
 	await Promise.all([
@@ -49,13 +36,7 @@ export async function submitProviderRegistrationForm(
 		page.getByRole('button', { name: 'Continue' }).click()
 	]);
 	await expect(page.getByLabel('Verification code')).toBeVisible({ timeout: 20_000 });
-}
-
-function hiddenInputValue(html: string, name: string): string {
-	const named = new RegExp(
-		`name="${name}"[^>]*value="([^"]+)"|value="([^"]+)"[^>]*name="${name}"`
-	).exec(html);
-	return named?.[1] ?? named?.[2] ?? '';
+	return areaId;
 }
 
 export async function registerVerifiedProvider(
@@ -63,58 +44,23 @@ export async function registerVerifiedProvider(
 	request: APIRequestContext,
 	input: { name: string; email: string; phone: string; password: string }
 ): Promise<string> {
-	await page.goto('/provider/register');
-	const areaId = await selectRegistrationArea(page);
-
-	const registerRes = await page.request.post('/provider/register?/register', {
-		headers: { Accept: 'text/html' },
-		form: {
-			displayName: input.name,
-			email: input.email,
-			phone: input.phone,
-			areaId: areaId!,
-			password: input.password,
-			acceptedTerms: 'on'
-		},
-		maxRedirects: 0
-	});
-	const registerHtml = await registerRes.text();
-	expect(registerRes.status(), registerHtml.slice(0, 500)).toBe(200);
-
-	const actionIds = svelteKitActionIds(registerHtml);
-	const otpId = hiddenInputValue(registerHtml, 'otpId') || actionIds.otpId;
-	const userId = hiddenInputValue(registerHtml, 'userId') || actionIds.userId;
-	expect(otpId, registerHtml.slice(0, 800)).toBeTruthy();
-	expect(userId, registerHtml.slice(0, 800)).toBeTruthy();
+	const areaId = await submitProviderRegistrationForm(page, input);
+	const otpId = await page.locator('input[name="otpId"]').inputValue();
+	expect(otpId).toBeTruthy();
 
 	const otpRes = await request.post('/api/dev/otp-code', { data: { otpId } });
 	expect(otpRes.ok(), await otpRes.text()).toBeTruthy();
 	const { data } = (await otpRes.json()) as { data: { code: string } };
 
-	const verifyRes = await page.request.post('/provider/register?/verify', {
-		form: {
-			otpId,
-			userId,
-			areaId: areaId!,
-			displayName: input.name,
-			email: input.email,
-			phone: input.phone,
-			code: data.code
-		},
-		maxRedirects: 0
-	});
-	const verifyBody = await verifyRes.text();
-	const redirected =
-		verifyRes.status() === 303 ||
-		(verifyRes.status() === 200 && /"type":"redirect"/.test(verifyBody) && /onboarding/.test(verifyBody));
-	expect(redirected, verifyBody).toBe(true);
-
-	await page.goto('/provider/onboarding');
+	await page.getByLabel('Verification code').fill(data.code);
+	await page.getByRole('button', { name: 'Verify and continue' }).click();
 	await expect(page).toHaveURL(/\/provider\/onboarding/, { timeout: 15_000 });
-	return areaId!;
+	return areaId;
 }
 
-export async function publishOnboardedListing(page: Page, areaId: string): Promise<void> {
+type PhotoUpload = { name: string; mimeType: string; buffer: Buffer };
+
+async function placeholderProfilePhoto(): Promise<PhotoUpload> {
 	const stamp = Date.now();
 	const buffer = await sharp({
 		create: {
@@ -126,18 +72,27 @@ export async function publishOnboardedListing(page: Page, areaId: string): Promi
 	})
 		.jpeg()
 		.toBuffer();
-	const uploadRes = await page.request.post('/api/media/uploads', {
-		multipart: {
-			file: { name: 'profile.jpg', mimeType: 'image/jpeg', buffer },
-			scope: 'profile_photo'
-		}
-	});
-	expect(uploadRes.ok(), await uploadRes.text()).toBeTruthy();
-	const uploadBody = (await uploadRes.json()) as { data: { photoId: string } };
-	const attachRes = await page.request.post('/api/provider/profile/photos', {
-		data: { photoId: uploadBody.data.photoId }
-	});
-	expect(attachRes.ok(), await attachRes.text()).toBeTruthy();
+	return { name: 'profile.jpg', mimeType: 'image/jpeg', buffer };
+}
+
+export async function publishOnboardedListing(
+	page: Page,
+	areaId: string,
+	photos?: readonly PhotoUpload[]
+): Promise<void> {
+	const origin = new URL(page.url()).origin;
+	for (const file of photos ?? [await placeholderProfilePhoto()]) {
+		const uploadRes = await page.request.post('/api/media/uploads', {
+			headers: { Origin: origin },
+			multipart: { file, scope: 'profile_photo' }
+		});
+		expect(uploadRes.ok(), `${file.name}: ${await uploadRes.text()}`).toBeTruthy();
+		const uploadBody = (await uploadRes.json()) as { data: { photoId: string } };
+		const attachRes = await page.request.post('/api/provider/profile/photos', {
+			data: { photoId: uploadBody.data.photoId }
+		});
+		expect(attachRes.ok(), `${file.name}: ${await attachRes.text()}`).toBeTruthy();
+	}
 
 	for (const [action, form] of [
 		['saveIntro', { intro: 'Sports recovery specialist walking the reuse path.' }],
@@ -147,10 +102,11 @@ export async function publishOnboardedListing(page: Page, areaId: string): Promi
 		['publish', {}]
 	] as const) {
 		const response = await page.request.post(`/provider/onboarding?/${action}`, {
+			headers: { Accept: 'text/html', Origin: origin },
 			form,
 			maxRedirects: 0
 		});
-		expect([200, 303], `${action} ${response.status()}`).toContain(response.status());
+		expect(response.status(), `${action} ${response.status()}`).toBe(303);
 	}
 
 	await page.goto('/provider/dashboard');
@@ -160,8 +116,14 @@ export async function publishOnboardedListing(page: Page, areaId: string): Promi
 export async function registerAndPublishProvider(
 	page: Page,
 	request: APIRequestContext,
-	input: { name: string; email: string; phone: string; password: string }
+	input: {
+		name: string;
+		email: string;
+		phone: string;
+		password: string;
+		photos?: readonly PhotoUpload[];
+	}
 ): Promise<void> {
 	const areaId = await registerVerifiedProvider(page, request, input);
-	await publishOnboardedListing(page, areaId);
+	await publishOnboardedListing(page, areaId, input.photos);
 }
