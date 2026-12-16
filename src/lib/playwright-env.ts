@@ -30,7 +30,10 @@ export function resolveE2eBaseUrl(port: number, raw = process.env.E2E_BASE_URL):
 }
 
 export function buildDatabasePrepCommand(): string {
-	return `npm run db:migrate && SEED_PACK=seed-core npm run db:seed && node --env-file=.env --import tsx scripts/seed-blocking.ts && node --env-file=.env --import tsx scripts/seed-verification.ts && node --env-file=.env --import tsx scripts/seed-reports.ts && node --env-file=.env --import tsx scripts/seed-reviews.ts && node --env-file=.env --import tsx scripts/reconcile-search-projection.ts`;
+	// CI injects DATABASE_URL and friends into the environment and does not commit .env.
+	// --env-file fails closed when the file is absent; --env-file-if-exists keeps that path working.
+	const node = 'node --env-file-if-exists=.env --import tsx';
+	return `npm run db:migrate && SEED_PACK=seed-core npm run db:seed && ${node} scripts/seed-blocking.ts && ${node} scripts/seed-verification.ts && ${node} scripts/seed-reports.ts && ${node} scripts/seed-reviews.ts && ${node} scripts/reconcile-search-projection.ts`;
 }
 
 export function buildWebServerCommand(port: number): string {

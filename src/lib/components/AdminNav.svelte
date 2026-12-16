@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 
 	type AdminTab = {
 		href: string;
@@ -40,7 +40,7 @@
 
 	let wideNav = $state<HTMLElement>();
 	const current = $derived(
-		tabs.find((tab) => tab.match($page.url.pathname))?.label ?? 'Choose a section'
+		tabs.find((tab) => tab.match(page.url.pathname))?.label ?? 'Choose a section'
 	);
 
 	onMount(() => {
@@ -57,7 +57,7 @@
 	</summary>
 	<nav aria-label="Admin console sections">
 		{#each tabs as tab (tab.href)}
-			<a href={tab.href} aria-current={tab.match($page.url.pathname) ? 'page' : undefined}>
+			<a href={tab.href} aria-current={tab.match(page.url.pathname) ? 'page' : undefined}>
 				{tab.label}
 			</a>
 		{/each}
@@ -69,7 +69,7 @@
 		<a
 			class="admin-tab"
 			href={tab.href}
-			aria-current={tab.match($page.url.pathname) ? 'page' : undefined}
+			aria-current={tab.match(page.url.pathname) ? 'page' : undefined}
 		>
 			{tab.label}
 		</a>

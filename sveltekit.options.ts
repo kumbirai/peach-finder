@@ -1,12 +1,18 @@
 import adapter from '@sveltejs/adapter-node';
+import type { Config } from '@sveltejs/kit/vite';
 
-/** @type {import('@sveltejs/kit').Config} */
-const config = {
-	compilerOptions: {
-		runes: ({ filename }) => (filename.split(/[/\\]/).includes('node_modules') ? undefined : true)
-	},
-	kit: {
+/** SvelteKit options shared by the app and the integration-test Vite config. */
+export function peachFinderKitOptions(): Config {
+	return {
 		adapter: adapter(),
+		compilerOptions: {
+			runes: ({ filename }) =>
+				filename.split(/[/\\]/).includes('node_modules') ? undefined : true
+		},
+		// Kit 3 no longer generates $lib. This alias keeps extension-less imports working.
+		alias: {
+			$lib: 'src/lib'
+		},
 		csp: {
 			mode: 'hash',
 			directives: {
@@ -27,14 +33,9 @@ const config = {
 				'form-action': ['self']
 			}
 		},
-		typescript: {
-			config: (config) => {
-				config.include.push('../drizzle.config.ts');
-				config.include.push('../scripts/**/*.ts');
-				config.include.push('../src/worker/**/*.ts');
-			}
+		// Kit 3 polls for a new deployment every hour unless this is 0.
+		version: {
+			pollInterval: 0
 		}
-	}
-};
-
-export default config;
+	};
+}

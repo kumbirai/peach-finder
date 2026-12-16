@@ -55,9 +55,12 @@ describe('playwright-env', () => {
 		expect(buildWebServerCommand(port)).toBe(
 			`ALLOW_DEV_HELPERS=1 npm run dev -- --host 127.0.0.1 --port ${port}`
 		);
-		expect(buildDatabasePrepCommand()).toContain('npm run db:migrate');
-		expect(buildDatabasePrepCommand()).toContain('seed-reviews.ts');
-		expect(buildDatabasePrepCommand()).toContain('reconcile-search-projection.ts');
+		const prep = buildDatabasePrepCommand();
+		expect(prep).toContain('npm run db:migrate');
+		expect(prep).toContain('seed-reviews.ts');
+		expect(prep).toContain('reconcile-search-projection.ts');
+		expect(prep.split(/\s+/)).toContain('--env-file-if-exists=.env');
+		expect(prep.split(/\s+/)).not.toContain('--env-file=.env');
 		expect(resolveE2eBaseUrl(port)).toBe('http://127.0.0.1:5199');
 	});
 
@@ -86,6 +89,17 @@ describe('playwright-env', () => {
 		);
 		expect(source).toContain('SEED_CORE_PRIMARY_PROFILE_ID');
 		expect(source).toContain('/api/discovery/search');
+	});
+
+	it('loads a local .env only when the file exists so CI can inject the environment', () => {
+		const pkg = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as {
+			scripts: Record<string, string>;
+		};
+		for (const name of ['start', 'worker', 'db:migrate', 'db:seed'] as const) {
+			const args = pkg.scripts[name]?.split(/\s+/) ?? [];
+			expect(args).toContain('--env-file-if-exists=.env');
+			expect(args).not.toContain('--env-file=.env');
+		}
 	});
 
 	it('keeps Playwright seeding scripts on the chromium-seeding project', () => {

@@ -2,13 +2,13 @@
 	import { onMount } from 'svelte';
 	import AdminInkStrip from '$lib/components/AdminInkStrip.svelte';
 	import AdminNav from '$lib/components/AdminNav.svelte';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { dismissAdminToast, subscribeAdminToast, type AdminToast } from '$lib/admin/admin-toast';
 
 	let { children } = $props();
 
-	const showConsoleChrome = $derived(!$page.url.pathname.startsWith('/admin/login'));
-	const isError = $derived(Boolean($page.error));
+	const showConsoleChrome = $derived(!page.url.pathname.startsWith('/admin/login'));
+	const isError = $derived(Boolean(page.error));
 	let toast = $state<AdminToast | null>(null);
 
 	onMount(() => {

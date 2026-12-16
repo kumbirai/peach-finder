@@ -131,8 +131,8 @@
 				? 'Payment received — your profile is republished instantly.'
 				: 'Payment received — your listing billing is up to date.';
 			await goto(`/provider/billing?notice=${wasUnpublished ? 'republish' : 'paid'}`, {
-				invalidateAll: true,
-				replaceState: true
+				refreshAll: true,
+				replace: true
 			});
 		} catch {
 			actionError = 'Could not complete listing payment. Check your connection and try again.';

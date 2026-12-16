@@ -1,4 +1,4 @@
-import type { Handle, HandleServerError } from '@sveltejs/kit';
+import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
 import { json } from '@sveltejs/kit';
 import { randomUUID } from 'node:crypto';
 import { getDb } from '$lib/server/db';
@@ -15,7 +15,7 @@ import { anonymousAuth, AuthorizationBug } from '$lib/server/shared/auth-context
 import { internalHttp } from '$lib/server/shared/api';
 import { clientAddressFrom } from '$lib/server/shared/client-address';
 import { log } from '$lib/server/shared/logger';
-import { serverErrorLogFields } from '$lib/server/shared/server-error-log';
+import { caughtHttpStatus, serverErrorLogFields } from '$lib/server/shared/server-error-log';
 import { adminCacheHeaders } from '$lib/admin/admin-cache';
 
 function clientIp(event: Parameters<Handle>[0]['event']): string {
@@ -142,7 +142,8 @@ function securityHeaders(
 	};
 }
 
-export const handleError: HandleServerError = ({ error, event, status, message }) => {
+export const handleError: HandleServerError = ({ error, event, kind }) => {
+	const status = caughtHttpStatus(kind, error);
 	if (status >= 500) {
 		log('error', 'request failed', {
 			correlationId: event.locals.correlationId ?? null,
@@ -152,7 +153,6 @@ export const handleError: HandleServerError = ({ error, event, status, message }
 		});
 	}
 	return {
-		message,
 		correlationId: event.locals.correlationId
 	};
 };

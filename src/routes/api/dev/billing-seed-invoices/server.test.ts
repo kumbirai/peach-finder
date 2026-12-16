@@ -7,6 +7,6 @@ describe('POST /api/dev/billing-seed-invoices', () => {
 		const path = fileURLToPath(new URL('./+server.ts', import.meta.url));
 		const source = readFileSync(path, 'utf8');
 		expect(source).toContain('pspInvoiceRefs');
-		expect(source).toMatch(/issuedAt = new Date\(now\.getTime\(\) - \(count - i\) \* 60_000\)/);
+		expect(source).toMatch(/issuedAt = new Date\(now\.getTime\(\) \+ \(i \+ 1\) \* 1_000\)/);
 	});
 });

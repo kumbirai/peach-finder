@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { serverErrorLogFields } from './server-error-log';
+import { caughtHttpStatus, serverErrorLogFields } from './server-error-log';
+
+describe('caughtHttpStatus', () => {
+	it('uses the status on app, framework, and validation errors', () => {
+		expect(caughtHttpStatus('app', { status: 404, message: 'Profile not found' })).toBe(404);
+		expect(caughtHttpStatus('framework', { status: 500, message: 'Internal Error' })).toBe(500);
+		expect(caughtHttpStatus('validation', { status: 400, message: 'Invalid' })).toBe(400);
+	});
+
+	it('treats an unknown throw as 500 even when the value has a status field', () => {
+		expect(caughtHttpStatus('unknown', { status: 404 })).toBe(500);
+		expect(caughtHttpStatus('app', 'missing')).toBe(500);
+	});
+});
 
 describe('serverErrorLogFields', () => {
 	it('keeps the real error name, message, and stack', () => {

@@ -66,7 +66,10 @@ async function registerAndPublishProvider(
 
 	await uploadTestPhoto(page);
 	await page.getByRole('link', { name: 'Continue' }).click();
-	const intro = 'Wellness therapist taking a short break test profile.';
+	// A catalog query such as "wellness therapist" fills the first search page with
+	// available seed profiles, so this not-yet-available listing never appears there.
+	const marker = `pfmarker${stamp}`;
+	const intro = `${marker} wellness therapist taking a short break test profile.`;
 	await page.locator('main.page[data-form-ready="true"]').waitFor();
 	await page.locator('#introField').fill(intro);
 	await page.getByRole('button', { name: 'Continue' }).click();
@@ -92,7 +95,7 @@ async function registerAndPublishProvider(
 	const meBody = (await meRes.json()) as {
 		data: { profileId: string; intro: string; publishState: string };
 	};
-	return { email, password, profileId: meBody.data.profileId, intro };
+	return { email, password, profileId: meBody.data.profileId, intro, marker };
 }
 
 test.describe('US-PONB-06 unpublish and come back freely', () => {
@@ -101,12 +104,20 @@ test.describe('US-PONB-06 unpublish and come back freely', () => {
 		request,
 		browser
 	}) => {
-		const { profileId, intro } = await registerAndPublishProvider(page, request);
+		const { profileId, intro, marker } = await registerAndPublishProvider(page, request);
+		const searchPath = `/api/discovery/search?q=${encodeURIComponent(marker)}`;
 
 		const anonContext = await browser.newContext();
 		const anonBefore = await anonContext.newPage();
 		const publicBefore = await anonBefore.request.get(`/provider/${profileId}`);
 		expect(publicBefore.ok()).toBeTruthy();
+
+		const listedRes = await page.request.get(searchPath);
+		expect(listedRes.ok()).toBeTruthy();
+		const listedBody = (await listedRes.json()) as {
+			data: Array<{ providerProfileId: string }>;
+		};
+		expect(listedBody.data.some((card) => card.providerProfileId === profileId)).toBe(true);
 
 		await page.goto('/provider/dashboard');
 		await page.getByRole('link', { name: 'Hide profile' }).click();
@@ -134,9 +145,7 @@ test.describe('US-PONB-06 unpublish and come back freely', () => {
 		let found = false;
 		const deadline = Date.now() + 5_000;
 		while (Date.now() < deadline) {
-			const searchRes = await page.request.get(
-				`/api/discovery/search?q=${encodeURIComponent('wellness therapist')}`
-			);
+			const searchRes = await page.request.get(searchPath);
 			if (searchRes.ok()) {
 				const searchBody = (await searchRes.json()) as {
 					data: Array<{ providerProfileId: string }>;
@@ -169,9 +178,7 @@ test.describe('US-PONB-06 unpublish and come back freely', () => {
 		const searchDeadline = Date.now() + 30_000;
 		let rediscovered = false;
 		while (Date.now() < searchDeadline) {
-			const searchRes = await page.request.get(
-				`/api/discovery/search?q=${encodeURIComponent('wellness therapist')}`
-			);
+			const searchRes = await page.request.get(searchPath);
 			if (searchRes.ok()) {
 				const searchBody = (await searchRes.json()) as {
 					data: Array<{ providerProfileId: string }>;

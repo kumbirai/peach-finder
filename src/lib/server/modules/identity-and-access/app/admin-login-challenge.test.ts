@@ -20,6 +20,7 @@ function mockCookies(): Cookies & { jar: Map<string, string> } {
 		delete: (name: string) => {
 			jar.delete(name);
 		},
+		parse: vi.fn(),
 		serialize: vi.fn()
 	};
 }

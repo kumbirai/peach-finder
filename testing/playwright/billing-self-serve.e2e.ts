@@ -114,7 +114,8 @@ test.describe('US-BILL-03 painless self-serve billing (live stack)', () => {
 		const historyBody = (await historyRes.json()) as {
 			data: Array<{ lineItemLabel: string; pspInvoiceRef: string | null }>;
 		};
-		expect(historyBody.data.length).toBeGreaterThanOrEqual(beforeCount + 2);
+		// The history endpoint clamps a page at 50, so a full page stays 50 when two newer rows arrive.
+		expect(historyBody.data.length).toBe(Math.min(50, beforeCount + seedBody.data.inserted));
 		expect(historyBody.data.some((row) => row.lineItemLabel.includes('Listing'))).toBeTruthy();
 		for (const ref of seedBody.data.pspInvoiceRefs) {
 			expect(historyBody.data.some((row) => row.pspInvoiceRef === ref)).toBeTruthy();

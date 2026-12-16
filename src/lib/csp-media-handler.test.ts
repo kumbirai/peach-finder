@@ -9,7 +9,7 @@ const SVELTE_SSR_MEDIA_HANDLER = 'this.__e=event';
 describe('CSP allows Svelte media capture handlers', () => {
 	it('lists the handler hash with unsafe-hashes', () => {
 		const hash = 'sha256-' + createHash('sha256').update(SVELTE_SSR_MEDIA_HANDLER).digest('base64');
-		const config = readFileSync(join(process.cwd(), 'svelte.config.js'), 'utf8');
+		const config = readFileSync(join(process.cwd(), 'sveltekit.options.ts'), 'utf8');
 		expect(config).toContain("'unsafe-hashes'");
 		expect(config).toContain(hash);
 	});

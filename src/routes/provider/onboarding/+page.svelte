@@ -204,10 +204,9 @@
 	async function refreshProfile() {
 		if (activeStep === 'photos' && !new URLSearchParams(window.location.search).has('step')) {
 			await goto('/provider/onboarding?step=photos', {
-				replaceState: true,
-				invalidateAll: true,
-				noScroll: true,
-				keepFocus: true
+				replace: true,
+				refreshAll: true,
+				reset: false
 			});
 		} else {
 			await invalidateAll();

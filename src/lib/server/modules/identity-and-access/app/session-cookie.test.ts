@@ -9,6 +9,7 @@ function mockCookies(): Cookies {
 		getAll: vi.fn(() => []),
 		set: vi.fn(),
 		delete: vi.fn(),
+		parse: vi.fn(),
 		serialize: vi.fn()
 	};
 }

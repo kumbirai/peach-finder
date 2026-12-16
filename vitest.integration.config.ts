@@ -1,11 +1,12 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { peachFinderKitOptions } from './sveltekit.options';
 
 const loaded = loadEnv('test', process.cwd(), '');
 
 export default defineConfig({
-	plugins: [sveltekit()],
+	plugins: [sveltekit(peachFinderKitOptions())],
 	test: {
 		expect: { requireAssertions: true },
 		environment: 'node',

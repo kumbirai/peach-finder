@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { onMount, tick } from 'svelte';
-	import { goto, invalidateAll, replaceState } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import Button from '$lib/components/Button.svelte';
 	import EmptySearchState from '$lib/components/EmptySearchState.svelte';
@@ -193,7 +193,11 @@
 				cards: snapshot.extraCards,
 				cursor: snapshot.nextCursor
 			};
-			replaceState(page.url, { discoveryContinuation: snapshot });
+			await goto(page.url.href, {
+				replace: true,
+				shallow: true,
+				state: { discoveryContinuation: snapshot }
+			});
 			if (transferFocus) {
 				await tick();
 				const firstAdded = added[0];
@@ -305,9 +309,8 @@
 		automaticSearchFingerprint = automatic ? params.toString() : null;
 		if (data.pageLimit != null) params.set('limit', String(data.pageLimit));
 		await goto(`/?${params}`, {
-			replaceState: automatic,
-			keepFocus: automatic,
-			noScroll: automatic
+			replace: automatic,
+			reset: !automatic
 		});
 	}
 

@@ -1,6 +1,7 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { peachFinderKitOptions } from './sveltekit.options';
 import { wsUpgradePlugin } from './vite.ws-plugin';
 
 export default defineConfig(({ mode }) => {
@@ -10,7 +11,7 @@ export default defineConfig(({ mode }) => {
 	}
 
 	return {
-		plugins: [sveltekit(), wsUpgradePlugin()],
+		plugins: [sveltekit(peachFinderKitOptions()), wsUpgradePlugin()],
 		server: {
 			watch: {
 				// Photo bytes, test logs, and seeding output sit in the repo.

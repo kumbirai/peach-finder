@@ -1,5 +1,5 @@
 {
-	"extends": "./.svelte-kit/tsconfig.json",
+	"extends": "$app/tsconfig",
 	"compilerOptions": {
 		"rewriteRelativeImportExtensions": true,
 		"allowJs": true,
@@ -13,5 +13,16 @@
 		"noUncheckedIndexedAccess": true,
 		"exactOptionalPropertyTypes": true,
 		"moduleResolution": "bundler"
-	}
+	},
+	"include": [
+		"src/**/*.js",
+		"src/**/*.ts",
+		"src/**/*.svelte",
+		"vite.config.ts",
+		"sveltekit.options.ts",
+		"vitest.integration.config.ts",
+		"drizzle.config.ts",
+		"scripts/**/*.ts"
+	],
+	"exclude": ["node_modules", "src/service-worker"]
 }

@@ -29,8 +29,10 @@ export const POST: RequestHandler = async ({ request }) => {
 	const pspInvoiceRefs: string[] = [];
 
 	for (let i = 0; i < count; i++) {
-		const issuedAt = new Date(now.getTime() - (count - i) * 60_000);
-		const paidAt = new Date(issuedAt.getTime() + 60_000);
+		// History pages are newest-first and capped. A batch dated in the past
+		// drops off a page that is already full of later invoices.
+		const issuedAt = new Date(now.getTime() + (i + 1) * 1_000);
+		const paidAt = new Date(issuedAt.getTime() + 1_000);
 		const pspInvoiceRef = `TX_dev_${batch}_${i + 1}`;
 		pspInvoiceRefs.push(pspInvoiceRef);
 		await insertInvoice(db, {
