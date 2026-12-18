@@ -1,4 +1,5 @@
 import PgBoss from 'pg-boss';
+import { logQueueErrors } from './queue-error';
 import { databaseUrl, publicAppOrigin } from '../lib/server/env';
 import { getDb } from '../lib/server/db';
 import { bootApp, tickConfigRefresh } from '../lib/server/boot';
@@ -36,17 +37,14 @@ import {
 	handleFeaturingActivated,
 	handleFeaturingLapsed,
 	upsertSearchProjection,
-	runSearchProjectionReconcile
-} from '../lib/server/modules/discovery-search';
-import {
+	runSearchProjectionReconcile,
 	refreshSearchDisplayName,
 	refreshSearchProjection,
-	mirrorAvailabilityOnProjection
-} from '../lib/server/modules/discovery-search/infra/projection-handlers';
-import {
+	refreshSearchProjectionForGalleryPhoto,
+	mirrorAvailabilityOnProjection,
 	handleUserBlocked as handleDiscoveryUserBlocked,
 	handleUserUnblocked as handleDiscoveryUserUnblocked
-} from '../lib/server/modules/discovery-search/infra/subscriptions';
+} from '../lib/server/modules/discovery-search';
 import { anonymizePendingUsers } from '../lib/server/modules/identity-and-access';
 import {
 	handleBadgeFlagEvent,
@@ -193,18 +191,29 @@ async function handleJob(job: { data: OutboxJob; retrycount?: number }): Promise
 			subscriber === 'discovery-search.projection-refresh' &&
 			(event.eventName === 'ProfileUpdated' ||
 				event.eventName === 'PhotoAdded' ||
-				event.eventName === 'PhotoRemoved' ||
-				event.eventName === 'MediaProcessed' ||
-				event.eventName === 'MediaRemoved')
+				event.eventName === 'PhotoRemoved')
 		) {
-			const payload = event.payload as { providerProfileId: string };
-			await db.transaction(async (tx) => {
-				await refreshSearchProjection(
-					tx,
-					payload.providerProfileId as never,
-					new Date(event.occurredAt)
-				);
-			});
+			const payload = event.payload as { providerProfileId?: string };
+			if (payload.providerProfileId) {
+				await db.transaction(async (tx) => {
+					await refreshSearchProjection(
+						tx,
+						payload.providerProfileId as never,
+						new Date(event.occurredAt)
+					);
+				});
+			}
+		}
+		if (
+			subscriber === 'discovery-search.projection-refresh' &&
+			(event.eventName === 'MediaProcessed' || event.eventName === 'MediaRemoved')
+		) {
+			const payload = event.payload as { photoId?: string };
+			await refreshSearchProjectionForGalleryPhoto(
+				db,
+				payload.photoId ?? '',
+				new Date(event.occurredAt)
+			);
 		}
 		if (
 			subscriber === 'discovery-search.name-refresh' &&
@@ -375,6 +384,7 @@ async function handleJob(job: { data: OutboxJob; retrycount?: number }): Promise
 }
 
 const boss = new PgBoss({ connectionString: databaseUrl() });
+logQueueErrors(boss);
 await boss.start();
 await boss.createQueue(QUEUE);
 await boss.work(QUEUE, async (jobs) => {

@@ -1,16 +1,25 @@
 import { eq, sql } from 'drizzle-orm';
-import type { Transaction } from '../../../db';
+import type { Database, Transaction } from '../../../db';
 import type { ProviderProfileId } from '../../../shared/ids';
 import { getDisplayIdentity } from '../../identity-and-access';
 import { asId } from '../../../shared/ids';
+import { log } from '../../../shared/logger';
 import { searchProjection } from './schema';
 import { upsertSearchProjection } from './projection-upsert';
+
+function isBoundId(value: string | undefined | null): value is string {
+	return typeof value === 'string' && value.length > 0;
+}
 
 export async function refreshSearchProjection(
 	tx: Transaction,
 	providerProfileId: ProviderProfileId,
 	now: Date
 ): Promise<void> {
+	if (!isBoundId(providerProfileId)) {
+		log('warn', 'search projection refresh skipped', { reason: 'missing_profile_id' });
+		return;
+	}
 	const published = await tx.execute<{ publish_state: string }>(sql`
 		select publish_state from provider_profile.provider_profile
 		where id = ${providerProfileId}::uuid
@@ -26,6 +35,10 @@ export async function refreshSearchDisplayName(
 	userId: string,
 	now: Date
 ): Promise<void> {
+	if (!isBoundId(userId)) {
+		log('warn', 'search display name refresh skipped', { reason: 'missing_user_id' });
+		return;
+	}
 	const profileRows = await tx.execute<{ id: string }>(sql`
 		select id from provider_profile.provider_profile
 		where owner_id = ${userId}::uuid
@@ -52,6 +65,10 @@ export async function mirrorAvailabilityOnProjection(
 	availabilitySetAt: Date | null,
 	now: Date
 ): Promise<void> {
+	if (!isBoundId(providerProfileId)) {
+		log('warn', 'search availability mirror skipped', { reason: 'missing_profile_id' });
+		return;
+	}
 	const published = await tx.execute<{ publish_state: string }>(sql`
 		select publish_state from provider_profile.provider_profile
 		where id = ${providerProfileId}::uuid
@@ -112,4 +129,25 @@ export async function updateSearchBadgeFlag(
 			.set({ badgeActiveThisWeek: granted, updatedAt: now })
 			.where(eq(searchProjection.providerProfileId, providerProfileId));
 	}
+}
+
+/** MediaProcessed / MediaRemoved carry photoId, not providerProfileId (event-catalog §2). */
+export async function refreshSearchProjectionForGalleryPhoto(
+	db: Database,
+	photoId: string,
+	now: Date
+): Promise<void> {
+	if (!isBoundId(photoId)) return;
+	await db.transaction(async (tx) => {
+		const linked = await tx.execute<{ provider_profile_id: string }>(sql`
+			select provider_profile_id
+			from provider_profile.provider_photo
+			where photo_id = ${photoId}::uuid
+			limit 1
+		`);
+		const profileId = (linked as unknown as Array<{ provider_profile_id: string }>)[0]
+			?.provider_profile_id;
+		if (!isBoundId(profileId)) return;
+		await refreshSearchProjection(tx, profileId as ProviderProfileId, now);
+	});
 }

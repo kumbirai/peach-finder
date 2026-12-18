@@ -221,12 +221,14 @@ describe('US-PONB-05 edit live always integration', () => {
 				where provider_profile_id = ${profile.profileId}::uuid
 			`);
 
-			await finalizePhotoFromMediaProcessed(
-				db,
-				photoId as PhotoId,
-				'corr-ponb-05-photo-finalize',
-				new Date()
-			);
+			await db.transaction(async (tx) => {
+				await finalizePhotoFromMediaProcessed(
+					tx,
+					photoId as PhotoId,
+					'corr-ponb-05-photo-finalize',
+					new Date()
+				);
+			});
 
 			const projection = await db.execute<{ photo_primary_url: string | null }>(sql`
 				select photo_primary_url

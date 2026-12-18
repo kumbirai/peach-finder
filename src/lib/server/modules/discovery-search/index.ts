@@ -29,6 +29,7 @@ export { handleFeaturingActivated, handleFeaturingLapsed } from './infra/featuri
 export { upsertSearchProjection } from './infra/projection-upsert';
 export {
 	refreshSearchProjection,
+	refreshSearchProjectionForGalleryPhoto,
 	refreshSearchDisplayName,
 	updateSearchBadgeFlag,
 	mirrorAvailabilityOnProjection

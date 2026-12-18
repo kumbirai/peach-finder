@@ -86,6 +86,40 @@ export async function claimUndispatched(
 	}));
 }
 
+/** Rows at the attempt ceiling are never claimed by {@link claimUndispatched}; lock and drain them here. */
+export async function claimExhaustedUndispatched(
+	db: DbClient,
+	limit = 50
+): Promise<UndispatchedOutboxRow[]> {
+	const result = await db.execute(sql`
+		with picked as (
+			select event_id
+			from shared.outbox
+			where dispatched_at is null
+			  and attempt_count >= 5
+			order by published_at
+			limit ${limit}
+			for update skip locked
+		)
+		update shared.outbox o
+		set attempt_count = o.attempt_count
+		from picked
+		where o.event_id = picked.event_id
+		returning o.event_id, o.event_name, o.version, o.occurred_at, o.correlation_id,
+			o.payload, o.published_at, o.attempt_count
+	`);
+	return queryRows(result).map((row) => ({
+		eventId: asId<OutboxEventId['__brand']>(String(row.event_id)),
+		eventName: String(row.event_name),
+		version: Number(row.version),
+		occurredAt: new Date(String(row.occurred_at)),
+		correlationId: String(row.correlation_id),
+		payload: row.payload,
+		publishedAt: new Date(String(row.published_at)),
+		attemptCount: Number(row.attempt_count)
+	}));
+}
+
 export async function markDispatched(db: DbClient, eventId: OutboxEventId): Promise<void> {
 	await db.update(outbox).set({ dispatchedAt: new Date() }).where(eq(outbox.eventId, eventId));
 }

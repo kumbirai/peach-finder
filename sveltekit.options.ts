@@ -6,8 +6,7 @@ export function peachFinderKitOptions(): Config {
 	return {
 		adapter: adapter(),
 		compilerOptions: {
-			runes: ({ filename }) =>
-				filename.split(/[/\\]/).includes('node_modules') ? undefined : true
+			runes: ({ filename }) => (filename.split(/[/\\]/).includes('node_modules') ? undefined : true)
 		},
 		// Kit 3 no longer generates $lib. This alias keeps extension-less imports working.
 		alias: {

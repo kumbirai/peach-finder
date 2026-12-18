@@ -25,6 +25,24 @@ async function requireOwnedProfile(
 	return Ok({ profileId: row.id as ProviderProfileId });
 }
 
+async function emitPhotoRemoved(
+	tx: Transaction,
+	profileId: ProviderProfileId,
+	photoId: PhotoId,
+	correlationId: string,
+	now: Date
+): Promise<void> {
+	const event: DomainEvent<'PhotoRemoved', { providerProfileId: string; photoId: string }> = {
+		eventId: newId<'OutboxEventId'>(),
+		eventName: 'PhotoRemoved',
+		version: 1,
+		occurredAt: asInstant(now.toISOString()),
+		correlationId,
+		payload: { providerProfileId: profileId, photoId }
+	};
+	await publish(tx, event);
+}
+
 async function emitPhotoAdded(
 	tx: Transaction,
 	profileId: ProviderProfileId,
@@ -273,15 +291,7 @@ export async function deleteProfilePhoto(
 			}
 		}
 
-		const event: DomainEvent<'PhotoRemoved', { providerProfileId: string; photoId: string }> = {
-			eventId: newId<'OutboxEventId'>(),
-			eventName: 'PhotoRemoved',
-			version: 1,
-			occurredAt: asInstant(now.toISOString()),
-			correlationId,
-			payload: { providerProfileId: owned.value.profileId, photoId }
-		};
-		await publish(tx, event);
+		await emitPhotoRemoved(tx, owned.value.profileId, photoId, correlationId, now);
 		await refreshSearchProjectionIfPublished(tx, owned.value.profileId, now);
 	});
 
@@ -303,8 +313,8 @@ export async function finalizePhotoFromMediaProcessed(
 		.from(providerPhotos)
 		.where(and(eq(providerPhotos.photoId, photoId), eq(providerPhotos.status, 'pending')));
 
-	for (const row of pendingRows) {
-		await db.transaction(async (tx) => {
+	const finalizeRows = async (tx: Transaction) => {
+		for (const row of pendingRows) {
 			await tx.update(providerPhotos).set({ status: 'ready' }).where(eq(providerPhotos.id, row.id));
 			await emitPhotoAdded(
 				tx,
@@ -314,13 +324,51 @@ export async function finalizePhotoFromMediaProcessed(
 				now
 			);
 			await refreshSearchProjectionIfPublished(tx, row.providerProfileId as ProviderProfileId, now);
-		});
+		}
+	};
+
+	if ('rollback' in db) {
+		await finalizeRows(db);
+	} else {
+		await db.transaction(finalizeRows);
 	}
 }
 
 export async function prunePhotoFromMediaRemoved(
-	db: Database | Transaction,
-	photoId: PhotoId
+	tx: Transaction,
+	photoId: PhotoId,
+	correlationId: string,
+	now: Date
 ): Promise<void> {
-	await db.delete(providerPhotos).where(eq(providerPhotos.photoId, photoId));
+	const rows = await tx
+		.select({
+			id: providerPhotos.id,
+			providerProfileId: providerPhotos.providerProfileId,
+			isPrimary: providerPhotos.isPrimary
+		})
+		.from(providerPhotos)
+		.where(eq(providerPhotos.photoId, photoId));
+
+	for (const row of rows) {
+		const profileId = row.providerProfileId as ProviderProfileId;
+		await tx.delete(providerPhotos).where(eq(providerPhotos.id, row.id));
+
+		if (row.isPrimary) {
+			const next = await tx
+				.select({ id: providerPhotos.id })
+				.from(providerPhotos)
+				.where(eq(providerPhotos.providerProfileId, profileId))
+				.orderBy(providerPhotos.sortOrder)
+				.limit(1);
+			if (next[0]) {
+				await tx
+					.update(providerPhotos)
+					.set({ isPrimary: true })
+					.where(eq(providerPhotos.id, next[0].id));
+			}
+		}
+
+		await emitPhotoRemoved(tx, profileId, photoId, correlationId, now);
+		await refreshSearchProjectionIfPublished(tx, profileId, now);
+	}
 }

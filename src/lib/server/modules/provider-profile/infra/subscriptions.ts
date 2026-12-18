@@ -27,6 +27,11 @@ export async function handleMediaRemoved(
 	await db.transaction(async (tx) => {
 		const inserted = await markProcessed(tx, event.eventId, 'provider-profile.detach-photo');
 		if (!inserted) return;
-		await prunePhotoFromMediaRemoved(tx, asId<'PhotoId'>(event.payload.photoId));
+		await prunePhotoFromMediaRemoved(
+			tx,
+			asId<'PhotoId'>(event.payload.photoId),
+			event.correlationId,
+			new Date(event.occurredAt)
+		);
 	});
 }
