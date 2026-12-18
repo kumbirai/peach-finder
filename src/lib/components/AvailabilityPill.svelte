@@ -22,8 +22,8 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		background: var(--color-paper);
-		color: var(--color-peach-deep-hover);
+		background: var(--color-availability-surface);
+		color: var(--color-pine);
 		font-family: var(--font-label-family);
 		font-size: var(--font-label-size);
 		font-weight: var(--font-label-weight);
@@ -36,7 +36,7 @@
 		width: 6px;
 		height: 6px;
 		border-radius: 50%;
-		background: var(--color-peach-deep);
+		background: var(--color-pine);
 		animation: pulse var(--motion-pulse-availability) var(--motion-ease-out-expo) infinite;
 		flex-shrink: 0;
 	}
@@ -51,10 +51,10 @@
 	}
 	@keyframes pulse {
 		0% {
-			box-shadow: 0 0 0 0 var(--color-peach-deep-pulse);
+			box-shadow: 0 0 0 0 var(--color-availability-pulse);
 		}
 		100% {
-			box-shadow: 0 0 0 6px var(--color-peach-deep-pulse-end);
+			box-shadow: 0 0 0 6px var(--color-availability-pulse-end);
 		}
 	}
 </style>

@@ -14,7 +14,7 @@ import {
 	storeDevPasswordResetToken,
 	storeDevVerificationToken
 } from './dev-verification';
-import { sendTransactionalEmail } from '../../../shared/mailer';
+import { brandedEmailHtml, sendTransactionalEmail } from '../../../shared/mailer';
 import { publicAppOrigin } from '../../../env';
 import { validateDisplayName, validateEmail, validatePassword } from '../domain/password-policy';
 import { PASSWORD_RESET_TTL_MS } from '../domain/session-policy';
@@ -48,7 +48,7 @@ async function sendIdentityLinkEmail(input: {
 			to: input.to,
 			subject: input.subject,
 			text: `Open this link: ${actionUrl}`,
-			html: `<p><a href="${actionUrl}">${input.subject}</a></p>`
+			html: brandedEmailHtml(actionUrl, input.subject)
 		});
 	} catch {
 		log('warn', 'identity email not delivered', {

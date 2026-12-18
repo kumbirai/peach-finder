@@ -9,7 +9,11 @@ test.describe('US-SAFE-03 know what the badges actually mean', () => {
 		await page.goto(`/provider/${SEED_CORE_PRIMARY_PROFILE_ID}`);
 
 		const verified = page.getByTestId('trust-badge-verified');
-		await expect(verified).toHaveAttribute('href', SAFETY_PAGE_PATH);
+		await verified.click();
+		await expect(verified.locator('..').locator('a.learn-more')).toHaveAttribute(
+			'href',
+			SAFETY_PAGE_PATH
+		);
 
 		const footerLink = page.getByTestId('footer-safety-link');
 		await expect(footerLink).toBeVisible();

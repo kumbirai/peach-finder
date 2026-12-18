@@ -510,7 +510,10 @@ test.describe('E2E-1 search to contact', () => {
 		await registerAndVerifySeeker(page, page.request, email, 'password123', 'Msg01b Seeker');
 
 		await page.goto(`/provider/${SEED_CORE_PRIMARY_PROFILE_ID}`);
-		await page.getByRole('link', { name: 'Message about 60 minute session' }).click();
+		await page
+			.getByTestId('profile-services')
+			.getByRole('link', { name: /60 minute session/ })
+			.click();
 		await expect(page).toHaveURL(/context=60\+minute\+session/);
 		await expect(page.getByLabel('Your message')).toHaveValue('Re: 60 minute session');
 		await page.getByRole('button', { name: 'Send message' }).click();
@@ -547,7 +550,7 @@ test.describe('E2E-1 search to contact', () => {
 		await expect(
 			page.getByRole('group', { name: 'Contact actions' }).getByRole('link', { name: /^Message / })
 		).toHaveCount(0);
-		await expect(page.getByRole('link', { name: /Message about/ })).toHaveCount(0);
+		await expect(page.locator('a.service-row--link')).toHaveCount(0);
 
 		const compose = await page.goto(`/messages/compose/${SEED_CORE_PRIMARY_PROFILE_ID}`);
 		expect(compose?.status()).toBe(404);

@@ -4,6 +4,8 @@
  */
 export type NavSection = 'search' | 'messages' | 'provider' | 'account' | 'list-practice';
 
+export type FooterVariant = 'full' | 'compact' | 'minimal';
+
 export type NavigationConfig = {
 	/** The primary destination this page belongs to; null for standalone pages such as legal. */
 	current: NavSection | null;
@@ -16,6 +18,8 @@ export type NavigationConfig = {
 	backHref: string | null;
 	/** Hide the mobile tab bar where a page owns the bottom edge (composer, contact bar). */
 	hideTabs: boolean;
+	/** Footer density for conversion-focused and task-focused screens. */
+	footerVariant: FooterVariant;
 };
 
 const PROVIDER_WORKSPACE = /^\/provider\/(dashboard|onboarding)(\/|$)/;
@@ -29,7 +33,7 @@ function config(
 	current: NavSection | null,
 	options: Partial<Omit<NavigationConfig, 'current'>> = {}
 ): NavigationConfig {
-	return { current, chrome: 'app', backHref: null, hideTabs: false, ...options };
+	return { current, chrome: 'app', backHref: null, hideTabs: false, footerVariant: 'full', ...options };
 }
 
 export function navigationFor(pathname: string): NavigationConfig {
@@ -48,9 +52,22 @@ export function navigationFor(pathname: string): NavigationConfig {
 	if (pathname === '/messages' || pathname === '/messages/') return config('messages');
 	const compose = COMPOSE.exec(pathname);
 	if (compose) {
-		return config('messages', { backHref: `/provider/${compose[1]}`, hideTabs: true });
+		return config('messages', {
+			backHref: `/provider/${compose[1]}`,
+			hideTabs: true,
+			footerVariant: 'minimal'
+		});
 	}
-	if (THREAD.test(pathname)) return config('messages', { chrome: 'focus', hideTabs: true });
-	if (pathname === '/profile' || pathname === '/sign-in') return config('account');
+	if (THREAD.test(pathname)) {
+		return config('messages', { chrome: 'focus', hideTabs: true, footerVariant: 'minimal' });
+	}
+	if (
+		pathname === '/profile' ||
+		pathname === '/sign-in' ||
+		pathname === '/forgot-password' ||
+		pathname.startsWith('/reset-password')
+	) {
+		return config('account', { footerVariant: 'compact' });
+	}
 	return config(null);
 }

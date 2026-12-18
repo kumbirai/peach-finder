@@ -13,6 +13,7 @@ import {
 	loginPassword,
 	parseGatedAction,
 	registerSeeker,
+	resolveCapabilities,
 	safeReturnPath,
 	setSessionCookie
 } from '$lib/server/modules/identity-and-access';
@@ -36,6 +37,9 @@ async function loadActionContext(
 
 export async function load({ url, cookies, locals }) {
 	const returnTo = safeReturnPath(url.searchParams.get('returnTo') ?? '/');
+	if (locals.auth.role !== 'anonymous') {
+		redirect(303, returnTo);
+	}
 	const action = parseGatedAction(url.searchParams.get('action'));
 	const providerProfileId = url.searchParams.get('providerProfileId');
 	const flow = url.searchParams.get('flow');
@@ -78,11 +82,13 @@ async function finishAuth(input: {
 		now
 	});
 	setSessionCookie(input.cookies, token, input.secure);
+	const capabilities = await resolveCapabilities(db, input.userId);
 	const redirectTo = buildPostAuthRedirect({
 		returnTo: input.returnTo,
 		action: input.action,
 		providerProfileId: input.providerProfileId,
-		messageDraft: input.messageDraft
+		messageDraft: input.messageDraft,
+		isProvider: capabilities.isProvider
 	});
 	redirect(303, redirectTo);
 }

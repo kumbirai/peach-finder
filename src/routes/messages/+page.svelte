@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BrandIcon from '$lib/components/BrandIcon.svelte';
 	import { page } from '$app/state';
 	import Card from '$lib/components/Card.svelte';
 	import Button from '$lib/components/Button.svelte';
@@ -51,8 +52,19 @@
 
 	{#if !data.signedIn}
 		<Card>
-			<p class="body">Sign in to message a therapist and see your conversations.</p>
-			<Button href="/sign-in?returnTo=/messages" variant="primary">Sign in</Button>
+			<div class="empty-messages" data-testid="messages-signed-out-empty">
+				<div class="empty-icon" aria-hidden="true">
+					<BrandIcon name="message" size={28} />
+				</div>
+				<h2 class="title">Your conversations live here</h2>
+				<p class="body">
+					Sign in to message therapists, pick up threads, and see replies in one place.
+				</p>
+				<div class="empty-actions">
+					<Button href="/" variant="primary">Browse therapists</Button>
+					<Button href="/sign-in?returnTo=/messages" variant="secondary">Sign in</Button>
+				</div>
+			</div>
 		</Card>
 	{:else}
 		<section class="section" aria-labelledby="threads-heading">
@@ -119,6 +131,32 @@
 		grid-template-columns: minmax(0, 1fr);
 		min-inline-size: 0;
 		gap: var(--space-md);
+	}
+	.empty-messages {
+		display: grid;
+		justify-items: center;
+		gap: var(--space-md);
+		text-align: center;
+		padding: var(--space-md) 0;
+	}
+	.empty-icon {
+		display: grid;
+		place-items: center;
+		width: 3.5rem;
+		height: 3.5rem;
+		border-radius: 50%;
+		background: var(--color-blush);
+		color: var(--color-peach-deep);
+	}
+	.empty-actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: var(--space-sm);
+	}
+	.empty-messages .title {
+		margin: 0;
+		font-size: 1.25rem;
 	}
 	.thread-list,
 	.review-list {

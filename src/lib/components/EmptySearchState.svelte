@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BrandIcon from '$lib/components/BrandIcon.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import type { AppliedIntent } from '$lib/types/discovery';
 
@@ -23,10 +24,7 @@
 
 <div class="empty-state" data-testid="empty-search-state">
 	<div class="icon-wrap" aria-hidden="true">
-		<svg width="28" height="28" viewBox="0 0 24 24" fill="none">
-			<circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" />
-			<path d="M20 20L16.5 16.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-		</svg>
+		<BrandIcon name="search" size={28} />
 	</div>
 
 	<h2 class="headline">
@@ -93,7 +91,7 @@
 	}
 	.headline {
 		font-family: var(--font-display-family);
-		font-weight: 500;
+		font-weight: var(--font-headline-weight);
 		font-size: 1.375rem;
 		color: var(--color-ink);
 		margin: 0;

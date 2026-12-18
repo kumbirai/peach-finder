@@ -50,7 +50,7 @@ test.describe('US-ADMIN-01 hardened admin console', () => {
 		const strip = page.locator('[data-admin-ink-strip]');
 		await expect(strip).toBeVisible();
 		const background = await strip.evaluate((el) => getComputedStyle(el).backgroundColor);
-		expect(background).toMatch(/rgb\(43,\s*38,\s*34\)|rgb\(43, 38, 34\)/);
+		expect(background).toBe('rgb(73, 39, 57)');
 	});
 
 	test('admin console exposes section navigation after sign-in', async ({ page }) => {

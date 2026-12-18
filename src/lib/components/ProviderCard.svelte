@@ -1,4 +1,6 @@
 <script lang="ts">
+	import BrandMark from '$lib/components/BrandMark.svelte';
+	import BrandIcon from '$lib/components/BrandIcon.svelte';
 	import { formatRand } from '$lib/format-rand';
 	import AvailabilityPill from '$lib/components/AvailabilityPill.svelte';
 	import Badge from '$lib/components/Badge.svelte';
@@ -61,15 +63,7 @@
 		<div class="photo-wrap">
 			<a class="profile-link" href={profileHref} aria-label={photoLinkLabel}>
 				<div class="card-photo placeholder" aria-hidden="true">
-					<svg class="placeholder-leaf" viewBox="0 0 64 64" aria-hidden="true">
-						<path
-							d="M12 52C12 28 28 12 52 12c0 24-16 40-40 40Zm0 0 22-22"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-						/>
-					</svg>
+					<span class="placeholder-motif"><BrandMark variant="symbol" width={80} /></span>
 					<span class="placeholder-initials">{initials}</span>
 				</div>
 				{#if photoUrl && failedPhotoUrl !== photoUrl}
@@ -118,16 +112,16 @@
 		</div>
 	{/snippet}
 	<div class="title-row">
-		<h2 class="title">
+		<h3 class="title">
 			<a class="profile-link" href={profileHref} id={`search-result-${card.providerProfileId}`}>
 				{card.displayName}
 			</a>
-		</h2>
+		</h3>
 	</div>
 	<p class="meta">
 		<span class="rating-line" aria-label={ratingLine}>
 			{#if rating}
-				<span class="stars" aria-hidden="true">&#9733;</span>
+				<BrandIcon name="reviews" size={15} class="stars" />
 			{/if}
 			{ratingLine}
 		</span>
@@ -158,12 +152,19 @@
 
 <style>
 	.photo-wrap {
+		border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+		overflow: hidden;
 		position: relative;
 	}
 	.profile-link {
 		display: block;
 		color: inherit;
 		text-decoration: none;
+	}
+	.photo-wrap .profile-link:focus-visible {
+		position: relative;
+		z-index: 1;
+		outline-offset: -4px;
 	}
 	.portrait {
 		position: absolute;
@@ -178,10 +179,10 @@
 		inset: 0;
 		background: linear-gradient(
 			180deg,
-			rgba(43, 38, 34, 0.12) 0%,
-			rgba(43, 38, 34, 0) 35%,
-			rgba(43, 38, 34, 0) 55%,
-			rgba(43, 38, 34, 0.18) 100%
+			color-mix(in srgb, var(--color-ink) 12%, transparent) 0%,
+			transparent 35%,
+			transparent 55%,
+			color-mix(in srgb, var(--color-ink) 18%, transparent) 100%
 		);
 		pointer-events: none;
 	}
@@ -191,6 +192,7 @@
 		gap: 6px;
 		align-items: center;
 		margin-top: var(--space-sm);
+		padding-inline: var(--space-lg);
 	}
 	.card-status {
 		display: inline-flex;
@@ -249,15 +251,15 @@
 		font-size: 0.875rem;
 		line-height: 1.45;
 	}
-	.stars {
+	.rating-line :global(.stars) {
 		color: var(--color-peach-deep);
 	}
 	.featured {
 		display: inline-flex;
 		align-items: center;
 		gap: 5px;
-		background: var(--color-ink);
-		color: var(--color-paper);
+		background: var(--color-blush);
+		color: var(--color-ink);
 		font-weight: 600;
 		font-size: 0.75rem;
 		letter-spacing: 0.02em;
@@ -296,17 +298,17 @@
 		place-items: center;
 		overflow: hidden;
 		background: var(--color-blush);
-		color: var(--color-pine);
+		color: var(--color-ink);
 	}
 	.placeholder-initials {
 		position: relative;
 		font-family: var(--font-display-family);
 		font-size: 3rem;
-		font-weight: 500;
+		font-weight: var(--font-display-weight);
 		line-height: 1;
 		letter-spacing: 0.02em;
 	}
-	.placeholder-leaf {
+	.placeholder-motif {
 		position: absolute;
 		right: 8%;
 		bottom: 10%;

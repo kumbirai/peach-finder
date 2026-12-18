@@ -114,7 +114,9 @@ test.describe('US-ACC-01 anonymous browse', () => {
 		await page.getByLabel('Password').fill('password123');
 		await page.locator('input[name="acceptedTerms"]').check();
 		await page.getByRole('button', { name: 'Create account' }).click();
-		await expect(page).toHaveURL((url) => url.pathname === `${profilePath}/block`);
+		await expect(page).toHaveURL((url) => url.pathname === `${profilePath}/block`, {
+			timeout: 15_000
+		});
 
 		const verification = await page.request.post('/api/dev/verify-email', { data: { email } });
 		expect(verification.ok(), await verification.text()).toBe(true);
@@ -131,7 +133,9 @@ test.describe('US-ACC-01 anonymous browse', () => {
 			});
 			expect(send.status()).toBe(404);
 		} finally {
-			const undo = await page.request.delete(`/api/trust/blocks/${ownerId}`);
+			const undo = await page.request.delete(`/api/trust/blocks/${ownerId}`, {
+				headers: { Origin: new URL(page.url()).origin }
+			});
 			expect(undo.ok(), await undo.text()).toBe(true);
 		}
 		await page.goto(`/messages/compose/${SEED_CORE_PRIMARY_PROFILE_ID}`);

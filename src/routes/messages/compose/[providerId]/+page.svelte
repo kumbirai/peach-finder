@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BrandIcon from '$lib/components/BrandIcon.svelte';
 	import { page } from '$app/state';
 	import { viewportBand } from '$lib/journey-metrics';
 	import { onMount, untrack } from 'svelte';
@@ -109,7 +110,7 @@
 			<p class="provider-context__meta label">
 				{#if data.counterpart.availableNow}
 					<span class="provider-context__available">
-						<span class="dot" aria-hidden="true"></span>Available now
+						<BrandIcon name="available" size={17} />Available now
 					</span>
 				{/if}
 				{#if data.counterpart.areaName}<span>{data.counterpart.areaName}</span>{/if}
@@ -205,13 +206,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		color: var(--color-peach-deep);
-	}
-	.dot {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		background: currentColor;
+		color: var(--color-pine);
 	}
 	.provider-context__link {
 		grid-column: 2;

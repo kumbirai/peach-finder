@@ -32,12 +32,12 @@ const tokens = parse(fm[1]) as {
 };
 
 const extras: Record<string, string> = {
-	'color-peach-deep-hover': '#9C3A1D',
-	'color-error': '#A5432B',
-	'color-error-hover': '#8C3824',
-	'color-peach-deep-pulse': 'rgba(179, 70, 37, 0.4)',
-	'color-peach-deep-pulse-end': 'rgba(179, 70, 37, 0)',
-	'color-focus-ring': 'rgba(179, 70, 37, 0.15)'
+	'color-peach-deep-hover': '#351A2A',
+	'color-error': '#933B45',
+	'color-error-hover': '#742B37',
+	'color-availability-pulse': 'rgba(69, 85, 58, 0.36)',
+	'color-availability-pulse-end': 'rgba(69, 85, 58, 0)',
+	'color-focus-ring': 'rgba(73, 39, 57, 0.18)'
 };
 
 const lines: string[] = [

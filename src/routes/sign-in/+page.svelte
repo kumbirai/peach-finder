@@ -94,13 +94,16 @@
 			{#if data.actionContext.photoUrl}
 				<img class="action-context__photo" src={data.actionContext.photoUrl} alt="" />
 			{/if}
-			<p class="action-context__name">
+			<p id="sign-in-action-context-label" class="action-context__name">
 				{data.action === 'message' ? 'Message' : 'About'}
 				{data.actionContext.displayName}
 			</p>
 		</div>
 	{/if}
-	<header class="intro-block">
+	<header
+		class="intro-block"
+		aria-describedby={data.actionContext ? 'sign-in-action-context-label' : undefined}
+	>
 		<h1 class="display">{mode === 'sign-up' ? 'Create your account' : 'Sign in'}</h1>
 		{#if data.action}
 			<p class="body intro">

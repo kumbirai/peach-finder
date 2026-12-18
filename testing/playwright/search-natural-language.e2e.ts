@@ -67,15 +67,16 @@ test.describe('US-DISC-02 search the way I would say it', () => {
 
 		await expect(page).toHaveURL(
 			(url) =>
-				url.searchParams.get('area') === 'sandton' &&
+				url.pathname === '/massage-therapists/sandton' &&
 				url.searchParams.get('priceMax') === '70000' &&
 				url.searchParams.getAll('tag').length === 1 &&
-				!url.searchParams.has('q')
+				!url.searchParams.has('q') &&
+				!url.searchParams.has('area')
 		);
 		await expect(page.getByTestId('empty-search-state')).toHaveCount(0);
 		await expect(page.locator('article.card').filter({ hasText: 'Naledi S.' })).toBeVisible();
 		await expect(search).toHaveValue(typed);
-		await expect(page.getByText(/Showing \d+ of \d+ therapists near Sandton/)).toBeVisible();
+		await expect(page.getByText(/Showing \d+ of \d+ therapists in Sandton/)).toBeVisible();
 	});
 
 	test('TC-DISC-VIS-03: search bar stays sticky while scrolling', async ({ page }) => {

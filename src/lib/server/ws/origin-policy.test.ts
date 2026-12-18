@@ -3,7 +3,7 @@ import { isAllowedWsOrigin } from './origin-policy';
 
 describe('isAllowedWsOrigin', () => {
 	it('accepts the exact app origin', () => {
-		expect(isAllowedWsOrigin('https://peachfinder.co.za', 'https://peachfinder.co.za')).toBe(true);
+		expect(isAllowedWsOrigin('https://peach-finder.com', 'https://peach-finder.com')).toBe(true);
 	});
 
 	it('treats loopback aliases as one origin during local development', () => {
@@ -15,7 +15,7 @@ describe('isAllowedWsOrigin', () => {
 	});
 
 	it('never extends the loopback allowance to a public origin', () => {
-		const app = 'https://peachfinder.co.za';
+		const app = 'https://peach-finder.com';
 		expect(isAllowedWsOrigin('http://localhost', app)).toBe(false);
 		expect(isAllowedWsOrigin('https://evil.example', app)).toBe(false);
 		expect(isAllowedWsOrigin('http://localhost:5173', 'http://127.0.0.1:5173')).toBe(true);

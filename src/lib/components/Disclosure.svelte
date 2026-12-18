@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BrandIcon from '$lib/components/BrandIcon.svelte';
 	import type { Snippet } from 'svelte';
 
 	/** Styled show/hide section built on native details/summary (M-10). */
@@ -20,16 +21,7 @@
 <details class="disclosure" class:disclosure--framed={framed} data-testid={testId}>
 	<summary class="disclosure__summary">
 		<span>{summary}</span>
-		<svg class="disclosure__chevron" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-			<path
-				d="M4 6l4 4 4-4"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.75"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-			/>
-		</svg>
+		<BrandIcon name="chevron-down" size={18} class="disclosure__chevron" />
 	</summary>
 	<div class="disclosure__body">
 		{@render children()}
@@ -67,19 +59,19 @@
 		outline-offset: 2px;
 		border-radius: var(--radius-sm);
 	}
-	.disclosure__chevron {
+	:global(.disclosure__chevron) {
 		flex: none;
 		color: var(--color-stone);
 		transition: transform var(--motion-duration-fast) var(--motion-ease-out-expo);
 	}
-	.disclosure[open] > .disclosure__summary .disclosure__chevron {
+	.disclosure[open] > .disclosure__summary :global(.disclosure__chevron) {
 		transform: rotate(180deg);
 	}
 	.disclosure__body {
 		padding-bottom: var(--space-md);
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.disclosure__chevron {
+		:global(.disclosure__chevron) {
 			transition: none;
 		}
 	}

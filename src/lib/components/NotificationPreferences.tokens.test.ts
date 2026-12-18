@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 describe('US-NOTIF-02 notification preferences tokens', () => {
-	it('uses Terracotta focus ring on preference toggles', () => {
+	it('uses Mulberry focus ring on preference toggles', () => {
 		const source = readFileSync(
 			join(process.cwd(), 'src/lib/components/NotificationPreferences.svelte'),
 			'utf8'

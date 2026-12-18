@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BrandIcon from '$lib/components/BrandIcon.svelte';
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -226,17 +227,7 @@
 			<input type="hidden" name={key} value={filterValue} />
 		{/each}
 		<div class="search-bar" class:search-bar--open={open}>
-			<svg
-				class="search-icon"
-				width="18"
-				height="18"
-				viewBox="0 0 24 24"
-				fill="none"
-				aria-hidden="true"
-			>
-				<circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" />
-				<path d="M20 20L16.5 16.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-			</svg>
+			<BrandIcon name="search" size={20} class="search-icon" />
 			<label class="visually-hidden" for={id}>{label}</label>
 			<input
 				{id}
@@ -347,7 +338,7 @@
 		border-bottom-left-radius: var(--radius-md);
 		border-bottom-right-radius: var(--radius-md);
 	}
-	.search-icon {
+	:global(.search-icon) {
 		flex-shrink: 0;
 	}
 	.search-input {

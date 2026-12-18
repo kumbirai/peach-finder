@@ -2,12 +2,15 @@
 	let {
 		count,
 		label = 'unread',
-		variant = 'inline'
+		variant = 'inline',
+		decorative = false
 	}: {
 		count: number;
 		label?: string;
 		/** `icon` pins a compact count to the top-right of a tab icon (P-07). */
 		variant?: 'inline' | 'icon';
+		/** When true, counts are visual only; the parent link supplies `aria-label`. */
+		decorative?: boolean;
 	} = $props();
 
 	const cap = $derived(variant === 'icon' ? 9 : 99);
@@ -19,12 +22,18 @@
 </script>
 
 {#if visible}
-	<span class="unread-badge unread-badge--{variant}" data-testid="unread-badge">
+	<span
+		class="unread-badge unread-badge--{variant}"
+		data-testid="unread-badge"
+		aria-hidden={decorative ? 'true' : undefined}
+	>
 		{#if variant === 'inline'}
 			<span class="unread-dot" aria-hidden="true"></span>
 		{/if}
 		<span class="unread-count label" aria-hidden="true">{display}</span>
-		<span class="visually-hidden">{accessibleLabel}</span>
+		{#if !decorative}
+			<span class="visually-hidden">{accessibleLabel}</span>
+		{/if}
 	</span>
 {/if}
 

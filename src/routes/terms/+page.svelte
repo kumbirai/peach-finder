@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { SUPPORT_EMAIL } from '$lib/seo/site';
+
 	let { data }: { data: { version: string } } = $props();
 </script>
 
@@ -78,6 +80,16 @@
 			it before continuing to use certain features.
 		</p>
 	</section>
+
+	<section class="section" aria-labelledby="terms-contact-heading">
+		<h2 id="terms-contact-heading" class="title">Contact</h2>
+		<p class="body copy">
+			Questions about these terms: email
+			<a class="text-link" href="mailto:{SUPPORT_EMAIL}" data-testid="terms-support-email"
+				>{SUPPORT_EMAIL}</a
+			>.
+		</p>
+	</section>
 </main>
 
 <style>
@@ -113,5 +125,13 @@
 		margin: 0;
 		color: var(--color-stone);
 		max-width: 70ch;
+	}
+	.text-link {
+		color: var(--color-peach-deep);
+	}
+	.text-link:focus-visible {
+		outline: 2px solid var(--color-peach-deep);
+		outline-offset: 2px;
+		border-radius: var(--radius-pill);
 	}
 </style>

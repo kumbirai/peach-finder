@@ -11,13 +11,20 @@ test.describe('component gallery', () => {
 		const badge = page.locator('[data-kind="verified"]');
 		await expect(badge).toBeVisible();
 		await expect(badge.locator('.text')).toHaveText('Identity verified');
-		await expect(badge).toHaveAttribute('href', '/safety');
+		await expect(badge).toHaveRole('button');
+		await badge.click();
+		await expect(badge.locator('..').locator('a.learn-more')).toHaveAttribute('href', '/safety');
 		const activeWeek = page.locator('[data-kind="active-week"]');
 		await expect(activeWeek).toBeVisible();
 		await expect(activeWeek.locator('.text')).toHaveText('Active this week');
-		await expect(activeWeek).toHaveAttribute('href', '/safety');
+		await expect(activeWeek).toHaveRole('button');
+		await activeWeek.click();
+		await expect(activeWeek.locator('..').locator('a.learn-more')).toHaveAttribute(
+			'href',
+			'/safety'
+		);
 		const tooltipShadow = await badge.evaluate((el) => {
-			const tip = el.querySelector<HTMLElement>('.explanation');
+			const tip = document.getElementById(el.getAttribute('aria-controls') ?? '');
 			if (!tip) return 'none';
 			const previousDisplay = tip.style.display;
 			tip.style.display = 'block';
@@ -26,7 +33,7 @@ test.describe('component gallery', () => {
 			return shadow;
 		});
 		expect(tooltipShadow).not.toBe('none');
-		expect(tooltipShadow).toMatch(/179,\s*70,\s*37/);
+		expect(tooltipShadow).toMatch(/73,\s*39,\s*57/);
 		await expect(page.locator('[data-admin-ink-strip]')).toHaveCount(0);
 	});
 

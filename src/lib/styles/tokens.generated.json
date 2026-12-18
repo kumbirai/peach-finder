@@ -1,34 +1,38 @@
 {
 	"colors": {
-		"peach": "#E8794F",
-		"peach-deep": "#B34625",
-		"pine": "#2F5D50",
-		"pine-deep": "#1E3A32",
-		"blush": "#F6E4D8",
-		"cream": "#FBF7F2",
-		"paper": "#FFFCF9",
-		"ink": "#2B2622",
-		"stone": "#6E6459",
-		"divider": "#C9BDAE"
+		"peach": "#E7C4C8",
+		"peach-deep": "#492739",
+		"pine": "#45553A",
+		"pine-deep": "#303E29",
+		"blush": "#F0E5DD",
+		"cream": "#F8F2E8",
+		"paper": "#FFFAF4",
+		"ink": "#492739",
+		"stone": "#725C68",
+		"divider": "#D9D0C1",
+		"availability-surface": "#EBEDDF",
+		"error-surface": "#F6E2E4"
 	},
 	"extras": {
-		"color-peach-deep-hover": "#9C3A1D",
-		"color-error": "#A5432B",
-		"color-error-hover": "#8C3824",
-		"color-peach-deep-pulse": "rgba(179, 70, 37, 0.4)",
-		"color-peach-deep-pulse-end": "rgba(179, 70, 37, 0)",
-		"color-focus-ring": "rgba(179, 70, 37, 0.15)"
+		"color-peach-deep-hover": "#351A2A",
+		"color-error": "#933B45",
+		"color-error-hover": "#742B37",
+		"color-availability-pulse": "rgba(69, 85, 58, 0.36)",
+		"color-availability-pulse-end": "rgba(69, 85, 58, 0)",
+		"color-focus-ring": "rgba(73, 39, 57, 0.18)"
 	},
 	"canonicalFromJson": {
-		"peach": "#E8794F",
-		"peach-deep": "#B34625",
-		"pine": "#2F5D50",
-		"pine-deep": "#1E3A32",
-		"blush": "#F6E4D8",
-		"ink": "#2B2622",
-		"stone": "#6E6459",
-		"divider": "#C9BDAE",
-		"cream": "#FBF7F2",
-		"paper": "#FFFCF9"
+		"peach": "#E7C4C8",
+		"peach-deep": "#492739",
+		"pine": "#45553A",
+		"pine-deep": "#303E29",
+		"blush": "#F0E5DD",
+		"ink": "#492739",
+		"stone": "#725C68",
+		"divider": "#D9D0C1",
+		"cream": "#F8F2E8",
+		"paper": "#FFFAF4",
+		"availability-surface": "#EBEDDF",
+		"error-surface": "#F6E2E4"
 	}
 }

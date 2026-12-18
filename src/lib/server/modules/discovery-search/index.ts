@@ -20,6 +20,11 @@ export {
 	type ResolvedSearchCoords
 } from './app/resolve-search-coords';
 export { runSearch, runSuggest, type SearchInput, type SearchResult };
+export {
+	canonicalizeNaturalLanguageDiscoveryUrl,
+	runDiscoveryRouteSearch,
+	type DiscoveryRouteSearchResult
+} from './app/route-search';
 export type { SearchCard, Suggestion } from './app/serializers';
 
 export { removeSearchProjection } from './infra/projection-commands';
@@ -41,6 +46,14 @@ export {
 	listDiscoverablePublishedProfileIds,
 	type ProjectionReconcileResult
 } from './infra/projection-reconcile';
+export {
+	listPublicSitemapProfileEntries,
+	type PublicSitemapProfileEntry
+} from './infra/sitemap-entries';
+export {
+	listAreaSlugsWithPublicListings,
+	type AreaWithPublicListings
+} from './infra/area-listing-slugs';
 
 export async function exportFor(_userId: UserId): Promise<Record<string, never>> {
 	return {};

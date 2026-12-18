@@ -5,6 +5,8 @@ updated: 2026-09-04
 
 # UI/UX Design & Prototypes
 
+The live app uses **Peach Fold**, the selected Peach Studio identity. The visual source of truth is [DESIGN.md](../../DESIGN.md). The prototype below records the original interaction design and uses the previous visual theme.
+
 ## 1. Document Control
 
 | Field | Value |

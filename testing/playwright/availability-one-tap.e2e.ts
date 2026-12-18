@@ -150,9 +150,13 @@ test.describe('US-AVAIL-02 one tap im done', () => {
 			})
 			.toBe(true);
 		await anonPage.goto(`/?q=${encodeURIComponent(displayName)}&available=1`);
-		await expect(homepageProviderCard(anonPage, profileId).getByText(/Available now/)).toBeVisible({
-			timeout: 15_000
-		});
+		await expect
+			.poll(
+				async () =>
+					homepageProviderCard(anonPage, profileId).getByText(/Available now/).isVisible(),
+				{ timeout: 30_000 }
+			)
+			.toBe(true);
 		await anonContext.close();
 
 		const [clearResponse] = await Promise.all([
@@ -166,7 +170,7 @@ test.describe('US-AVAIL-02 one tap im done', () => {
 
 		const clearedToggle = page.getByTestId('availability-toggle');
 		await expect(clearedToggle).toHaveAttribute('data-available', 'false');
-		await expect(page.getByRole('heading', { name: "You're away" })).toBeVisible();
+		await expect(page.locator('form.availability-control').getByText("You're away")).toBeVisible();
 
 		const statusRes = await page.request.get('/api/availability/status/me');
 		expect(statusRes.ok()).toBeTruthy();

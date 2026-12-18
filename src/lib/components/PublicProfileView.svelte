@@ -1,4 +1,6 @@
 <script lang="ts">
+	import BrandMark from '$lib/components/BrandMark.svelte';
+	import BrandIcon from '$lib/components/BrandIcon.svelte';
 	import { formatRand } from '$lib/format-rand';
 	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -10,11 +12,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import ProfileContactBar from '$lib/components/ProfileContactBar.svelte';
 	import ProfileSafetyActions from '$lib/components/ProfileSafetyActions.svelte';
-	import {
-		resolveCallHref,
-		buildServiceMessageHref,
-		serviceMessageLabel
-	} from '$lib/contact-actions';
+	import { resolveCallHref, buildServiceMessageHref } from '$lib/contact-actions';
 	import {
 		formatOnlineStatus,
 		formatPhoneContactExplanation,
@@ -190,10 +188,7 @@
 			/>
 		{:else}
 			<div class="hero placeholder" data-testid="profile-photo-placeholder">
-				<svg width="72" height="72" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-					<circle cx="12" cy="8" r="4" stroke="#B34625" stroke-width="1.5" />
-					<path d="M4 20c0-4.4 3.6-7 8-7s8 2.6 8 7" stroke="#B34625" stroke-width="1.5" />
-				</svg>
+				<BrandMark variant="symbol" width={54} />
 				<span class="ph-label">No photo available</span>
 			</div>
 		{/if}
@@ -248,7 +243,7 @@
 				<span data-testid="profile-rating">No reviews yet</span>
 			{:else}
 				<span class="stars" aria-label="Rating {ratingLabel}" data-testid="profile-rating">
-					&#9733; <strong>{ratingLabel}</strong>
+					<BrandIcon name="reviews" size={17} /> <strong>{ratingLabel}</strong>
 				</span>
 			{/if}
 			{#if availableNow}
@@ -263,7 +258,10 @@
 				<span data-testid="profile-response-time">{responseLabel}</span>
 			{/if}
 			{#if profile.area}
-				<span>{profile.area.name}</span>
+				<span class="profile-location">
+					<BrandIcon name="location" size={17} />
+					{profile.area.name}
+				</span>
 			{/if}
 		</p>
 		{#if !readOnly && (showMessage || callHref)}
@@ -310,8 +308,9 @@
 								href={buildServiceMessageHref(profile.id, service.name)}
 								data-message-draft-key={messageDraftKey}
 							>
-								<span class="visually-hidden">{serviceMessageLabel(service.name)}</span>
-								{@render serviceDetails()}
+								<span class="service-row__content">
+									{@render serviceDetails()}
+								</span>
 								<svg
 									class="service-chevron"
 									width="16"
@@ -488,7 +487,7 @@
 		background: var(--color-blush);
 		border-radius: var(--radius-lg);
 	}
-	.placeholder {
+	.gallery .hero.placeholder {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -550,6 +549,7 @@
 		gap: var(--space-sm);
 	}
 	.badges {
+		position: relative;
 		display: flex;
 		flex-wrap: wrap;
 		gap: 6px;
@@ -566,7 +566,15 @@
 	.stats strong {
 		color: var(--color-ink);
 	}
+	.badges > :global(.badge-wrap) {
+		position: static;
+	}
+
+	.profile-location,
 	.stars {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-xs);
 		color: var(--color-peach-deep);
 	}
 	/* Rules align with the text column rather than overhanging it (M-15). */

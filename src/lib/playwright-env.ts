@@ -37,7 +37,7 @@ export function buildDatabasePrepCommand(): string {
 }
 
 export function buildWebServerCommand(port: number): string {
-	return `ALLOW_DEV_HELPERS=1 npm run dev -- --host 127.0.0.1 --port ${port}`;
+	return `ALLOW_DEV_HELPERS=1 npm run dev -- --host 127.0.0.1 --port ${port} --bypass-lock`;
 }
 
 export function definedEnv(source: Record<string, string | undefined>): Record<string, string> {

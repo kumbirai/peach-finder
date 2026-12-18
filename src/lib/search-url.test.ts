@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+	clearProximitySearchHref,
+	homepageSearchHref,
 	parseOptionalCoord,
 	parseOptionalFiniteNumber,
 	removeIntentFromState,
@@ -49,6 +51,46 @@ describe('search-url', () => {
 		expect(params.get('lat')).toBeNull();
 		expect(params.get('lng')).toBeNull();
 		expect(params.get('area')).toBeNull();
+	});
+
+	it('builds homepage hrefs for cleared proximity', () => {
+		const href = clearProximitySearchHref({
+			q: '',
+			verified: true,
+			available: false,
+			langs: [],
+			tags: ['tag-1'],
+			minRating: null,
+			minReviews: null,
+			priceMin: null,
+			priceMax: null,
+			near: true,
+			nearDisabled: false,
+			lat: null,
+			lng: null,
+			areaSlug: 'rosebank'
+		});
+		const cleared = new URL(href, 'https://pf.local');
+		expect(cleared.searchParams.get('verified')).toBe('1');
+		expect(cleared.searchParams.get('near')).toBe('0');
+		expect(cleared.searchParams.getAll('tag')).toEqual(['tag-1']);
+		expect(cleared.searchParams.get('area')).toBeNull();
+		expect(homepageSearchHref({ ...removeIntentFromState({
+			q: 'swedish',
+			verified: false,
+			available: false,
+			langs: [],
+			tags: [],
+			minRating: null,
+			minReviews: null,
+			priceMin: null,
+			priceMax: null,
+			near: false,
+			nearDisabled: false,
+			lat: null,
+			lng: null,
+			areaSlug: null
+		}, 'q') })).toBe('/?q=swedish');
 	});
 
 	it('keeps a coarse area and omits device coordinates from shareable URLs', () => {

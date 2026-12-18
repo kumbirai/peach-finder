@@ -12,14 +12,14 @@ describe('token pipeline', () => {
 			colors: Record<string, string>;
 			canonicalFromJson: Record<string, string>;
 		};
-		expect(generated.colors['peach-deep']).toBe('#B34625');
-		expect(generated.canonicalFromJson['peach-deep']).toBe('#B34625');
-		expect(generated.colors.cream).toBe('#FBF7F2');
+		expect(generated.colors['peach-deep']).toBe('#492739');
+		expect(generated.canonicalFromJson['peach-deep']).toBe('#492739');
+		expect(generated.colors.cream).toBe('#F8F2E8');
 	});
 
 	it('emits the danger-button hover token', () => {
 		const css = readFileSync(path.join(root, 'src/lib/styles/tokens.css'), 'utf8');
-		expect(css).toContain('--color-error-hover: #8C3824;');
+		expect(css).toContain('--color-error-hover: #742B37;');
 	});
 
 	it('keeps hex values out of component sources', () => {

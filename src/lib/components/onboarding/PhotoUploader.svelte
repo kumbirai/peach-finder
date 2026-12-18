@@ -366,7 +366,7 @@
 		padding: 0;
 		border: 2px solid transparent;
 		border-radius: var(--radius-md);
-		background: linear-gradient(155deg, var(--color-blush) 0%, #ecd2bd 100%);
+		background: linear-gradient(155deg, var(--color-blush) 0%, var(--color-peach) 100%);
 		overflow: hidden;
 		cursor: pointer;
 	}

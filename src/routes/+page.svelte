@@ -1,16 +1,15 @@
 <script lang="ts">
+	import BrandIcon from '$lib/components/BrandIcon.svelte';
+	import BrandMark from '$lib/components/BrandMark.svelte';
 	import { browser } from '$app/env';
 	import { onMount, tick } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
-	import Button from '$lib/components/Button.svelte';
-	import EmptySearchState from '$lib/components/EmptySearchState.svelte';
+	import DiscoverResults from '$lib/components/DiscoverResults.svelte';
 	import NearMeControl from '$lib/components/NearMeControl.svelte';
-	import ProviderCard from '$lib/components/ProviderCard.svelte';
 	import RecentSearches from '$lib/components/RecentSearches.svelte';
 	import SearchBar from '$lib/components/SearchBar.svelte';
 	import SearchFilters from '$lib/components/SearchFilters.svelte';
-	import Skeleton from '$lib/components/Skeleton.svelte';
 	import {
 		DISCOVERY_MANUAL_FILTER_CHIPS,
 		isManualFilterActive,
@@ -23,6 +22,11 @@
 		continuationForFingerprint,
 		type DiscoveryContinuation
 	} from '$lib/discovery/continuation-history';
+	import {
+		buildDiscoveryContinuation,
+		fetchDiscoverySearchPage,
+		mergeUniqueSearchCards
+	} from '$lib/discovery/paginate-search';
 	import {
 		buildRecentSearchLabel,
 		clearRecentSearches,
@@ -73,6 +77,7 @@
 			localRadiusKm: number;
 			pageLimit: number | null;
 			relaxation: RelaxationSuggestion | null;
+			seo: { origin: string };
 		};
 	} = $props();
 
@@ -171,22 +176,16 @@
 		loadingMore = true;
 		loadMoreError = '';
 		try {
-			const response = await fetch(`/api/discovery/search?${continuationQuery}`, {
-				signal: request.signal
-			});
-			if (!response.ok) throw new Error('Search request failed');
-			const result: { data: SearchCard[]; meta: { nextCursor: string | null } } =
-				await response.json();
+			const result = await fetchDiscoverySearchPage(continuationQuery, request.signal);
 			if (data !== source || request.signal.aborted) return;
-			const seen = new Set(cards.map((card) => card.providerProfileId));
-			const added = result.data.filter((card) => !seen.has(card.providerProfileId));
+			const { added } = mergeUniqueSearchCards(cards, result.data);
 			const transferFocus = document.activeElement === trigger;
-			const snapshot: DiscoveryContinuation = {
+			const snapshot = buildDiscoveryContinuation({
 				fingerprint: stateFingerprint(pageSearchState),
-				extraCards: [...previousCards, ...added],
-				nextCursor: result.meta.nextCursor,
-				focusId: added[0]?.providerProfileId ?? null
-			};
+				previousExtra: previousCards,
+				added,
+				nextCursor: result.meta.nextCursor
+			});
 			restoredFor = snapshot.fingerprint;
 			continuation = {
 				source,
@@ -265,14 +264,6 @@
 		const scope = label ? ` ${label.charAt(0).toLowerCase()}${label.slice(1)}` : '';
 		return `Showing ${shown} of ${data.totalCount} ${noun}${scope}`;
 	});
-	const availableCount = $derived(
-		cards.filter((card) => !card.outsideLocalRadius && card.availability.state === 'available')
-			.length
-	);
-	const showNobodyAvailableNote = $derived(
-		!data.continuationPage && !data.available && cards.length > 0 && availableCount === 0
-	);
-
 	$effect(() => {
 		if (!browser) return;
 		const fingerprint = stateFingerprint(pageSearchState);
@@ -399,11 +390,18 @@
 		name="description"
 		content="Browse available massage therapists near you. No sign-in required to search and view profiles."
 	/>
+	<link rel="canonical" href={data.seo.origin + '/'} />
 </svelte:head>
 
 <main class="page">
-	<section class="discover-intro">
+	<section class="discover-intro" class:discover-intro--browse={isHomepageBrowse}>
 		<h1 class="display">Find a massage therapist, right now.</h1>
+		{#if isHomepageBrowse}
+			<p class="intro-copy">
+				Explore nearby therapists, see who’s available and message them directly.
+			</p>
+			<div class="intro-mark"><BrandMark variant="symbol" width={156} /></div>
+		{/if}
 	</section>
 
 	<div class="search-sticky">
@@ -456,7 +454,9 @@
 			{@render discoveryFilters()}
 		</div>
 		<details class="filter-drawer filters-mobile" data-testid="mobile-filter-drawer">
-			<summary class="filter-drawer__summary label">Filters</summary>
+			<summary class="filter-drawer__summary label">
+				<BrandIcon name="filters" size={18} /> Filters
+			</summary>
 			{@render discoveryFilters()}
 		</details>
 	</div>
@@ -473,99 +473,35 @@
 		{/if}
 	{/if}
 
-	{#if searching}
-		<div class="grid">
-			{#each Array(3) as _, i (i)}
-				<Skeleton lines={4} />
-			{/each}
-		</div>
-	{:else if data.cards.length === 0 && data.continuationPage}
-		<p class="results-summary" role="status">No more therapists match this search.</p>
-	{:else if data.cards.length === 0}
-		<EmptySearchState
-			query={data.q}
-			clearQueryHref={hrefForState({ ...pageSearchState, q: '' })}
-			clearEverythingHref="/"
-			appliedIntents={data.proximityLabel ? visibleAppliedIntents : data.appliedIntents}
-			relaxationActionLabel={data.relaxation?.actionLabel ?? null}
-			{relaxationHref}
-		/>
-		{#if data.alternatives}
-			<section class="alternatives" aria-labelledby="alternatives-heading">
-				<h2 class="section-label" id="alternatives-heading">
-					Close matches without {data.alternatives.withoutLabel}
-				</h2>
-				<div class="grid">
-					{#each data.alternatives.cards as card (card.providerProfileId)}
-						<ProviderCard {card} />
-					{/each}
-				</div>
-			</section>
-		{/if}
-	{:else}
-		{#if data.relaxedLabels.length > 0}
-			<p class="relaxed-notice" role="status" data-testid="relaxed-search-notice">
-				No exact matches for “{data.enteredQuery}”. Showing results without
-				<strong>{data.relaxedLabels.join(' or ')}</strong>.
-			</p>
-		{/if}
-		<p class="results-summary label" role="status">
-			{resultsSummary}
-		</p>
-		{#if showNobodyAvailableNote}
-			<p class="nobody-available" data-testid="nobody-available-note">
-				No one is marked available right now. These therapists have been active recently — send a
-				message and they'll see it when they're next online.
-			</p>
-		{/if}
-		{#if data.proximityLabel && !data.continuationPage && cards[0]?.outsideLocalRadius}
-			<p class="results-summary" role="status">
-				No matching therapists within {data.localRadiusKm} km. Showing therapists farther away.
-			</p>
-		{/if}
-		<div class="grid">
-			{#each cards as card, index (card.providerProfileId)}
-				{#if card.outsideLocalRadius}
-					{#if !cards[index - 1]?.outsideLocalRadius}
-						<h2 class="section-label section-label--rest">Farther away</h2>
-					{/if}
-				{:else if data.proximityLabel || (isHomepageBrowse && availableCount > 0)}
-					{#if index === 0 && availableCount > 0}
-						<h2 class="section-label">
-							{availableCount} available now{data.proximityLabel ? ' nearby' : ''}
-						</h2>
-					{:else if index === availableCount}
-						<h2 class="section-label" class:section-label--rest={index > 0}>
-							{index > 0 ? 'More therapists' : 'Therapists'}{data.proximityLabel ? ' nearby' : ''}
-						</h2>
-					{/if}
-				{/if}
-				<ProviderCard {card} />
-			{/each}
-		</div>
-	{/if}
-	{#if continuationQuery || continuation?.source === data || data.continuationPage}
-		<nav class="pagination" aria-label="Search results pages">
-			{#if loadMoreError}
-				<p role="alert">{loadMoreError}</p>
-			{/if}
-			{#if data.continuationPage}
-				<Button variant="ghost" href={hrefForState(pageSearchState)}>First results</Button>
-			{/if}
-			{#if continuationQuery}
-				<Button
-					variant="secondary"
-					href={`/?${continuationQuery}`}
-					disabled={loadingMore}
-					onclick={loadMore}
-				>
-					{loadingMore ? 'Loading…' : 'Show more therapists'}
-				</Button>
-			{:else if continuation?.source === data}
-				<p role="status" tabindex="-1" bind:this={paginationEnd}>All results shown</p>
-			{/if}
-		</nav>
-	{/if}
+	<DiscoverResults
+		{cards}
+		totalCount={data.totalCount}
+		continuationPage={data.continuationPage}
+		relaxedLabels={data.relaxedLabels}
+		alternatives={data.alternatives}
+		enteredQuery={data.enteredQuery}
+		q={data.q}
+		available={data.available}
+		appliedIntents={data.appliedIntents}
+		relaxation={data.relaxation}
+		proximityLabel={data.proximityLabel}
+		localRadiusKm={data.localRadiusKm}
+		clearQueryHref={hrefForState({ ...pageSearchState, q: '' })}
+		clearEverythingHref="/"
+		{relaxationHref}
+		{visibleAppliedIntents}
+		{resultsSummary}
+		{isHomepageBrowse}
+		{searching}
+		{loadingMore}
+		{loadMoreError}
+		{continuationQuery}
+		paginationHref={(qs) => `/?${qs}`}
+		firstResultsHref={hrefForState(pageSearchState)}
+		onLoadMore={loadMore}
+		allResultsShown={continuation?.source === data && !continuationQuery}
+		bind:paginationEnd
+	/>
 </main>
 
 <style>
@@ -576,6 +512,31 @@
 		display: grid;
 		gap: var(--space-lg);
 	}
+	.discover-intro--browse {
+		position: relative;
+		isolation: isolate;
+		overflow: hidden;
+		padding: clamp(var(--space-lg), 4vw, var(--space-xl));
+		background: var(--color-blush);
+		border-radius: var(--radius-lg);
+	}
+	.discover-intro--browse h1 {
+		max-width: 16ch;
+		text-wrap: wrap;
+	}
+	.intro-copy {
+		max-width: 43ch;
+		margin: var(--space-sm) 0 0;
+		color: var(--color-stone);
+	}
+	.intro-mark {
+		position: absolute;
+		z-index: -1;
+		right: var(--space-xl);
+		bottom: calc(-1 * var(--space-sm));
+		opacity: 0.14;
+		transform: rotate(-12deg);
+	}
 	.search-sticky {
 		position: sticky;
 		top: var(--sticky-offset);
@@ -585,42 +546,6 @@
 		padding: var(--space-xs) 0;
 		background: var(--color-cream);
 		box-shadow: 0 0 0 var(--space-sm) var(--color-cream);
-	}
-	.grid {
-		display: grid;
-		gap: var(--space-lg);
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
-	}
-	.section-label {
-		grid-column: 1 / -1;
-		font-family: var(--font-body-family);
-		font-weight: 600;
-		font-size: 1.125rem;
-		color: var(--color-ink);
-		margin: 0;
-	}
-	.alternatives {
-		display: grid;
-		gap: var(--space-md);
-	}
-	.section-label--rest {
-		margin-top: var(--space-sm);
-		padding-top: var(--space-lg);
-		border-top: 1px solid var(--color-divider);
-		color: var(--color-stone);
-	}
-	.results-summary {
-		color: var(--color-stone);
-		margin: 0;
-	}
-	.relaxed-notice,
-	.nobody-available {
-		margin: 0;
-		padding: var(--space-sm) var(--space-md);
-		border-radius: var(--radius-md);
-		background: var(--color-blush);
-		color: var(--color-ink);
-		line-height: 1.5;
 	}
 	.search-options {
 		display: grid;
@@ -708,13 +633,19 @@
 		white-space: nowrap;
 		border: 0;
 	}
-	.pagination {
-		text-align: center;
-	}
 	@media (max-width: 767px) {
 		.page {
 			gap: var(--space-sm);
 			padding-top: var(--space-sm);
+		}
+		.discover-intro--browse {
+			padding: var(--space-md);
+		}
+		.intro-mark {
+			display: none;
+		}
+		.intro-copy {
+			font-size: 0.9375rem;
 		}
 		.discover-intro .display {
 			font-size: clamp(1.75rem, 7vw, 2.5rem);

@@ -1,11 +1,20 @@
 <script lang="ts">
+	import BrandMark from '$lib/components/BrandMark.svelte';
 	import { page } from '$app/state';
 	import AdminInkStrip from '$lib/components/AdminInkStrip.svelte';
 	import AdminNav from '$lib/components/AdminNav.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import { errorCopy } from '$lib/error-copy';
+	import { areaLandingPath } from '$lib/seo/site';
 
 	const copy = $derived(errorCopy(page.status, page.error?.message));
+	const signedIn = $derived(page.data.signedIn === true);
+	const browseAreas = $derived(
+		(page.data.browseAreas ?? []) as Array<{ slug: string; name: string }>
+	);
+	const messagesHref = $derived(
+		signedIn ? '/messages' : '/sign-in?returnTo=%2Fmessages&flow=sign-in'
+	);
 	const adminPath = $derived(
 		page.url.pathname === '/admin' || page.url.pathname.startsWith('/admin/')
 	);
@@ -35,28 +44,26 @@
 {:else}
 	<main class="error-page" data-testid="error-page">
 		<div class="illustration" aria-hidden="true">
-			<svg width="40" height="40" viewBox="0 0 24 24" fill="none">
-				<circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.75" />
-				<path
-					d="M20 20L16.5 16.5"
-					stroke="currentColor"
-					stroke-width="1.75"
-					stroke-linecap="round"
-				/>
-				<path
-					d="M9 9.5h.01M13 9.5h.01M9 13.5c1.2-1 2.8-1 4 0"
-					stroke="currentColor"
-					stroke-width="1.5"
-					stroke-linecap="round"
-				/>
-			</svg>
+			<BrandMark variant="symbol" width={47} />
 		</div>
 		<h1 class="headline">{copy.title}</h1>
 		<p class="body">{copy.body}</p>
 		<div class="actions">
 			<Button href="/" variant="primary">Search therapists</Button>
-			<a class="text-link" href="/messages">Go to messages</a>
+			<a class="text-link" href={messagesHref}>Go to messages</a>
 		</div>
+		{#if browseAreas.length > 0}
+			<nav class="area-recovery" aria-label="Popular areas">
+				<p class="label">Browse by area</p>
+				<ul class="area-recovery__list">
+					{#each browseAreas.slice(0, 6) as area (area.slug)}
+						<li>
+							<a class="text-link" href={areaLandingPath(area.slug)}>{area.name}</a>
+						</li>
+					{/each}
+				</ul>
+			</nav>
+		{/if}
 	</main>
 {/if}
 
@@ -104,5 +111,17 @@
 		font-family: ui-monospace, monospace;
 		font-size: 0.8125rem;
 		word-break: break-all;
+	}
+	.area-recovery {
+		margin-top: var(--space-md);
+	}
+	.area-recovery__list {
+		list-style: none;
+		margin: var(--space-xs) 0 0;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: var(--space-sm);
 	}
 </style>

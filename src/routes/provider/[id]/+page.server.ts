@@ -53,14 +53,32 @@ export async function load({ params, locals, url, cookies }) {
 		reviewEligibility = { eligible: eligibility.eligible, reason: eligibility.reason ?? null };
 	}
 
+	const canonical = new URL(profilePath, origin).href;
+	const rating =
+		result.value.rating && 'average' in result.value.rating
+			? {
+					average: result.value.rating.average,
+					count: result.value.rating.count
+				}
+			: { average: null, count: 0 };
+
 	return {
 		profile: result.value,
 		providerProfileId: params.id,
-		shareUrl: new URL(profilePath, origin).href,
+		shareUrl: canonical,
 		actions: resolveProfileActionHrefs(params.id, profilePath, locals.auth, origin),
 		showMessage,
 		reviewEligibility,
 		og,
-		canonical: url.href
+		canonical,
+		structuredData: {
+			canonicalUrl: canonical,
+			displayName: result.value.displayName,
+			description: og.description,
+			imageUrl: og.image,
+			areaName: result.value.area?.name ?? null,
+			ratingAverage: rating.average,
+			ratingCount: rating.count
+		}
 	};
 }

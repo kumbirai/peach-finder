@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BrandIcon from '$lib/components/BrandIcon.svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import { onMount, tick } from 'svelte';
 	import {
@@ -40,6 +41,7 @@
 	const announcement = $derived(
 		proximityLabel ? `Searching ${proximityLabel.replace(/^Near /, 'near ')}.` : ''
 	);
+	const areaPickerReady = $derived(ready || Boolean(proximityLabel));
 
 	beforeNavigate(() => {
 		locationRequest?.abort();
@@ -115,24 +117,6 @@
 	}
 </script>
 
-{#snippet locationIcon()}
-	<svg
-		class="location-icon"
-		width="14"
-		height="14"
-		viewBox="0 0 24 24"
-		fill="none"
-		aria-hidden="true"
-	>
-		<path
-			d="M12 21s-7-6.1-7-11a7 7 0 1 1 14 0c0 4.9-7 11-7 11z"
-			stroke="currentColor"
-			stroke-width="2"
-		/>
-		<circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="2" />
-	</svg>
-{/snippet}
-
 <div class="near-me" data-testid="near-me-control" bind:this={control}>
 	<span class="visually-hidden" role="status">{announcement}</span>
 	{#if areaEntry}
@@ -159,16 +143,20 @@
 		</div>
 	{:else if proximityLabel}
 		<div class="location-row" data-testid="proximity-active">
-			{@render locationIcon()}
+			<BrandIcon name="location" size={18} class="location-icon" />
 			<span data-testid="proximity-status">{proximityLabel}</span>
 			<button
 				type="button"
 				class="near-me-button area-button"
-				disabled={!ready}
+				disabled={!areaPickerReady}
+				aria-describedby={proximityLabel ? 'proximity-area-hint' : undefined}
 				onclick={() => void openAreaEntry()}
 			>
 				Change area
 			</button>
+			<span id="proximity-area-hint" class="visually-hidden">
+				Pick a different area to browse therapists nearby.
+			</span>
 			<a
 				class="clear-link"
 				data-testid="proximity-clear"
@@ -187,13 +175,13 @@
 				disabled={!ready || requesting}
 				onclick={() => void locate(false)}
 			>
-				{@render locationIcon()}
+				<BrandIcon name="near-me" size={18} class="location-icon" />
 				{requesting ? 'Locating…' : 'Near me'}
 			</button>
 			<button
 				type="button"
 				class="near-me-button area-button"
-				disabled={!ready}
+				disabled={!areaPickerReady}
 				onclick={() => void openAreaEntry()}
 			>
 				Choose area
@@ -222,7 +210,7 @@
 		font-weight: 600;
 		letter-spacing: 0.02em;
 	}
-	.location-icon {
+	.location-row :global(.location-icon) {
 		flex-shrink: 0;
 		color: var(--color-pine);
 	}

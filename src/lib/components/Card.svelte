@@ -53,6 +53,11 @@
 			box-shadow var(--motion-duration-standard) var(--motion-ease-out-expo),
 			transform var(--motion-duration-standard) var(--motion-ease-out-expo);
 	}
+	.card:has(:global([data-expanded='true'][data-component='badge'])) {
+		position: relative;
+		z-index: 3;
+		overflow: visible;
+	}
 	.card:hover {
 		box-shadow: var(--shadow-lift-hover);
 		transform: translateY(-2px);

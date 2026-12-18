@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BrandIcon from '$lib/components/BrandIcon.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import { messageButtonLabel } from '$lib/contact-actions';
 	import { formatRand } from '$lib/format-rand';
@@ -67,7 +68,7 @@
 		<p class="summary">
 			{#if availableNow}
 				<span class="summary__status">
-					<span class="dot" aria-hidden="true"></span>Available now
+					<BrandIcon name="available" size={17} />Available now
 				</span>
 			{/if}
 			{#if priceFromCents != null}
@@ -83,15 +84,23 @@
 				void recordTapToCall();
 			}}
 		>
-			Call
+			<span class="contact-label"><BrandIcon name="call" size={18} />Call</span>
 		</Button>
 	{/if}
 	{#if showMessage}
-		<Button href={messageHref} variant="primary" {messageDraftKey}>{messageLabel}</Button>
+		<Button href={messageHref} variant="primary" {messageDraftKey}>
+			<span class="contact-label"><BrandIcon name="message" size={18} />{messageLabel}</span>
+		</Button>
 	{/if}
 </div>
 
 <style>
+	.contact-label {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-xs);
+	}
 	.sticky-cta {
 		display: flex;
 		gap: var(--space-sm);
@@ -146,13 +155,7 @@
 			display: inline-flex;
 			align-items: center;
 			gap: 6px;
-			color: var(--color-peach-deep);
-		}
-		.dot {
-			width: 8px;
-			height: 8px;
-			border-radius: 50%;
-			background: currentColor;
+			color: var(--color-pine);
 		}
 	}
 </style>

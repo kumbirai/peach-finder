@@ -56,5 +56,5 @@ export function chartAnnotationMarkerSymbol(type: ChartAnnotationMarkerView['typ
 }
 
 export function chartAnnotationMarkerColor(type: ChartAnnotationMarkerView['type']): string {
-	return type === 'went_available' ? '#B34625' : '#2F5D50';
+	return type === 'went_available' ? 'var(--color-pine)' : 'var(--color-ink)';
 }

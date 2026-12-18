@@ -1,5 +1,7 @@
 <script lang="ts">
+	import JsonLd from '$lib/components/JsonLd.svelte';
 	import PublicProfileView from '$lib/components/PublicProfileView.svelte';
+	import { buildProviderProfilePageJsonLd } from '$lib/seo/json-ld';
 
 	let {
 		data
@@ -13,21 +15,26 @@
 			reviewEligibility: { eligible: boolean; reason: string | null } | null;
 			og: { title: string; description: string; image: string | null };
 			canonical: string;
+			structuredData: import('$lib/seo/json-ld').ProviderProfileJsonLdInput;
 		};
 	} = $props();
+
+	const profileSchema = $derived(buildProviderProfilePageJsonLd(data.structuredData));
 </script>
 
 <svelte:head>
 	<title>{data.profile.displayName} — Peach Finder</title>
 	<meta name="description" content={data.og.description} />
+	<link rel="canonical" href={data.canonical} />
 	<meta property="og:title" content={data.og.title} />
 	<meta property="og:description" content={data.og.description} />
 	<meta property="og:url" content={data.canonical} />
 	<meta property="og:type" content="profile" />
-	{#if data.og.image}
-		<meta property="og:image" content={data.og.image} />
-	{/if}
+	<meta name="twitter:title" content={data.og.title} />
+	<meta name="twitter:description" content={data.og.description} />
 </svelte:head>
+
+<JsonLd schema={profileSchema} />
 
 <main class="page">
 	{#key data.profile.id}

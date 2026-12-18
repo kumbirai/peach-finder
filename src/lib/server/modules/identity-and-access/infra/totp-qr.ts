@@ -6,7 +6,7 @@ export async function totpSetupQrSvg(otpauthUrl: string): Promise<string> {
 		type: 'svg',
 		margin: 1,
 		errorCorrectionLevel: 'M',
-		color: { dark: '#2b2622', light: '#ffffff' }
+		color: { dark: '#492739', light: '#ffffff' }
 	});
 	if (!svg.startsWith('<svg') || svg.includes('<script')) {
 		throw new Error('QR renderer returned an unexpected document');

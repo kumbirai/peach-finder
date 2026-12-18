@@ -6,15 +6,16 @@ import {
 	isGoogleOAuthConfigured,
 	newOAuthState,
 	newPkceVerifier,
-	oauthPkceCookieName,
-	oauthStateCookieName,
+	oauthCookieSecure,
 	oauthUnavailableSignInPath,
-	pkceChallenge
+	pkceChallenge,
+	setOAuthFlowCookies
 } from '$lib/server/modules/identity-and-access';
 
 export const _requiredRole: Role = 'anonymous';
 
 export const GET: RequestHandler = async ({ url, cookies }) => {
+	const secure = oauthCookieSecure(url);
 	const returnTo = url.searchParams.get('returnTo') ?? '/';
 	const action = url.searchParams.get('action') ?? '';
 	const providerProfileId = url.searchParams.get('providerProfileId') ?? '';
@@ -33,21 +34,12 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
 	const verifier = newPkceVerifier();
 	const challenge = pkceChallenge(verifier);
 
-	const payload = JSON.stringify({ state, returnTo, action, providerProfileId });
-	cookies.set(oauthStateCookieName(), payload, {
-		path: '/',
-		httpOnly: true,
-		sameSite: 'lax',
-		maxAge: 600,
-		secure: false
-	});
-	cookies.set(oauthPkceCookieName(), verifier, {
-		path: '/',
-		httpOnly: true,
-		sameSite: 'lax',
-		maxAge: 600,
-		secure: false
-	});
+	setOAuthFlowCookies(
+		cookies,
+		{ state, returnTo, action, providerProfileId },
+		verifier,
+		secure
+	);
 
 	const authUrl = buildGoogleAuthUrl({
 		state,

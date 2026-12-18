@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BrandIcon from '$lib/components/BrandIcon.svelte';
 	import type { VerificationOwnerStatus } from '$lib/server/modules/trust-and-safety/domain/verification-status';
 
 	let {
@@ -43,20 +44,11 @@
 	data-status={status}
 	role="status"
 >
-	<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-		{#if status === 'approved'}
-			<path
-				d="M9 12l2 2 4-4m5 2a9 9 0 11-18 0 9 9 0 0118 0z"
-				stroke="currentColor"
-				stroke-width="1.5"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-			/>
-		{:else}
-			<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5" />
-			<path d="M12 7v5l3 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-		{/if}
-	</svg>
+	<BrandIcon
+		name={status === 'approved' ? 'verified' : status === 'rejected' ? 'report' : 'duration'}
+		size={20}
+		class="status-icon"
+	/>
 	<span>{copy.text}</span>
 </div>
 
@@ -70,7 +62,7 @@
 		font-size: 0.9375rem;
 		line-height: 1.5;
 	}
-	.banner svg {
+	.banner :global(.status-icon) {
 		flex-shrink: 0;
 		margin-top: 2px;
 	}
@@ -79,19 +71,19 @@
 		background: var(--color-blush);
 		color: var(--color-ink);
 	}
-	.neutral svg,
-	.pending svg {
+	.neutral :global(.status-icon),
+	.pending :global(.status-icon) {
 		color: var(--color-peach-deep);
 	}
 	.approved {
 		background: var(--color-blush);
-		color: var(--color-pine);
-	}
-	.rejected {
-		background: #f6e2da;
 		color: var(--color-ink);
 	}
-	.rejected svg {
-		color: var(--color-peach-deep);
+	.rejected {
+		background: var(--color-error-surface);
+		color: var(--color-ink);
+	}
+	.rejected :global(.status-icon) {
+		color: var(--color-error);
 	}
 </style>

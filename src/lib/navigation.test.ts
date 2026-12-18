@@ -24,7 +24,7 @@ describe('navigationFor', () => {
 		['/privacy', null],
 		['/safety', null],
 		['/verify-email', null],
-		['/forgot-password', null]
+		['/forgot-password', 'account']
 	])('%s highlights %s', (pathname, current) => {
 		expect(navigationFor(pathname).current).toBe(current);
 	});
@@ -50,8 +50,16 @@ describe('navigationFor', () => {
 		expect(navigationFor('/messages/thread-1')).toMatchObject({
 			chrome: 'focus',
 			backHref: null,
-			hideTabs: true
+			hideTabs: true,
+			footerVariant: 'minimal'
 		});
+	});
+
+	it('uses a compact footer on account flows and minimal footer on focus screens', () => {
+		expect(navigationFor('/sign-in').footerVariant).toBe('compact');
+		expect(navigationFor('/profile').footerVariant).toBe('compact');
+		expect(navigationFor('/forgot-password').footerVariant).toBe('compact');
+		expect(navigationFor(`/messages/compose/${PROFILE}`).footerVariant).toBe('minimal');
 	});
 
 	it('leaves the admin console to its own chrome', () => {

@@ -1,67 +1,41 @@
-/** Meaningful hues from DESIGN.md frontmatter. Photography/decoration is out of scope. */
-export const DESIGN_COLOR_HEX = {
-	peach: '#E8794F',
-	peachDeep: '#B34625',
-	pine: '#2F5D50',
-	pineDeep: '#1E3A32',
-	blush: '#F6E4D8',
-	cream: '#FBF7F2',
-	paper: '#FFFCF9',
-	ink: '#2B2622',
-	stone: '#6E6459',
-	divider: '#C9BDAE',
-	peachDeepHover: '#9C3A1D',
-	error: '#A5432B'
-} as const;
+import tokens from '../styles/tokens.generated.json';
 
-export const INK_RGB = { r: 43, g: 38, b: 34 } as const;
-export const TERRACOTTA_RGB = { r: 179, g: 70, b: 37 } as const;
+/** RGB and contrast checks shared by design-token tests and browser assertions. */
+type Rgb = { r: number; g: number; b: number };
 
-export function parseCssRgb(css: string): { r: number; g: number; b: number } | null {
+function parseHex(value: string): Rgb {
+	const hex = Number.parseInt(value.slice(1), 16);
+	return { r: (hex >> 16) & 255, g: (hex >> 8) & 255, b: hex & 255 };
+}
+
+export function parseCssRgb(css: string): Rgb | null {
 	const match = css.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
-	if (!match) return null;
+	if (!match) return /^#[\da-f]{6}$/i.test(css) ? parseHex(css) : null;
 	return { r: Number(match[1]), g: Number(match[2]), b: Number(match[3]) };
 }
 
-function channelNear(
-	actual: { r: number; g: number; b: number },
-	expected: { r: number; g: number; b: number },
-	tolerance = 8
-): boolean {
-	return (
-		Math.abs(actual.r - expected.r) <= tolerance &&
-		Math.abs(actual.g - expected.g) <= tolerance &&
-		Math.abs(actual.b - expected.b) <= tolerance
-	);
+function linearize(channel: number): number {
+	const value = channel / 255;
+	return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 }
 
-export function isAchromaticShadowColor(css: string): boolean {
-	const rgb = parseCssRgb(css);
-	if (!rgb) return /rgba?\(\s*0\s*,\s*0\s*,\s*0/i.test(css);
-	const spread = Math.max(rgb.r, rgb.g, rgb.b) - Math.min(rgb.r, rgb.g, rgb.b);
-	return spread <= 6 && rgb.r + rgb.g + rgb.b < 60;
+function relativeLuminance(color: Rgb): number {
+	return 0.2126 * linearize(color.r) + 0.7152 * linearize(color.g) + 0.0722 * linearize(color.b);
 }
 
-export function isWarmOrInkShadow(boxShadow: string): boolean {
-	if (!boxShadow || boxShadow === 'none') return false;
-	if (isAchromaticShadowColor(boxShadow) && !/43,\s*38,\s*34|179,\s*70,\s*37/.test(boxShadow)) {
-		return false;
-	}
-	const samples = boxShadow.match(/rgba?\([^)]+\)/g) ?? [];
-	if (samples.length === 0) return false;
-	return samples.every((sample) => {
-		const rgb = parseCssRgb(sample);
-		if (!rgb) return false;
-		return (
-			channelNear(rgb, INK_RGB) ||
-			channelNear(rgb, TERRACOTTA_RGB) ||
-			channelNear(rgb, { r: 156, g: 58, b: 29 })
-		);
-	});
+export function contrastRatio(foreground: string, background: string): number {
+	const a = relativeLuminance(parseHex(foreground));
+	const b = relativeLuminance(parseHex(background));
+	return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
-export function isTerracottaFocusColor(css: string): boolean {
-	const rgb = parseCssRgb(css);
-	if (!rgb) return /179,\s*70,\s*37|#b34625/i.test(css);
-	return channelNear(rgb, TERRACOTTA_RGB, 12);
+export function isMulberryFocusColor(css: string): boolean {
+	const actual = parseCssRgb(css);
+	const expected = parseHex(tokens.colors['peach-deep']);
+	return actual?.r === expected.r && actual.g === expected.g && actual.b === expected.b;
+}
+
+export function isMulberryShadow(boxShadow: string): boolean {
+	const colors = boxShadow.match(/rgba?\([^)]+\)/g) ?? [];
+	return colors.length > 0 && colors.every(isMulberryFocusColor);
 }

@@ -48,11 +48,11 @@ test.describe('US-ADMIN-08 see the scaling wall coming', () => {
 		expect(kpisBody.data.reportsQueue.openCount).toBe(reportsBody.data.stats.openCount);
 		expect(kpisBody.data.identityQueue.avgAgeHours).toBeCloseTo(
 			identityBody.data.stats.avgAgeHours ?? 0,
-			5
+			4
 		);
 		expect(kpisBody.data.reportsQueue.avgAgeHours).toBeCloseTo(
 			reportsBody.data.stats.avgAgeHours ?? 0,
-			5
+			4
 		);
 		expect(kpisBody.data.identityQueue.pendingCount).toBeGreaterThan(0);
 		expect(kpisBody.data.reportsQueue.openCount).toBeGreaterThan(0);

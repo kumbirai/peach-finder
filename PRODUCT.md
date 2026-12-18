@@ -33,7 +33,7 @@ Reference lane: consumer wellness/hospitality (Airbnb's photo-forward trust, Cal
 1. **Trust is the product.** Every screen reinforces verification, real-time availability, and safety before anything else competes for attention.
 2. **Fast over feature-rich.** Search to message happens in seconds — no calendar, no unnecessary steps or fields, matching the no-booking-calendar constraint.
 3. **Photo-forward, human-first.** Real people, real rooms, generous whitespace. Never reduce a therapist to a data row.
-4. **Calm confidence, not corporate coldness.** Warm cream/paper neutrals with two meaningful hues only: Terracotta (action/availability) and Pine (trust/verification/presence). Explicitly not navy-and-gray SaaS, not white-and-teal clinical.
+4. **Calm confidence, not corporate coldness.** Peach Fold uses warm ivory and paper surfaces, Mulberry for actions and identity, and Leaf for live availability. Explicitly not navy-and-gray SaaS, not white-and-teal clinical.
 5. **Show, don't gate.** Availability and trust badges are visible at a glance in results, never hidden behind an extra click.
 
 ## Accessibility & Inclusion

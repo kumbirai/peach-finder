@@ -126,16 +126,22 @@ export {
 export { hasSignedInSince } from './infra/session-activity-read';
 export {
 	buildGoogleAuthUrl,
+	GOOGLE_OAUTH_AUTHORIZED_ORIGINS,
+	GOOGLE_OAUTH_CALLBACK_PATH,
+	googleOAuthRedirectUris,
 	googleRedirectUri,
 	isGoogleOAuthConfigured,
 	newOAuthState,
 	newPkceVerifier,
+	oauthCookieSecure,
 	oauthPkceCookieName,
 	oauthStateCookieName,
 	pkceChallenge,
+	setOAuthFlowCookies,
 	exchangeGoogleCode,
 	fetchGoogleUserInfo,
-	type GoogleUserInfo
+	type GoogleUserInfo,
+	type OAuthFlowCookiePayload
 } from './infra/oauth-google';
 import { randomBytes } from 'node:crypto';
 

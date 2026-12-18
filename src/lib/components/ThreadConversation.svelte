@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BrandIcon from '$lib/components/BrandIcon.svelte';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import Button from '$lib/components/Button.svelte';
@@ -328,8 +329,12 @@
 	<span class="thread-header__details">
 		<h1 class="thread-header__name">{counterpartName}</h1>
 		{#if counterpart.statusLabel}
-			<span class="thread-header__status label" data-testid="thread-counterpart-status">
-				{#if counterpart.availableNow}<span class="live-dot" aria-hidden="true"></span>{/if}
+			<span
+				class="thread-header__status label"
+				class:live={counterpart.availableNow}
+				data-testid="thread-counterpart-status"
+			>
+				{#if counterpart.availableNow}<BrandIcon name="available" size={17} />{/if}
 				{counterpart.statusLabel}
 			</span>
 		{/if}
@@ -339,15 +344,7 @@
 <div class="thread-head" data-thread-ready={threadReady ? 'true' : undefined}>
 	<header class="thread-header">
 		<a class="back" href={backHref} aria-label="Back to conversations">
-			<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-				<path
-					d="M15 5l-7 7 7 7"
-					stroke="currentColor"
-					stroke-width="2"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-				/>
-			</svg>
+			<BrandIcon name="back" size={22} />
 		</a>
 		{#if counterpart.profileHref}
 			<a class="thread-header__person" href={counterpart.profileHref}>
@@ -596,11 +593,8 @@
 		gap: 6px;
 		color: var(--color-stone);
 	}
-	.live-dot {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		background: var(--color-peach-deep);
+	.thread-header__status.live {
+		color: var(--color-pine);
 	}
 	.connection-notice {
 		margin: var(--space-sm) 0 0;

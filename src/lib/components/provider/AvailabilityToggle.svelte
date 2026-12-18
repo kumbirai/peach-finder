@@ -126,10 +126,10 @@
 	}}
 >
 	<div class="copy">
-		<h2 class="status-headline" id="availability-status-label">
+		<p class="status-headline" role="status" id="availability-status-label">
 			{#if live}<span class="live-dot" aria-hidden="true"></span>{/if}
 			{statusHeadline(live, warned)}
-		</h2>
+		</p>
 		<p class="body status-copy" id="availability-status-copy">
 			{statusCopy(live, warned, expiresAtLabel)}
 		</p>
@@ -210,12 +210,12 @@
 		width: 12px;
 		height: 12px;
 		border-radius: 50%;
-		background: var(--color-peach-deep);
+		background: var(--color-pine);
 		animation: pulse var(--motion-pulse-availability) var(--motion-ease-out-expo) infinite;
 	}
 	.error {
 		margin: 0;
-		color: var(--color-peach-deep);
+		color: var(--color-error);
 	}
 	/* One-thumb control for the provider's primary action (H-03). */
 	.availability-action {

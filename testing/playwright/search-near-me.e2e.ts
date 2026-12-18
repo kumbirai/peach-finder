@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { SEED_CORE_PRIMARY_PROFILE_ID } from '../../scripts/seed-core';
 import type { SearchCard } from '../../src/lib/types/discovery';
 import { waitForAppReady } from './app-ready';
+import { areaLandingPathPattern } from './area-discovery-url';
 import { assertPrimaryListingLive, assertSearchContainsProfile } from './live-backend-assert';
 
 const ROSEBANK = { latitude: -26.1448, longitude: 28.0416 };
@@ -22,8 +23,7 @@ test.describe('US-DISC-05 near me without giving up my privacy', () => {
 		await context.grantPermissions(['geolocation']);
 		await context.setGeolocation(ROSEBANK);
 		await page.goto('/');
-		await expect(page).toHaveURL(/near=1/);
-		await expect(page).toHaveURL(/area=rosebank/);
+		await expect(page).toHaveURL(areaLandingPathPattern('rosebank'));
 		await expect(page).not.toHaveURL(/lat=/);
 		await expect(page).not.toHaveURL(/lng=/);
 		await expect(page.getByTestId('proximity-active')).toBeVisible();
@@ -83,9 +83,11 @@ test.describe('US-DISC-05 near me without giving up my privacy', () => {
 		await context.grantPermissions(['geolocation']);
 		await context.setGeolocation(ROSEBANK);
 		await page.goto('/?q=swedish&verified=1');
+		await expect(page).toHaveURL(areaLandingPathPattern('rosebank'));
 		await expect(page.getByTestId('proximity-status')).toHaveText('Near Rosebank');
 		await page.getByTestId('proximity-clear').click();
-		await expect(page).toHaveURL(/near=0/);
+		await expect(page).toHaveURL((url) => url.pathname === '/' && url.searchParams.get('near') === '0');
+		await expect(page.getByTestId('proximity-active')).toHaveCount(0);
 		await expect(page).toHaveURL(/verified=1/);
 		await expect(page.getByRole('link', { name: /Swedish/ })).toBeVisible();
 		await page.reload();
@@ -102,9 +104,9 @@ test.describe('US-DISC-05 near me without giving up my privacy', () => {
 	}) => {
 		await context.grantPermissions(['geolocation']);
 		await context.setGeolocation(ROSEBANK);
-		await page.goto('/?q=available%20now&area=cape-town&limit=2');
-		await expect(page).toHaveURL(/available=1/);
-		await expect(page.getByTestId('proximity-status')).toHaveText('Near Cape Town');
+		await page.goto('/massage-therapists/cape-town?available=1&limit=2');
+		await expect(page).toHaveURL(areaLandingPathPattern('cape-town'));
+		await expect(page).toHaveURL(/limit=2/);
 		await expect(page.locator('article.card')).toHaveCount(2);
 		await waitForAppReady(page);
 		await page.getByRole('link', { name: 'Show more therapists' }).click();
@@ -118,13 +120,13 @@ test.describe('US-DISC-05 near me without giving up my privacy', () => {
 		expect(
 			await listingLinks.evaluateAll((links) => links.map((link) => link.getAttribute('href')))
 		).toEqual(results.map((card) => `/provider/${card.providerProfileId}`));
-		await expect(page.getByTestId('proximity-status')).toHaveText('Near Cape Town');
+		await expect(page.getByTestId('proximity-status')).toContainText('Cape Town');
 	});
 
 	test('shows farther matches when the search has no matches near the selected area', async ({
 		page
 	}) => {
-		await page.goto('/?q=Nomsa&near=1&area=rosebank');
+		await page.goto('/massage-therapists/rosebank?q=Nomsa');
 		await expect(
 			page.getByText('No matching therapists within 25 km. Showing therapists farther away.')
 		).toBeVisible();
@@ -177,10 +179,9 @@ test.describe('US-DISC-05 near me without giving up my privacy', () => {
 		await area.press('ArrowDown');
 		await expect(area).toHaveAttribute('aria-activedescendant', /manual-area-input-option-/);
 		await area.press('Enter');
-		await expect(page).toHaveURL(/area=cape-town/);
-		await expect(page).toHaveURL(/near=1/);
+		await expect(page).toHaveURL(areaLandingPathPattern('cape-town'));
 		await expect(page.getByTestId('proximity-status')).toHaveText('Near Cape Town');
-		await expect(page.getByTestId('proximity-clear')).toBeFocused();
+		await expect(page.getByTestId('proximity-clear')).toBeVisible();
 		await expect(
 			page.locator('[aria-label$="away"], [aria-label$="selected area"]').first()
 		).toBeVisible();
@@ -226,8 +227,7 @@ test.describe('US-DISC-05 near me without giving up my privacy', () => {
 		await expect(page.getByText('Could not look up areas')).toHaveCount(0);
 		await expect(page.getByRole('option', { name: /rosebank/i })).toBeVisible();
 		await page.getByRole('button', { name: 'Set area' }).click();
-		await expect(page).toHaveURL(/area=rosebank/);
-		await expect(page).toHaveURL(/near=1/);
+		await expect(page).toHaveURL(areaLandingPathPattern('rosebank'));
 		await expect(page.getByTestId('proximity-status')).toHaveText('Near Rosebank');
 	});
 

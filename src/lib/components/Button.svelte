@@ -130,7 +130,7 @@
 	}
 	.btn-secondary {
 		background: var(--color-paper);
-		color: var(--color-pine);
+		color: var(--color-ink);
 		border: 1px solid var(--color-stone);
 		padding: 13px 27px;
 	}
@@ -138,7 +138,7 @@
 		background: var(--color-blush);
 	}
 	.btn-secondary:focus-visible {
-		outline-color: var(--color-pine);
+		outline-color: var(--color-ink);
 	}
 	/* Ghost reads as a link-weight action aligned to the column edge, not stray text (M-06). */
 	.btn-ghost {

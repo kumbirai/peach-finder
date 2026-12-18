@@ -32,7 +32,7 @@ describe('provider-analytics-display', () => {
 		expect(sparklineMarkerX('2026-09-10', dates, 90)).toBeNull();
 		expect(chartAnnotationMarkerSymbol('went_available')).toBe('●');
 		expect(chartAnnotationMarkerSymbol('featured')).toBe('◆');
-		expect(chartAnnotationMarkerColor('went_available')).toBe('#B34625');
-		expect(chartAnnotationMarkerColor('featured')).toBe('#2F5D50');
+		expect(chartAnnotationMarkerColor('went_available')).toBe('var(--color-pine)');
+		expect(chartAnnotationMarkerColor('featured')).toBe('var(--color-ink)');
 	});
 });

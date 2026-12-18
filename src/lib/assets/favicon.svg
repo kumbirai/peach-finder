@@ -1,5 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Peach Finder">
-	<circle cx="32" cy="32" r="32" fill="#FBF7F2"/>
-	<circle cx="32" cy="34" r="18" fill="#B34625"/>
-	<ellipse cx="38" cy="18" rx="8" ry="6" fill="#2F5D50"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" role="img" aria-label="Peach Finder favicon" color="#F8F2E8"><rect width="16" height="16" rx="3" fill="#492739"/><g transform="translate(1 1) scale(.875)"><path d="M7.9 5.9c-1.8-1.6-4-1-5 .7C1 10 4 14.5 8 14.5c3.9 0 6.8-4.1 5.3-7.5-1-2.2-3.2-2.8-5.4-1.1-1.2 1.1-1.5 2.7-1.2 4.3-1.2-1.5-.7-3.1 1.2-4.3ZM8.6 4.4C8.6 2.2 10 1 12.1 1c-.3 1.9-1.7 3.2-3.5 3.4Z" fill="currentColor"/></g></svg>

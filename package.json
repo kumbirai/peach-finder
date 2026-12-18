@@ -31,6 +31,7 @@
 		"test:integration": "vitest run --config vitest.integration.config.ts",
 		"test:e2e": "npm test --prefix testing/playwright",
 		"test:e2e:smoke": "npm run test:smoke --prefix testing/playwright",
+		"test:e2e:area-landing": "npm run test:area-landing --prefix testing/playwright",
 		"test:seeding": "npm run test:seeding --prefix testing/playwright",
 		"test:seeding:verify": "npm run test:seeding:verify --prefix testing/playwright",
 		"test:seeding:full": "npm run test:seeding:full --prefix testing/playwright",

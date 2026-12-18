@@ -34,7 +34,7 @@
 		overflow: hidden;
 		border-radius: 50%;
 		background: var(--color-blush);
-		color: var(--color-pine);
+		color: var(--color-ink);
 	}
 	img {
 		width: 100%;
@@ -44,7 +44,7 @@
 	.initials {
 		font-family: var(--font-display-family);
 		font-size: calc(var(--avatar-size) * 0.4);
-		font-weight: 500;
+		font-weight: var(--font-display-weight);
 		line-height: 1;
 	}
 </style>

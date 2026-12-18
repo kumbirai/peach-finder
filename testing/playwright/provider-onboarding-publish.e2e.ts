@@ -155,12 +155,6 @@ test.describe('US-PONB-04 provider onboarding publish', () => {
 			`?q=${encodeURIComponent('Publish E2E')}`
 		);
 
-		await page.goto('/sign-in?flow=sign-in');
-		await page.locator('form[data-form-ready="true"]').waitFor();
-		await page.getByLabel('Email').fill(email);
-		await page.getByLabel('Password').fill(password);
-		await page.getByRole('button', { name: 'Sign in' }).click();
-		await expect(page).not.toHaveURL(/\/sign-in/, { timeout: 15_000 });
 		await page.goto('/provider/onboarding');
 		await expect(page.getByRole('heading', { name: 'Your profile is live' })).toBeVisible({
 			timeout: 20_000

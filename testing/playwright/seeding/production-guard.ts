@@ -1,6 +1,8 @@
+import { REGISTERED_DOMAIN } from '../../../src/lib/seo/site';
+
 export const SEEDING_URL_ENV = ['E2E_BASE_URL', 'PUBLIC_APP_ORIGIN'] as const;
 
-const PRODUCTION_APEX = new Set(['peachfinder.com', 'peach-finder.com']);
+const PRODUCTION_APEX = new Set([REGISTERED_DOMAIN]);
 
 export function isProductionHostname(hostname: string | undefined): boolean {
 	if (!hostname) return false;

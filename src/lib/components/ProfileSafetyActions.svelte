@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BrandIcon from '$lib/components/BrandIcon.svelte';
 	import Disclosure from '$lib/components/Disclosure.svelte';
 	import ProfileShareButton from '$lib/components/ProfileShareButton.svelte';
 
@@ -21,7 +22,9 @@
 	</span>
 	<Disclosure summary="Safety actions">
 		<div class="safety-links">
-			<a class="text-link safety-link" href={reportHref}>Report</a>
+			<a class="text-link safety-link" href={reportHref}>
+				<BrandIcon name="report" size={17} />Report
+			</a>
 			<a class="text-link safety-link" href={blockHref}>Block</a>
 		</div>
 	</Disclosure>
@@ -42,6 +45,7 @@
 	}
 	.safety-link {
 		display: inline-flex;
+		gap: var(--space-xs);
 		align-items: center;
 		min-height: 44px;
 	}

@@ -10,6 +10,7 @@ import {
 } from '../../scripts/seed-core';
 import { waitForAppReady } from './app-ready';
 import { signInAdminViaLoginForm } from './admin-session';
+import { completeSignInIfNeeded } from './sign-in-flow';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import {
 	SEED_VERIF_PENDING_NEW_CASE_ID,
@@ -27,11 +28,12 @@ async function tinyJpeg(label: string): Promise<Buffer> {
 }
 
 async function signInProvider(page: import('@playwright/test').Page) {
-	await page.goto('/sign-in?flow=sign-in&returnTo=/provider/dashboard');
-	await page.locator('form[data-form-ready="true"]').waitFor();
-	await page.getByLabel('Email').fill(SEED_DUAL_ROLE_EMAIL);
-	await page.getByLabel('Password').fill(SEED_DUAL_ROLE_PASSWORD);
-	await page.getByRole('button', { name: 'Sign in' }).click();
+	await completeSignInIfNeeded(
+		page,
+		SEED_DUAL_ROLE_EMAIL,
+		SEED_DUAL_ROLE_PASSWORD,
+		'/provider/dashboard'
+	);
 	await expect(page.getByRole('heading', { name: 'Your dashboard' })).toBeVisible({
 		timeout: 15_000
 	});
@@ -42,6 +44,11 @@ async function signInAdmin(page: import('@playwright/test').Page) {
 }
 
 test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(async ({ request }) => {
+	const reseed = await request.post('/api/dev/reseed-verification');
+	expect(reseed.ok(), await reseed.text()).toBeTruthy();
+});
 
 test.describe('US-VERIF-02 a human decides; the badge follows', () => {
 	test('TC-VERIF-02a: pending submissions never render the identity badge on profile or search', async ({
@@ -336,9 +343,13 @@ test.describe('US-VERIF-02 decision outcomes', () => {
 		};
 
 		if (statusBody.data.status === 'approved') {
-			throw new Error(
-				'dual-role fixture is already verified; seed-verification must reset badge state before TC-VERIF-02b'
-			);
+			const reseed = await request.post('/api/dev/reseed-verification');
+			expect(reseed.ok(), await reseed.text()).toBeTruthy();
+			await page.context().clearCookies();
+			await signInProvider(page);
+			const recovered = await page.request.get('/api/trust/verification/me');
+			expect(recovered.ok()).toBeTruthy();
+			statusBody = (await recovered.json()) as { data: { status: string; caseId?: string } };
 		}
 
 		if (statusBody.data.status !== 'pending') {
@@ -395,6 +406,7 @@ test.describe('US-VERIF-02 decision outcomes', () => {
 		expect(rejected.ok(), await rejected.text()).toBeTruthy();
 		await request.post('/api/dev/notification-dispatch');
 
+		await page.context().clearCookies();
 		await signInProvider(page);
 		const rejectedStatus = await page.request.get('/api/trust/verification/me');
 		expect(rejectedStatus.ok()).toBeTruthy();
@@ -456,6 +468,7 @@ test.describe('US-VERIF-02 decision outcomes', () => {
 		expect(approved.ok(), await approved.text()).toBeTruthy();
 		await request.post('/api/dev/notification-dispatch');
 
+		await page.context().clearCookies();
 		await signInProvider(page);
 		const approvedProfile = await page.request.get(
 			`/api/provider/profile/${SEED_DUAL_ROLE_PROFILE_ID}`

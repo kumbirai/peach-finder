@@ -1,4 +1,6 @@
 <script lang="ts">
+	import BrandMark from '$lib/components/BrandMark.svelte';
+	import BrandIcon from '$lib/components/BrandIcon.svelte';
 	import AvailabilityPill from '$lib/components/AvailabilityPill.svelte';
 	import Badge from '$lib/components/Badge.svelte';
 	import Button from '$lib/components/Button.svelte';
@@ -6,6 +8,17 @@
 	import Chip from '$lib/components/Chip.svelte';
 	import Input from '$lib/components/Input.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
+
+	const iconNames = [
+		'search',
+		'near-me',
+		'filters',
+		'available',
+		'verified',
+		'message',
+		'practice',
+		'report'
+	] as const;
 
 	let name = $state('');
 </script>
@@ -18,11 +31,28 @@
 	<h1 class="headline">Design-system primitives</h1>
 
 	<section>
+		<h2 class="title">Peach Fold</h2>
+		<div class="row">
+			<BrandMark alt="Peach Finder" />
+			<div class="reversed-mark"><BrandMark variant="reversed" alt="Peach Finder" /></div>
+			<BrandMark variant="symbol" width={40} />
+		</div>
+		<div class="row">
+			{#each iconNames as name (name)}
+				<span class="icon-sample"><BrandIcon {name} /><span class="label">{name}</span></span>
+			{/each}
+		</div>
+	</section>
+
+	<section>
 		<h2 class="title">Buttons</h2>
 		<div class="row">
 			<Button variant="primary">Send message</Button>
 			<Button variant="secondary">View gallery</Button>
 			<Button variant="ghost">Skip for now</Button>
+			<Button variant="danger">Remove</Button>
+			<Button variant="primary" loading>Sending…</Button>
+			<Button variant="secondary" disabled>Unavailable</Button>
 		</div>
 	</section>
 
@@ -81,6 +111,17 @@
 		padding: var(--space-xl) var(--space-md) 6rem;
 		display: grid;
 		gap: var(--space-xl);
+	}
+	.reversed-mark {
+		background: var(--color-ink);
+		padding: var(--space-md);
+		border-radius: var(--radius-md);
+	}
+	.icon-sample {
+		display: inline-grid;
+		justify-items: center;
+		gap: var(--space-xs);
+		padding: var(--space-xs);
 	}
 	.row {
 		display: flex;

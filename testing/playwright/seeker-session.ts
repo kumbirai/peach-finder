@@ -1,4 +1,5 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { completeSignInIfNeeded } from './sign-in-flow';
 
 export async function registerAndVerifySeeker(
 	page: Page,
@@ -55,14 +56,7 @@ export async function signInSeeker(
 	password: string,
 	returnTo = '/profile'
 ): Promise<void> {
-	await page.goto(`/sign-in?flow=sign-in&returnTo=${encodeURIComponent(returnTo)}`);
-	await page.locator('form[data-form-ready="true"]').waitFor();
-	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password').fill(password);
-	await page.getByRole('button', { name: 'Sign in' }).click();
-	await expect(page).toHaveURL(new RegExp(returnTo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), {
-		timeout: 15_000
-	});
+	await completeSignInIfNeeded(page, email, password, returnTo);
 }
 
 export async function signOutIfNeeded(page: Page): Promise<void> {

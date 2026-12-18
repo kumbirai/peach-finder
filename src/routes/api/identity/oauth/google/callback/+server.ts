@@ -6,15 +6,16 @@ import {
 	createSession,
 	findOAuthLink,
 	createOAuthUser,
-	SESSION_COOKIE,
-	SEEKER_IDLE_MS,
+	resolveCapabilities,
 	parseGatedAction,
 	oauthPkceCookieName,
 	oauthStateCookieName,
+	oauthCookieSecure,
 	oauthUnavailableSignInPath,
 	exchangeGoogleCode,
 	fetchGoogleUserInfo,
-	isGoogleOAuthConfigured
+	isGoogleOAuthConfigured,
+	setSessionCookie
 } from '$lib/server/modules/identity-and-access';
 import type { UserId } from '$lib/server/shared/ids';
 
@@ -113,18 +114,14 @@ export const GET: RequestHandler = async ({ url, cookies, request, getClientAddr
 		now
 	});
 
-	cookies.set(SESSION_COOKIE, token, {
-		path: '/',
-		httpOnly: true,
-		sameSite: 'lax',
-		maxAge: SEEKER_IDLE_MS / 1000,
-		secure: false
-	});
+	setSessionCookie(cookies, token, oauthCookieSecure(url));
 
+	const capabilities = await resolveCapabilities(db, userId);
 	const redirectTo = buildPostAuthRedirect({
 		returnTo: parsed.returnTo,
 		action: parseGatedAction(parsed.action || null),
-		providerProfileId: parsed.providerProfileId || null
+		providerProfileId: parsed.providerProfileId || null,
+		isProvider: capabilities.isProvider
 	});
 	redirect(303, redirectTo);
 };

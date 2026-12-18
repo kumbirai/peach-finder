@@ -1,11 +1,15 @@
 import { UUID_V7_RE } from '../../../shared/ids';
 import type { GatedAction } from './sign-in-intent';
 
+const PROVIDER_HOME = '/provider/dashboard';
+
 export function buildPostAuthRedirect(input: {
 	returnTo: string;
 	action: GatedAction | null;
 	providerProfileId: string | null;
 	messageDraft?: string | null;
+	/** When true and there is no gated action, `/` becomes the provider workspace. */
+	isProvider?: boolean;
 }): string {
 	if (input.action === 'message' && input.providerProfileId) {
 		return `/messages/compose/${encodeURIComponent(input.providerProfileId)}`;
@@ -23,7 +27,11 @@ export function buildPostAuthRedirect(input: {
 	) {
 		return `/provider/${input.providerProfileId}/block`;
 	}
-	return safeReturnPath(input.returnTo);
+	const destination = safeReturnPath(input.returnTo);
+	if (input.isProvider && !input.action && (destination === '/' || destination === '')) {
+		return PROVIDER_HOME;
+	}
+	return destination;
 }
 
 export function safeReturnPath(value: string): string {

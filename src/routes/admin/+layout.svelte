@@ -26,6 +26,10 @@
 	});
 </script>
 
+<svelte:head>
+	<meta name="robots" content="noindex, nofollow" />
+</svelte:head>
+
 {#if showConsoleChrome && !isError}
 	<AdminInkStrip />
 	<AdminNav />

@@ -8,6 +8,39 @@ import type { AppliedIntent } from '$lib/types/discovery';
 export const ENTERED_QUERY_PARAM = 'entered';
 const MAX_ENTERED_QUERY_LENGTH = 200;
 
+export function readDiscoverySearchParams(url: URL): SearchUrlState {
+	const q = url.searchParams.get('q') ?? '';
+	const verified = url.searchParams.get('verified') === '1';
+	const available = url.searchParams.get('available') === '1';
+	const langs = url.searchParams.getAll('lang');
+	const tags = url.searchParams.getAll('tag');
+	const minRating = parseOptionalFiniteNumber(url.searchParams.get('minRating'));
+	const minReviews = parseOptionalFiniteNumber(url.searchParams.get('minReviews'));
+	const priceMin = parseOptionalFiniteNumber(url.searchParams.get('priceMin'));
+	const priceMax = parseOptionalFiniteNumber(url.searchParams.get('priceMax'));
+	const proximity = url.searchParams.get('near');
+	const lat = parseOptionalCoord(url.searchParams.get('lat'), 90);
+	const lng = parseOptionalCoord(url.searchParams.get('lng'));
+	const areaSlug = url.searchParams.get('area')?.trim() || null;
+	return {
+		q,
+		verified,
+		available,
+		langs,
+		tags,
+		minRating,
+		minReviews,
+		priceMin,
+		priceMax,
+		near: proximity === '1',
+		nearDisabled: proximity === '0',
+		lat,
+		lng,
+		areaSlug,
+		enteredQuery: readEnteredQuery(url.searchParams)
+	};
+}
+
 export function readEnteredQuery(params: URLSearchParams): string | null {
 	const entered = params.get(ENTERED_QUERY_PARAM)?.trim();
 	return entered ? entered.slice(0, MAX_ENTERED_QUERY_LENGTH) : null;
@@ -108,6 +141,17 @@ export function removeIntentFromState(state: SearchUrlState, intentKey: string):
 			break;
 	}
 	return next;
+}
+
+export function homepageSearchHref(state: SearchUrlState): string {
+	const params = structuredQueryToParams(state);
+	const qs = params.toString();
+	return qs ? `/?${qs}` : '/';
+}
+
+/** Leave proximity browsing on the homepage so bookmarked filter URLs stay stable. */
+export function clearProximitySearchHref(state: SearchUrlState): string {
+	return homepageSearchHref(removeIntentFromState(state, 'near'));
 }
 
 export function hasResultFilters(state: SearchUrlState): boolean {

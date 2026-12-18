@@ -1,12 +1,18 @@
 <script lang="ts">
-	let {
-		title = 'peach·finder Admin',
-		showSignOut = true
-	}: { title?: string; showSignOut?: boolean } = $props();
+	import BrandMark from './BrandMark.svelte';
+
+	let { title, showSignOut = true }: { title?: string; showSignOut?: boolean } = $props();
 </script>
 
 <header class="strip" data-admin-ink-strip>
-	<a class="mark" href="/admin">{title}</a>
+	<a class="mark" href="/admin">
+		{#if title}
+			{title}
+		{:else}
+			<BrandMark variant="reversed" width={130} alt="Peach Finder" />
+			<span>Admin</span>
+		{/if}
+	</a>
 	{#if showSignOut}
 		<form method="POST" action="/api/identity/logout?returnTo=/admin/login">
 			<button type="submit" class="sign-out">Sign out</button>
@@ -35,6 +41,7 @@
 		min-height: 44px;
 		display: inline-flex;
 		align-items: center;
+		gap: var(--space-sm);
 	}
 	.mark:focus-visible {
 		outline: 2px solid var(--color-paper);

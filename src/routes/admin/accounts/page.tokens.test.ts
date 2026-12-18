@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 describe('US-ADMIN-05 account lookup page tokens', () => {
-	it('uses Terracotta focus ring on disclosure controls', () => {
+	it('uses Mulberry focus ring on disclosure controls', () => {
 		const source = readFileSync(
 			join(process.cwd(), 'src/routes/admin/accounts/+page.svelte'),
 			'utf8'

@@ -39,20 +39,35 @@ test.describe('US-VIEW-04 badges that explain themselves', () => {
 		await expect(page.getByTestId('profile-view')).toBeVisible({ timeout: 15_000 });
 		await waitForAppReady(page);
 		const verified = page.getByTestId('profile-trust-badges').getByTestId('trust-badge-verified');
-		await expect(verified).toHaveAttribute('href', SAFETY_PAGE_PATH);
+		await expect(verified).toHaveRole('button');
 
-		await verified.hover();
-		await expect(verified.locator('.explanation')).toBeVisible();
-		await expect(verified.locator('.explanation')).toHaveText(BADGE_EXPLANATIONS.verified);
+		await verified.focus();
+		await verified.press('Enter');
+		await expect(verified.locator('..').locator('.explanation')).toBeVisible();
+		await expect(verified.locator('..').locator('.explanation')).toContainText(
+			BADGE_EXPLANATIONS.verified
+		);
+		await verified.press('Tab');
+		const learnMore = verified.locator('..').getByRole('link', { name: 'Learn more' });
+		await expect(learnMore).toBeFocused();
+		await learnMore.press('Escape');
+		await expect(verified).toBeFocused();
+		await expect(verified).toHaveAttribute('aria-expanded', 'false');
 
 		const activeWeek = page.getByTestId('trust-badge-active-week');
-		await activeWeek.hover();
-		await expect(activeWeek.locator('.explanation')).toBeVisible();
-		await expect(activeWeek.locator('.explanation')).toHaveText(BADGE_EXPLANATIONS['active-week']);
+		await activeWeek.click();
+		await expect(activeWeek.locator('..').locator('.explanation')).toBeVisible();
+		await expect(activeWeek.locator('..').locator('.explanation')).toContainText(
+			BADGE_EXPLANATIONS['active-week']
+		);
 
 		await verified.click();
 		await expect(verified).toHaveAttribute('data-expanded', 'true', { timeout: 15_000 });
-		await verified.click();
+		await expect(verified.locator('..').locator('a.learn-more')).toHaveAttribute(
+			'href',
+			SAFETY_PAGE_PATH
+		);
+		await verified.locator('..').locator('a.learn-more').click();
 		await page.waitForURL(`**${SAFETY_PAGE_PATH}`);
 		await expect(page.getByTestId('safety-page')).toBeVisible();
 		await expect(page.getByTestId('safety-badge-meanings')).toContainText('Identity verified');

@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import tokens from '../../styles/tokens.generated.json';
 import { log } from './logger';
 import { parseSmtpSettings, type SmtpSettings } from './smtp-settings';
 
@@ -89,6 +90,17 @@ export function escapeHtml(value: string): string {
 		.replaceAll('"', '&quot;');
 }
 
+/** Inline styles keep the transactional template readable in email clients that strip CSS. */
+export function brandedEmailHtml(actionUrl: string, label: string, body?: string): string {
+	const { cream, paper, ink, divider } = tokens.colors;
+	const copy = body == null ? '' : `<p style="margin:0 0 20px">${escapeHtml(body)}</p>`;
+	return `<div style="background:${cream};color:${ink};padding:24px 12px;font:16px/1.5 Arial,sans-serif">
+<div style="max-width:520px;margin:auto;padding:24px;background:${paper};border:1px solid ${divider};border-radius:16px">
+<p style="margin:0 0 20px;font:30px/1 Georgia,serif">peach finder</p>
+${copy}<p style="margin:0"><a href="${escapeHtml(actionUrl)}" style="display:inline-block;padding:12px 20px;border-radius:24px;background:${ink};color:${paper};font-weight:bold;text-decoration:underline">${escapeHtml(label)}</a></p>
+</div></div>`;
+}
+
 export function notificationEmailHtml(body: string, actionUrl: string): string {
-	return `<p>${escapeHtml(body)}</p><p><a href="${escapeHtml(actionUrl)}">Open in Peach Finder</a></p>`;
+	return brandedEmailHtml(actionUrl, 'Open in Peach Finder', body);
 }

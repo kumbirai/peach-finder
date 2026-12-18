@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BrandIcon from '$lib/components/BrandIcon.svelte';
 	import {
 		BADGE_EXPLANATIONS,
 		BADGE_LABELS,
@@ -31,66 +32,63 @@
 	const explanation = $derived(isTrustBadgeKind(kind) ? BADGE_EXPLANATIONS[kind] : null);
 	const interactive = $derived(isTrustBadgeKind(kind) && !plain);
 
-	function onBadgePointerDown(event: PointerEvent) {
-		if (!expanded) {
-			event.preventDefault();
-		}
+	let trigger = $state<HTMLButtonElement>();
+
+	function toggle(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
+		expanded = !expanded;
+		if (expanded) event.currentTarget.focus({ preventScroll: true });
 	}
 
-	function onBadgeClick(event: MouseEvent) {
-		if (!expanded) {
-			event.preventDefault();
-			expanded = true;
-		}
-	}
-
-	function onBadgeBlur(event: FocusEvent) {
-		const next = event.relatedTarget as Node | null;
-		if (!next || !(event.currentTarget as HTMLElement).contains(next)) {
+	function closeOnLeave(event: FocusEvent & { currentTarget: HTMLSpanElement }) {
+		if (
+			!(event.relatedTarget instanceof Node) ||
+			!event.currentTarget.contains(event.relatedTarget)
+		) {
 			expanded = false;
 		}
 	}
+
+	function closeOnEscape(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || !expanded) return;
+		event.stopPropagation();
+		expanded = false;
+		trigger?.focus();
+	}
 </script>
 
+{#snippet glyph()}
+	{#if kind === 'verified'}
+		<BrandIcon name="verified" size={16} />
+	{:else if kind === 'active-week'}
+		<BrandIcon name="duration" size={16} />
+	{:else}
+		<span class="dot" aria-hidden="true"></span>
+	{/if}
+{/snippet}
+
 {#if interactive}
-	<a
-		href={SAFETY_PAGE_PATH}
-		class="badge badge-{kind} badge-interactive"
-		data-component="badge"
-		data-kind={kind}
-		data-testid="trust-badge-{kind}"
-		aria-describedby={tipId}
-		data-expanded={expanded ? 'true' : undefined}
-		aria-expanded={expanded}
-		onpointerdown={onBadgePointerDown}
-		onclick={onBadgeClick}
-		onblur={onBadgeBlur}
-	>
-		{#if kind === 'verified' || kind === 'active-week'}
-			<svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-				{#if kind === 'verified'}
-					<path
-						d="M9 12l2 2 4-4"
-						stroke="currentColor"
-						stroke-width="2.5"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-					/>
-					<circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.5" />
-				{:else}
-					<path
-						d="M3 12h4l2-7 4 14 2-7h6"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-					/>
-				{/if}
-			</svg>
-		{/if}
-		<span class="text">{text}</span>
-		<span id={tipId} class="explanation" role="tooltip">{explanation}</span>
-	</a>
+	<span class="badge-wrap" role="group" onfocusout={closeOnLeave}>
+		<button
+			type="button"
+			class="badge badge-{kind} badge-interactive"
+			data-component="badge"
+			data-kind={kind}
+			data-testid="trust-badge-{kind}"
+			data-expanded={expanded ? 'true' : undefined}
+			aria-controls={tipId}
+			aria-expanded={expanded}
+			bind:this={trigger}
+			onclick={toggle}
+			onkeydown={closeOnEscape}
+		>
+			{@render glyph()}
+			<span class="text">{text}</span>
+		</button>
+		<span id={tipId} class="explanation" hidden={!expanded}>
+			{explanation}
+			<a class="learn-more" href={SAFETY_PAGE_PATH} onkeydown={closeOnEscape}>Learn more</a>
+		</span>
+	</span>
 {:else}
 	<span
 		class="badge badge-{kind}"
@@ -98,7 +96,7 @@
 		data-kind={kind}
 		data-testid={isTrustBadgeKind(kind) ? `trust-badge-${kind}` : undefined}
 	>
-		<span class="dot" aria-hidden="true"></span>
+		{@render glyph()}
 		<span class="text">{text}</span>
 	</span>
 {/if}
@@ -117,11 +115,23 @@
 		padding: 4px 10px;
 		position: relative;
 	}
+	.badge-wrap {
+		position: relative;
+		display: inline-flex;
+		min-width: 0;
+	}
 	.badge-interactive {
+		border: none;
 		text-decoration: none;
 		min-height: 44px;
 		padding-inline: 12px;
 		cursor: pointer;
+	}
+	.learn-more {
+		display: inline-block;
+		margin-top: 6px;
+		color: var(--color-peach-deep);
+		font-weight: 600;
 	}
 	.badge-interactive:focus-visible {
 		outline: 2px solid var(--color-peach-deep);
@@ -129,16 +139,17 @@
 	}
 	/* One badge, two tones: verification is filled, activity is outlined (M-01). */
 	.badge-verified {
-		background: var(--color-pine);
+		background: var(--color-ink);
 		color: var(--color-paper);
 	}
 	.badge-active-week {
 		background: transparent;
-		color: var(--color-pine);
-		box-shadow: inset 0 0 0 1px var(--color-pine);
+		color: var(--color-stone);
+		box-shadow: inset 0 0 0 1px var(--color-stone);
 	}
 	.badge-available {
-		color: var(--color-peach-deep-hover);
+		color: var(--color-pine);
+		background: var(--color-availability-surface);
 	}
 	.dot {
 		width: 6px;
@@ -147,10 +158,10 @@
 		background: currentColor;
 	}
 	.explanation {
-		display: none;
+		display: block;
 		position: absolute;
 		left: 0;
-		top: calc(100% + 6px);
+		top: calc(100% + 4px);
 		z-index: 2;
 		min-width: min(18rem, 70vw);
 		max-width: 22rem;
@@ -166,10 +177,8 @@
 		line-height: 1.4;
 		white-space: normal;
 	}
-	.badge-interactive:hover .explanation,
-	.badge-interactive:focus-visible .explanation,
-	.badge-interactive[data-expanded='true'] .explanation {
-		display: block;
+	.explanation[hidden] {
+		display: none;
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.explanation {

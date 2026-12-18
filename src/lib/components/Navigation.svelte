@@ -2,6 +2,8 @@
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { NavigationConfig, NavSection } from '$lib/navigation';
+	import BrandIcon from './BrandIcon.svelte';
+	import BrandMark from './BrandMark.svelte';
 	import UnreadBadge from './UnreadBadge.svelte';
 
 	/** Rendered once by the root layout; pages never place their own (H-01). */
@@ -28,89 +30,60 @@
 	function isCurrent(section: NavSection): 'page' | undefined {
 		return config.current === section ? 'page' : undefined;
 	}
-</script>
 
-{#snippet icon(name: 'search' | 'messages' | 'provider' | 'list-practice' | 'account')}
-	<svg class="tab-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-		{#if name === 'search'}
-			<circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" />
-			<path d="M20 20L16.5 16.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-		{:else if name === 'messages'}
-			<path
-				d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
-				stroke="currentColor"
-				stroke-width="2"
-				stroke-linejoin="round"
-			/>
-		{:else if name === 'provider'}
-			<rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" stroke-width="2" />
-			<path
-				d="M8 15V9M12 15V7M16 15v-4"
-				stroke="currentColor"
-				stroke-width="2"
-				stroke-linecap="round"
-			/>
-		{:else if name === 'list-practice'}
-			<path
-				d="M4 20h16M6 16V8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8M9 12h6"
-				stroke="currentColor"
-				stroke-width="2"
-				stroke-linecap="round"
-			/>
-		{:else}
-			<circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="2" />
-			<path d="M4 20c0-4.4 3.6-7 8-7s8 2.6 8 7" stroke="currentColor" stroke-width="2" />
-		{/if}
-	</svg>
-{/snippet}
+	function linkAriaLabel(label: string, unread: number, kind: string): string | undefined {
+		if (unread <= 0) return undefined;
+		const noun = unread === 1 ? 'message' : 'messages';
+		return `${label}, ${unread} unread ${kind} ${noun}`;
+	}
+
+	const messagesAriaLabel = $derived(linkAriaLabel('Messages', seekerUnread, 'seeker'));
+	const dashboardAriaLabel = $derived(linkAriaLabel('Dashboard', providerUnread, 'practice'));
+</script>
 
 {#if config.chrome === 'app'}
 	<header class="mobile-header">
 		{#if config.backHref}
 			<a class="back" href={config.backHref} onclick={goBack} aria-label="Back">
-				<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-					<path
-						d="M15 5l-7 7 7 7"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-					/>
-				</svg>
+				<BrandIcon name="back" size={22} />
 			</a>
 		{/if}
-		<a class="wordmark title" href="/" aria-label="Peach Finder home">peach·finder</a>
+		<a class="wordmark" href="/" aria-label="Peach Finder home"><BrandMark width={146} alt="Peach Finder" /></a>
 	</header>
 {/if}
 
 <nav class="desktop-nav" aria-label="Primary">
-	<a class="wordmark title" href="/">peach·finder</a>
-	<a
-		class="top-link"
-		class:active={isCurrent('search')}
-		aria-current={isCurrent('search')}
-		href="/"
-	>
-		Search
-	</a>
+	<a class="wordmark" href="/" aria-label="Peach Finder home"><BrandMark width={164} alt="Peach Finder" /></a>
+	{#if !isCurrent('search')}
+		<a
+			class="top-link"
+			class:active={isCurrent('search')}
+			aria-current={isCurrent('search')}
+			href="/"
+		>
+			Search
+		</a>
+	{/if}
 	<a
 		class="top-link"
 		class:active={isCurrent('messages')}
 		aria-current={isCurrent('messages')}
+		aria-label={messagesAriaLabel}
 		href="/messages"
 	>
 		<span>Messages</span>
-		<UnreadBadge count={seekerUnread} label="unread seeker messages" />
+		<UnreadBadge count={seekerUnread} decorative />
 	</a>
 	{#if isProvider}
 		<a
 			class="top-link"
 			class:active={isCurrent('provider')}
 			aria-current={isCurrent('provider')}
+			aria-label={dashboardAriaLabel}
 			href="/provider/dashboard"
 		>
 			<span>Dashboard</span>
-			<UnreadBadge count={providerUnread} label="unread provider messages" />
+			<UnreadBadge count={providerUnread} decorative />
 		</a>
 	{/if}
 	{#if !signedIn}
@@ -136,18 +109,19 @@
 {#if !config.hideTabs}
 	<nav class="tabs" aria-label="Primary">
 		<a class="tab" class:active={isCurrent('search')} aria-current={isCurrent('search')} href="/">
-			<span class="tab-icon-wrap">{@render icon('search')}</span>
+			<span class="tab-icon-wrap"><BrandIcon name="search" size={22} /></span>
 			<span>Search</span>
 		</a>
 		<a
 			class="tab"
 			class:active={isCurrent('messages')}
 			aria-current={isCurrent('messages')}
+			aria-label={messagesAriaLabel}
 			href="/messages"
 		>
 			<span class="tab-icon-wrap">
-				{@render icon('messages')}
-				<UnreadBadge count={seekerUnread} label="unread seeker messages" variant="icon" />
+				<BrandIcon name="message" size={22} />
+				<UnreadBadge count={seekerUnread} variant="icon" decorative />
 			</span>
 			<span>Messages</span>
 		</a>
@@ -156,11 +130,12 @@
 				class="tab"
 				class:active={isCurrent('provider')}
 				aria-current={isCurrent('provider')}
+				aria-label={dashboardAriaLabel}
 				href="/provider/dashboard"
 			>
 				<span class="tab-icon-wrap">
-					{@render icon('provider')}
-					<UnreadBadge count={providerUnread} label="unread provider messages" variant="icon" />
+					<BrandIcon name="practice" size={22} />
+					<UnreadBadge count={providerUnread} variant="icon" decorative />
 				</span>
 				<span>Dashboard</span>
 			</a>
@@ -172,8 +147,8 @@
 				aria-current={isCurrent('list-practice')}
 				href="/provider/register"
 			>
-				<span class="tab-icon-wrap">{@render icon('list-practice')}</span>
-				<span>List practice</span>
+				<span class="tab-icon-wrap"><BrandIcon name="practice" size={22} /></span>
+				<span>List your practice</span>
 			</a>
 		{/if}
 		<a
@@ -182,7 +157,7 @@
 			aria-current={isCurrent('account')}
 			href={accountHref}
 		>
-			<span class="tab-icon-wrap">{@render icon('account')}</span>
+			<span class="tab-icon-wrap"><BrandIcon name="account" size={22} /></span>
 			<span>{accountLabel}</span>
 		</a>
 	</nav>
@@ -190,6 +165,10 @@
 
 <style>
 	.wordmark {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		min-width: 0;
 		color: var(--color-ink);
 		text-decoration: none;
 		white-space: nowrap;
@@ -222,6 +201,8 @@
 	}
 	.top-link.active {
 		color: var(--color-peach-deep);
+		text-decoration: underline;
+		text-underline-offset: 0.35em;
 	}
 	.account-link {
 		margin-left: auto;
@@ -247,7 +228,7 @@
 			top: 0;
 			z-index: 30;
 			display: grid;
-			grid-template-columns: 44px 1fr 44px;
+			grid-template-columns: 44px minmax(0, 1fr) 44px;
 			align-items: center;
 			height: var(--mobile-header-height);
 			padding: 0 var(--space-xs);
@@ -257,7 +238,6 @@
 		.mobile-header .wordmark {
 			grid-column: 2;
 			justify-self: center;
-			font-size: 1.125rem;
 		}
 		.back {
 			grid-column: 1;
@@ -292,10 +272,13 @@
 			letter-spacing: var(--font-label-letter-spacing);
 			text-align: center;
 			text-decoration: none;
-			white-space: nowrap;
+			min-width: 0;
+			overflow-wrap: anywhere;
 		}
 		.tab.active {
-			color: var(--color-peach-deep);
+			color: var(--color-ink);
+			background: var(--color-blush);
+			box-shadow: inset 0 2px var(--color-ink);
 		}
 		.tab-icon-wrap {
 			position: relative;

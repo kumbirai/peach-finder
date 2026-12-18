@@ -53,7 +53,7 @@ describe('playwright-env', () => {
 	it('keeps webServer port aligned with resolved E2E port', () => {
 		const port = resolveE2ePort('5199');
 		expect(buildWebServerCommand(port)).toBe(
-			`ALLOW_DEV_HELPERS=1 npm run dev -- --host 127.0.0.1 --port ${port}`
+			`ALLOW_DEV_HELPERS=1 npm run dev -- --host 127.0.0.1 --port ${port} --bypass-lock`
 		);
 		const prep = buildDatabasePrepCommand();
 		expect(prep).toContain('npm run db:migrate');

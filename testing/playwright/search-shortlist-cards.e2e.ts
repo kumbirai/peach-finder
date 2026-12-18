@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { SEED_VIEW_05_REVIEW_COUNT } from '../../scripts/seed-core';
 import { assertPrimaryListingLive } from './live-backend-assert';
 
-const AMARA_NEAR_ROSEBANK = '/?q=deep+tissue&near=1&area=rosebank';
+const AMARA_NEAR_ROSEBANK = '/massage-therapists/rosebank?q=deep+tissue';
 
 test.describe('US-DISC-08 cards I can shortlist from', () => {
 	test.use({ viewport: { width: 360, height: 800 } });
@@ -15,7 +15,7 @@ test.describe('US-DISC-08 cards I can shortlist from', () => {
 		await expect(amaraCard).toBeVisible({ timeout: 15_000 });
 
 		await expect(amaraCard.locator('.photo-wrap')).toBeVisible();
-		await expect(amaraCard.getByRole('heading', { level: 2, name: 'Amara T.' })).toBeVisible();
+		await expect(amaraCard.getByRole('heading', { level: 3, name: 'Amara T.' })).toBeVisible();
 		await expect(amaraCard.getByTestId('card-intro')).toContainText(/deep tissue/i);
 		await expect(amaraCard.getByText(/Available now/i)).toBeVisible();
 		await expect(amaraCard.getByText('Identity verified')).toBeVisible();

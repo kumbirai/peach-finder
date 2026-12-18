@@ -64,6 +64,39 @@ describe('buildPostAuthRedirect', () => {
 			})
 		).toBe('/profile');
 	});
+
+	it('sends providers to the dashboard when returnTo is the discovery home', () => {
+		expect(
+			buildPostAuthRedirect({
+				returnTo: '/',
+				action: null,
+				providerProfileId: null,
+				isProvider: true
+			})
+		).toBe('/provider/dashboard');
+	});
+
+	it('keeps an explicit provider returnTo over the default dashboard', () => {
+		expect(
+			buildPostAuthRedirect({
+				returnTo: '/provider/billing',
+				action: null,
+				providerProfileId: null,
+				isProvider: true
+			})
+		).toBe('/provider/billing');
+	});
+
+	it('does not override gated actions for providers', () => {
+		expect(
+			buildPostAuthRedirect({
+				returnTo: '/',
+				action: 'message',
+				providerProfileId: '01900000-0000-7000-8000-000000000101',
+				isProvider: true
+			})
+		).toBe('/messages/compose/01900000-0000-7000-8000-000000000101');
+	});
 });
 
 describe('oauth and verification return paths', () => {
