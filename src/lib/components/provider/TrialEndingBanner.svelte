@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Button from '$lib/components/Button.svelte';
+
 	let {
 		notification
 	}: {
@@ -16,12 +18,13 @@
 >
 	<p class="title label">{notification.title}</p>
 	<p class="body">{notification.body}</p>
+	<Button variant="primary" href="/provider/billing">Add payment details</Button>
 </aside>
 
 <style>
 	.trial-ending-banner {
 		display: grid;
-		gap: var(--space-xs);
+		gap: var(--space-sm);
 		background: var(--color-paper);
 		border-radius: var(--radius-lg);
 		padding: var(--space-lg);

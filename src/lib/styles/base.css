@@ -1,12 +1,25 @@
 /* Height of the slim mobile brand header; sticky page elements sit below it (H-02). */
 :root {
 	--mobile-header-height: 52px;
+	--mobile-tabs-clearance: calc(5.5rem + env(safe-area-inset-bottom, 0px));
 	--sticky-offset: 0px;
 }
 
 @media (max-width: 767px) {
 	:root {
 		--sticky-offset: var(--mobile-header-height);
+	}
+
+	html:has(.mobile-header) {
+		scroll-padding-block-start: calc(var(--mobile-header-height) + var(--space-sm));
+	}
+
+	html:has(.search-sticky) {
+		scroll-padding-block-start: calc(var(--mobile-header-height) + 4.75rem);
+	}
+
+	html:has(.tabs):not(:has(body[data-composer-focus='true'])) {
+		scroll-padding-block-end: var(--mobile-tabs-clearance);
 	}
 }
 

@@ -122,6 +122,13 @@
 	const essentialLabels = $derived(
 		categories.filter((category) => category.essential).map((category) => category.label)
 	);
+	const visibleChannelColumns = $derived(
+		CHANNEL_COLUMNS.filter((column) =>
+			optionalCategories.some((category) =>
+				category.channels.some((channel) => channel.id === column.id)
+			)
+		)
+	);
 </script>
 
 <section class="notifications" aria-labelledby="notifications-heading">
@@ -134,7 +141,7 @@
 			<thead>
 				<tr>
 					<th scope="col" class="update-column">Update</th>
-					{#each CHANNEL_COLUMNS as column (column.id)}
+					{#each visibleChannelColumns as column (column.id)}
 						<th scope="col" class="channel-column">{column.label}</th>
 					{/each}
 				</tr>
@@ -145,8 +152,25 @@
 						<th scope="row" class="category-cell">
 							<span class="category-label" id={`category-${category.id}`}>{category.label}</span>
 							<span class="category-description">{category.description}</span>
+							<div class="mobile-channel-row">
+								{#each category.channels as channel (channel.id)}
+									<div class="mobile-channel">
+										<span class="mobile-channel-label">{channel.label}</span>
+										<button
+											type="button"
+											class="toggle"
+											role="switch"
+											aria-checked={channel.enabled}
+											aria-label={`${category.label} by ${channel.label}`}
+											disabled={savingKey === toggleKey(category.id, channel.id)}
+											data-testid={`notif-toggle-mobile-${category.id}-${channel.id}`}
+											onclick={() => void handleToggle(category.id, channel.id)}
+										></button>
+									</div>
+								{/each}
+							</div>
 						</th>
-						{#each CHANNEL_COLUMNS as column (column.id)}
+						{#each visibleChannelColumns as column (column.id)}
 							{@const channel = category.channels.find((entry) => entry.id === column.id)}
 							<td class="channel-cell">
 								{#if channel}
@@ -265,6 +289,33 @@
 	.toggle:disabled {
 		cursor: wait;
 		opacity: 0.7;
+	}
+	.mobile-channel-row {
+		display: none;
+	}
+	@media (max-width: 480px) {
+		.matrix thead,
+		.channel-cell {
+			display: none;
+		}
+		.update-column {
+			width: 100%;
+		}
+		.mobile-channel-row {
+			display: grid;
+			gap: var(--space-sm);
+			margin-top: var(--space-sm);
+		}
+		.mobile-channel {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: var(--space-md);
+		}
+		.mobile-channel-label {
+			font-size: 0.875rem;
+			font-weight: 600;
+		}
 	}
 	.toggle::before {
 		content: '';

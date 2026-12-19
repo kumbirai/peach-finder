@@ -6,6 +6,8 @@ import type { AppliedIntent } from '$lib/types/discovery';
  * search that `q` is only the unparsed residue, used for ranking (B-01).
  */
 export const ENTERED_QUERY_PARAM = 'entered';
+/** Opens the manual area picker on the homepage discovery stack (PF-01). */
+export const PICK_AREA_PARAM = 'pickArea';
 const MAX_ENTERED_QUERY_LENGTH = 200;
 
 export function readDiscoverySearchParams(url: URL): SearchUrlState {
@@ -147,6 +149,26 @@ export function homepageSearchHref(state: SearchUrlState): string {
 	const params = structuredQueryToParams(state);
 	const qs = params.toString();
 	return qs ? `/?${qs}` : '/';
+}
+
+/** Clear proximity anchor only — preserves entered natural-language text and other filters (PF-01). */
+export function clearProximityFromState(state: SearchUrlState): SearchUrlState {
+	return {
+		...state,
+		near: false,
+		nearDisabled: true,
+		lat: null,
+		lng: null,
+		areaSlug: null
+	};
+}
+
+/** Keep filters and query text; clear only proximity/area and invite choosing a new area (PF-01). */
+export function searchAnotherAreaHref(state: SearchUrlState): string {
+	const params = structuredQueryToParams(clearProximityFromState(state));
+	params.set(PICK_AREA_PARAM, '1');
+	const qs = params.toString();
+	return `/?${qs}#discovery-search`;
 }
 
 /** Leave proximity browsing on the homepage so bookmarked filter URLs stay stable. */

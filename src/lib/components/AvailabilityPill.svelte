@@ -37,7 +37,7 @@
 		height: 6px;
 		border-radius: 50%;
 		background: var(--color-pine);
-		animation: pulse var(--motion-pulse-availability) var(--motion-ease-out-expo) infinite;
+		animation: pulse var(--motion-pulse-availability) var(--motion-ease-out-expo) 2;
 		flex-shrink: 0;
 	}
 	.text {

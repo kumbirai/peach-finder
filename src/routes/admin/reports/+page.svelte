@@ -21,7 +21,11 @@
 	import { visibleThreadMessages } from '$lib/admin/thread-evidence';
 	import { showAdminToast } from '$lib/admin/admin-toast';
 	import type { PublicProfile } from '$lib/types/profile';
-	import { reportsQueueClearHref, reportsQueuePageHref } from './queue-href';
+	import {
+		reportsQueuePageHref,
+		reportsQueueClearHref,
+		reportsQueueWithoutActHref
+	} from './queue-href';
 
 	let { data, form } = $props();
 
@@ -388,7 +392,7 @@
 													actionFor(item.reportId, allowed[0] ?? 'suspend')
 												)}
 											</Button>
-											<a href={`/admin/reports?act=${item.reportId}`}>Cancel</a>
+											<a href={reportsQueueWithoutActHref(data.filter, data.page)}>Cancel</a>
 										</div>
 									</form>
 									<form
@@ -547,7 +551,7 @@
 		display: flex;
 		justify-content: space-between;
 		gap: var(--space-md);
-		align-items: center;
+		align-items: flex-start;
 		padding: var(--space-md);
 		cursor: pointer;
 		list-style: none;
@@ -580,6 +584,22 @@
 		flex-direction: column;
 		gap: 2px;
 		flex: 1;
+		min-width: 0;
+	}
+	@media (max-width: 767px) {
+		.queue-row__summary {
+			flex-direction: column;
+			align-items: stretch;
+		}
+		.age {
+			width: 100%;
+			justify-content: space-between;
+			white-space: normal;
+			flex-wrap: wrap;
+		}
+		.summary-copy .meta {
+			line-height: 1.4;
+		}
 	}
 	.who {
 		font-weight: 700;
@@ -595,6 +615,12 @@
 		display: grid;
 		gap: var(--space-lg);
 		padding: 0 var(--space-md) var(--space-md);
+		min-width: 0;
+		max-width: 100%;
+	}
+	.case-body > * {
+		min-width: 0;
+		max-width: 100%;
 	}
 	@media (min-width: 960px) {
 		.case-body {
@@ -606,6 +632,9 @@
 		padding: var(--space-md);
 		border-left: 4px solid var(--color-peach-deep);
 		background: var(--color-blush);
+		max-width: 100%;
+		overflow-wrap: anywhere;
+		word-break: break-word;
 	}
 	blockquote p,
 	blockquote footer {

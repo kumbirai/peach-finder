@@ -16,6 +16,8 @@ import {
 	availabilityHistory
 } from '../src/lib/server/modules/provider-availability/infra/schema';
 import { ratingAggregate, reviews } from '../src/lib/server/modules/provider-reviews/infra/schema';
+import { recomputeRatingAggregate } from '../src/lib/server/modules/provider-reviews/infra/rating-aggregate';
+import { asId } from '../src/lib/server/shared/ids';
 import {
 	providerBadges,
 	badgeState
@@ -1210,6 +1212,15 @@ async function seedDualRoleUser(
 			createdAt: new Date('2026-08-20T12:00:00Z')
 		})
 		.onConflictDoNothing();
+
+	await db.transaction(async (tx) => {
+		await recomputeRatingAggregate(
+			tx,
+			asId<'ProviderProfileId'>(SEED_DUAL_ROLE_PROFILE_ID),
+			'seed-core-dual-review',
+			new Date()
+		);
+	});
 
 	// Idempotent restore so E2E re-runs can reset a deleted dual-role fixture.
 	await db

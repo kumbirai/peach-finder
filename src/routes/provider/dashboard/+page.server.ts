@@ -19,7 +19,10 @@ import {
 	markAvailabilityRenewalReadForOwner
 } from '$lib/server/modules/user-notifications';
 import { getOwnVerificationStatus } from '$lib/server/modules/trust-and-safety';
-import { getBillingStatusForOwner } from '$lib/server/modules/listing-billing';
+import {
+	getBillingStatusForOwner,
+	trialEndingDashboardNotification
+} from '$lib/server/modules/listing-billing';
 import { getDashboardForOwner, parseDashboardRange } from '$lib/server/modules/provider-analytics';
 import { getConfig } from '$lib/server/modules/platform-configuration';
 import { renewalPromptFor } from './renewal-prompt';
@@ -123,7 +126,12 @@ export async function load({ locals, url }) {
 		untaggedServiceTagIds: ownerProfile.services.flatMap((service) =>
 			service.missingSearchTag && service.matchedTagId ? [service.matchedTagId] : []
 		),
-		trialEndingNotification,
+		trialEndingNotification: trialEndingDashboardNotification(
+			billing?.state ?? null,
+			billing?.dashboard?.trialEndsAt ?? null,
+			trialEndingNotification,
+			new Date()
+		),
 		verification,
 		billing: billing?.dashboard ?? null,
 		billingState: billing?.state ?? null,

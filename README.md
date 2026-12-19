@@ -82,7 +82,7 @@ The `documentation/` directory is the canonical source for product and technical
 | `06-ui-ux-design/`                                       | Design system, tokens, and interactive prototype                                                                                                   | Living — prototype plus known-gaps list                                                                                                        |
 | `07-test-artifacts/`                                     | Test strategy, plan, story-level test cases, traceability matrix, and Playwright E2E designs                                                       | Written — strategy, plan, cases, traceability, and 11 live-stack-seeded Playwright designs; executable specs come later at implementation time |
 | `08-development-deliverable-documents/`                  | Per-story implementation blueprints (DDDs) bridging design to code, plus build-wave sequencing and the frontend design-system implementation guide | Written — 76 per-story DDDs across 14 epics, an index, and two foundation docs; documentation only, no application code                        |
-| `09-deployment-operational-documents/` (not yet created) | Deployment assets, provisioning, and operational runbooks                                                                                          | Not started                                                                                                                                    |
+| `09-deployment-operational-documents/`                     | Deployment assets, provisioning, and operational runbooks                                                                                          | Started — [`production-deploy-checklist.md`](documentation/09-deployment-operational-documents/production-deploy-checklist.md)                 |
 
 Start with these documents:
 
@@ -91,6 +91,7 @@ Start with these documents:
 3. [`documentation/04-solution-architecture/clean-code-guidelines-per-module.md`](documentation/04-solution-architecture/clean-code-guidelines-per-module.md) for implementation rules.
 4. [`documentation/05-low-level-design/00-foundations/lld-index.md`](documentation/05-low-level-design/00-foundations/lld-index.md) for the buildable design and recommended reading order.
 5. [`documentation/08-development-deliverable-documents/00-overview.md`](documentation/08-development-deliverable-documents/00-overview.md) for the per-story implementation blueprints and build-wave sequence.
+6. [`documentation/09-deployment-operational-documents/production-deploy-checklist.md`](documentation/09-deployment-operational-documents/production-deploy-checklist.md) before the first production release.
 
 ## Working in this repository
 

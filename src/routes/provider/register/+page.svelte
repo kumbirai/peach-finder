@@ -1,10 +1,12 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import { issueMessageFor, focusFirstFieldIssue } from '$lib/forms/field-issues';
 	import { recordJourneyEvent } from '$lib/journey-metrics';
 
 	import Button from '$lib/components/Button.svelte';
 	import Input from '$lib/components/Input.svelte';
 	import LegalConsentText from '$lib/components/LegalConsentText.svelte';
+	import { enhanceWhileSubmitting } from '$lib/forms/submit-pending';
 	import { enhance } from '$app/forms';
 
 	type FormValues = {
@@ -44,12 +46,20 @@
 	let resentOtpId = $state('');
 	let resendMessage = $state('');
 	let formReady = $state(false);
+	let submitting = $state(false);
 
 	const otpId = $derived(resentOtpId || form?.otpId || '');
 
 	onMount(() => {
 		formReady = true;
 		if (step === 'register') recordJourneyEvent({ event: 'registration_opened' });
+	});
+
+	$effect(() => {
+		if (step !== 'register' || !form?.issues?.length) return;
+		void tick().then(() =>
+			focusFirstFieldIssue(form.issues, (id) => document.getElementById(id)?.focus())
+		);
 	});
 
 	$effect(() => {
@@ -103,10 +113,18 @@
 			class="form"
 			method="POST"
 			action="?/register"
-			use:enhance
+			use:enhance={enhanceWhileSubmitting((value) => {
+				submitting = value;
+			})}
 			data-form-ready={formReady ? 'true' : undefined}
 		>
-			<Input id="displayName" name="displayName" label="Your name" bind:value={displayName} />
+			<Input
+				id="displayName"
+				name="displayName"
+				label="Your name"
+				bind:value={displayName}
+				error={issueMessageFor(form?.issues, 'displayName')}
+			/>
 			<Input
 				id="email"
 				name="email"
@@ -114,6 +132,7 @@
 				label="Email"
 				bind:value={email}
 				autocomplete="email"
+				error={issueMessageFor(form?.issues, 'email')}
 			/>
 			<Input
 				id="phone"
@@ -123,10 +142,20 @@
 				description="We will send a 6-digit code to verify this number."
 				bind:value={phone}
 				autocomplete="tel"
+				error={issueMessageFor(form?.issues, 'phone')}
 			/>
 			<div class="field">
 				<label class="label" for="areaId">General service area</label>
-				<select id="areaId" name="areaId" class="select" bind:value={areaId} required>
+				<select
+					id="areaId"
+					name="areaId"
+					class="select"
+					class:select--invalid={Boolean(issueMessageFor(form?.issues, 'areaId'))}
+					aria-invalid={issueMessageFor(form?.issues, 'areaId') ? 'true' : undefined}
+					aria-describedby={issueMessageFor(form?.issues, 'areaId') ? 'areaId-error' : undefined}
+					bind:value={areaId}
+					required
+				>
 					<option value="">Choose an area</option>
 					{#each data.areas as area (area.id)}
 						<option value={area.id}>{area.name}</option>
@@ -136,14 +165,22 @@
 					Only your general suburb or area is ever shown publicly. Your exact address is never
 					collected or stored — share precise directions yourself in messages when you choose.
 				</p>
+				{#if issueMessageFor(form?.issues, 'areaId')}
+					<p class="field-error label" id="areaId-error" role="alert">
+						{issueMessageFor(form?.issues, 'areaId')}
+					</p>
+				{/if}
 			</div>
 			<Input
 				id="password"
 				name="password"
 				type="password"
 				label="Password"
+				revealable
+				description="Use at least 8 characters with letters and numbers."
 				bind:value={password}
 				autocomplete="new-password"
+				error={issueMessageFor(form?.issues, 'password')}
 			/>
 			<label class="terms">
 				<input type="checkbox" name="acceptedTerms" bind:checked={acceptedTerms} required />
@@ -156,10 +193,19 @@
 					{/each}
 				</ul>
 			{/if}
-			<Button type="submit" variant="primary">Continue</Button>
+			<Button type="submit" variant="primary" loading={submitting}>
+				{submitting ? 'Continuing…' : 'Continue'}
+			</Button>
 		</form>
 	{:else}
-		<form class="form" method="POST" action="?/verify" use:enhance>
+		<form
+			class="form"
+			method="POST"
+			action="?/verify"
+			use:enhance={enhanceWhileSubmitting((value) => {
+				submitting = value;
+			})}
+		>
 			<p class="body summary">
 				Registering as <strong>{values.displayName}</strong>
 				{#if selectedAreaName}
@@ -191,7 +237,9 @@
 					{/each}
 				</ul>
 			{/if}
-			<Button type="submit" variant="primary">Verify and continue</Button>
+			<Button type="submit" variant="primary" loading={submitting}>
+				{submitting ? 'Verifying…' : 'Verify and continue'}
+			</Button>
 			<Button type="button" variant="secondary" onclick={resendOtp}>Resend code</Button>
 			{#if resendMessage}
 				<p class="banner label" role="status">{resendMessage}</p>
@@ -239,6 +287,13 @@
 	.select:focus-visible {
 		outline: 2px solid var(--color-peach-deep);
 		outline-offset: 2px;
+	}
+	.select--invalid {
+		border-color: var(--color-peach-deep);
+	}
+	.field-error {
+		color: var(--color-peach-deep);
+		margin: 0;
 	}
 	.terms {
 		display: flex;

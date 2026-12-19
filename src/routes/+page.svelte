@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AppliedFilterSummary from '$lib/components/AppliedFilterSummary.svelte';
 	import BrandIcon from '$lib/components/BrandIcon.svelte';
 	import BrandMark from '$lib/components/BrandMark.svelte';
 	import { browser } from '$app/env';
@@ -18,6 +19,7 @@
 		visibleDerivedIntents
 	} from '$lib/manual-filters';
 	import { DEVICE_AREA_HINTS, requestCurrentAreaSlug } from '$lib/discovery/device-area';
+	import { buildResultsSummary } from '$lib/discovery/results-summary';
 	import {
 		continuationForFingerprint,
 		type DiscoveryContinuation
@@ -40,6 +42,7 @@
 	import {
 		hasResultFilters,
 		removeIntentFromState,
+		searchAnotherAreaHref,
 		structuredQueryToParams,
 		type SearchUrlState
 	} from '$lib/search-url';
@@ -75,6 +78,8 @@
 			areaSlug: string | null;
 			proximityLabel: string | null;
 			localRadiusKm: number;
+			localMatchCount: number | null;
+			availableTotalCount: number | null;
 			pageLimit: number | null;
 			relaxation: RelaxationSuggestion | null;
 			seo: { origin: string };
@@ -225,9 +230,6 @@
 	const activeManualChips = $derived(
 		DISCOVERY_MANUAL_FILTER_CHIPS.filter((chip) => isManualFilterActive(chip, pageSearchState))
 	);
-	const summaryChipCount = $derived(
-		derivedSummaryIntents.length + activeManualChips.length + (data.available ? 1 : 0)
-	);
 	const orphanProximity = $derived(
 		!data.proximityLabel &&
 			(data.near || data.lat != null || data.lng != null || data.areaSlug != null)
@@ -257,13 +259,24 @@
 			data.lat == null &&
 			data.lng == null
 	);
-	const resultsSummary = $derived.by(() => {
-		const noun = data.totalCount === 1 ? 'therapist' : 'therapists';
-		const shown = Math.min(cards.length, data.totalCount);
-		const label = data.proximityLabel;
-		const scope = label ? ` ${label.charAt(0).toLowerCase()}${label.slice(1)}` : '';
-		return `Showing ${shown} of ${data.totalCount} ${noun}${scope}`;
-	});
+	const showingFartherFallback = $derived(
+		!data.continuationPage &&
+			data.localMatchCount === 0 &&
+			cards.some((card) => card.outsideLocalRadius)
+	);
+	const resultsSummary = $derived.by(() =>
+		buildResultsSummary({
+			totalCount: data.totalCount,
+			shownCount: Math.min(cards.length, data.totalCount),
+			proximityLabel: data.proximityLabel,
+			localMatchCount: data.localMatchCount,
+			localRadiusKm: data.localRadiusKm,
+			showingFartherFallback
+		})
+	);
+	const changeAreaHref = $derived(
+		data.proximityLabel ? searchAnotherAreaHref(pageSearchState) : null
+	);
 	$effect(() => {
 		if (!browser) return;
 		const fingerprint = stateFingerprint(pageSearchState);
@@ -404,10 +417,11 @@
 		{/if}
 	</section>
 
-	<div class="search-sticky">
+	<div class="search-sticky" id="discovery-search">
 		{#key data.enteredQuery ?? data.q}
 			<SearchBar
 				compact
+				compactVisibleHint="Services or availability"
 				value={data.enteredQuery ?? data.q}
 				filters={[...structuredQueryToParams({ ...pageSearchState, q: '', enteredQuery: null })]}
 				onSearch={submitSearch}
@@ -415,31 +429,24 @@
 		{/key}
 	</div>
 
-	{#if summaryChipCount > 0}
-		<div class="applied-filters" data-testid="applied-filter-summary" aria-label="Active filters">
-			{#each derivedSummaryIntents as intent (intent.key)}
-				<a class="applied-chip" href={intentHrefs[intent.key] ?? '/'}>
-					{intent.label}
-					<span class="sr-only">, remove filter</span>
-				</a>
-			{/each}
-			{#each activeManualChips as chip (manualFilterIntentKey(chip))}
-				<a class="applied-chip" href={manualFilterHrefs[manualFilterIntentKey(chip)] ?? '/'}>
-					{chip.label}
-					<span class="sr-only">, remove filter</span>
-				</a>
-			{/each}
-			{#if data.available}
-				<a class="applied-chip" href={availableToggleHref}>
-					Available now
-					<span class="sr-only">, remove filter</span>
-				</a>
-			{/if}
-			{#if summaryChipCount > 1}
-				<a class="applied-chip applied-chip--clear" href={resetFiltersHref}> Clear all </a>
-			{/if}
-		</div>
-	{/if}
+	<AppliedFilterSummary
+		items={[
+			...derivedSummaryIntents.map((intent) => ({
+				key: intent.key,
+				label: intent.label,
+				href: intentHrefs[intent.key] ?? '/'
+			})),
+			...activeManualChips.map((chip) => ({
+				key: manualFilterIntentKey(chip),
+				label: chip.label,
+				href: manualFilterHrefs[manualFilterIntentKey(chip)] ?? '/'
+			})),
+			...(data.available
+				? [{ key: 'availability', label: 'Available now', href: availableToggleHref }]
+				: [])
+		]}
+		clearHref={resetFiltersHref}
+	/>
 
 	<div class="search-options">
 		<NearMeControl
@@ -486,11 +493,19 @@
 		relaxation={data.relaxation}
 		proximityLabel={data.proximityLabel}
 		localRadiusKm={data.localRadiusKm}
+		localMatchCount={data.localMatchCount}
+		availableTotalCount={data.availableTotalCount}
+		searchAnotherAreaHref={changeAreaHref}
 		clearQueryHref={hrefForState({ ...pageSearchState, q: '' })}
 		clearEverythingHref="/"
 		{relaxationHref}
 		{visibleAppliedIntents}
 		{resultsSummary}
+		editSearchHref={
+			data.q.trim() || data.enteredQuery
+				? `${hrefForState(pageSearchState)}#discovery-search`
+				: null
+		}
 		{isHomepageBrowse}
 		{searching}
 		{loadingMore}
@@ -597,41 +612,6 @@
 		outline: 2px solid var(--color-peach-deep);
 		outline-offset: 2px;
 		border-radius: var(--radius-sm);
-	}
-	.applied-filters {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-sm);
-		align-items: center;
-	}
-	.applied-chip {
-		display: inline-flex;
-		align-items: center;
-		min-height: 36px;
-		padding: 6px 12px;
-		border-radius: var(--radius-pill);
-		background: var(--color-ink);
-		color: var(--color-paper);
-		font-family: var(--font-label-family);
-		font-size: 0.8125rem;
-		font-weight: 600;
-		text-decoration: none;
-	}
-	.applied-chip--clear {
-		background: var(--color-paper);
-		color: var(--color-ink);
-		border: 1px solid var(--color-divider);
-	}
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
-		border: 0;
 	}
 	@media (max-width: 767px) {
 		.page {

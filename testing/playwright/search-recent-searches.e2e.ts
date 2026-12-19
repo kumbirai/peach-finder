@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { SEED_CORE_PRIMARY_PROFILE_ID } from '../../scripts/seed-core';
 import { assertPrimaryListingLive, assertSearchContainsProfile } from './live-backend-assert';
+import { expectDiscoveryResultsSummary } from './discovery-results-summary';
 
 async function waitForRecentSearchCount(page: import('@playwright/test').Page, count: number) {
 	await page.waitForFunction((expected) => {
@@ -15,7 +16,7 @@ async function waitForRecentSearchCount(page: import('@playwright/test').Page, c
 test.describe('US-DISC-09 re-run my recent searches', () => {
 	test('TC-DISC-09a: recent search stored, re-runnable, clearable', async ({ page }) => {
 		await page.goto('/?q=massage%20therapist&verified=1');
-		await expect(page.getByText(/Showing \d+ of \d+ therapists?/i)).toBeVisible();
+		await expectDiscoveryResultsSummary(page);
 		await waitForRecentSearchCount(page, 1);
 
 		await page.goto('/');
@@ -34,7 +35,7 @@ test.describe('US-DISC-09 re-run my recent searches', () => {
 		await recentSection.getByTestId('recent-search-rerun').click();
 		await expect(page).toHaveURL(/q=massage(\+|%20)therapist/);
 		await expect(page).toHaveURL(/verified=1/);
-		await expect(page.getByText(/Showing \d+ of \d+ therapists?/i)).toBeVisible();
+		await expectDiscoveryResultsSummary(page);
 		await assertPrimaryListingLive(page.request);
 		await assertSearchContainsProfile(
 			page.request,

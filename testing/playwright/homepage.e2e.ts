@@ -1,6 +1,15 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import tokens from '../../src/lib/styles/tokens.generated.json' with { type: 'json' };
 import { waitForAppReady } from './app-ready';
+
+function hexToRgb(hex: string): string {
+	const value = hex.replace('#', '');
+	const r = Number.parseInt(value.slice(0, 2), 16);
+	const g = Number.parseInt(value.slice(2, 4), 16);
+	const b = Number.parseInt(value.slice(4, 6), 16);
+	return `rgb(${r}, ${g}, ${b})`;
+}
 import { assertPrimaryListingLive, assertSearchContainsProfile } from './live-backend-assert';
 import { showMoreUntil } from './show-more-until';
 
@@ -14,7 +23,7 @@ test.describe('homepage smoke', () => {
 			'Find a massage therapist, right now.'
 		);
 		const cream = await page.locator('body').evaluate((el) => getComputedStyle(el).backgroundColor);
-		expect(cream).toBe('rgb(251, 247, 242)');
+		expect(cream).toBe(hexToRgb(tokens.colors.cream));
 		await expect(page.locator('[data-admin-ink-strip]')).toHaveCount(0);
 		const html = await page.content();
 		expect(html).toContain('Find a massage therapist, right now');

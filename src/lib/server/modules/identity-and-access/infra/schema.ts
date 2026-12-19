@@ -92,7 +92,10 @@ export const passwordResetTokens = identitySchema.table(
 		tokenHash: text('token_hash').notNull().unique(),
 		createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 		expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'date' }).notNull(),
-		consumedAt: timestamp('consumed_at', { withTimezone: true, mode: 'date' })
+		consumedAt: timestamp('consumed_at', { withTimezone: true, mode: 'date' }),
+		recoveryReturnTo: text('recovery_return_to'),
+		recoveryAction: text('recovery_action'),
+		recoveryProviderProfileId: uuid('recovery_provider_profile_id')
 	},
 	(table) => [index('prt_user_idx').on(table.userId), index('prt_expiry_idx').on(table.expiresAt)]
 );

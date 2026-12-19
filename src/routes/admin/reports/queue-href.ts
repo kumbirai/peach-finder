@@ -19,3 +19,11 @@ export function reportsQueuePageHref(filter: ReportsQueueFilter, pageNumber: num
 export function reportsQueueClearHref(sort: ReportsQueueFilter['sort']): string {
 	return reportsQueuePageHref({ reason: null, sort, search: '' }, 1);
 }
+
+/** Leave the moderation picker while keeping queue filters (PF-16). */
+export function reportsQueueWithoutActHref(
+	filter: ReportsQueueFilter,
+	pageNumber: number
+): string {
+	return reportsQueuePageHref(filter, pageNumber);
+}

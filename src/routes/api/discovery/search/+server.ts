@@ -82,6 +82,10 @@ export const GET: RequestHandler = async ({ url, locals, cookies, getClientAddre
 		success(result.cards, {
 			nextCursor: result.nextCursor,
 			totalCount: result.totalCount,
+			...(result.localMatchCount != null ? { localMatchCount: result.localMatchCount } : {}),
+			...(result.availableTotalCount != null
+				? { availableTotalCount: result.availableTotalCount }
+				: {}),
 			appliedIntents: JSON.stringify(result.appliedIntents),
 			...(result.relaxation ? { relaxation: JSON.stringify(result.relaxation) } : {})
 		}),

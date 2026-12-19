@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { waitForAppReady } from './app-ready';
 
 test('Peach Fold publishes brand assets and share metadata', async ({ page, request }) => {
 	await page.goto('/');
@@ -52,4 +53,53 @@ test('admin login and not-found surfaces use the chosen brand', async ({ page })
 	await expect(
 		page.getByTestId('error-page').getByRole('link', { name: 'Search therapists' })
 	).toBeVisible();
+});
+
+for (const path of ['/', '/massage-therapists/pretoria']) {
+	test(`applied filters on ${path} have a shared removal control`, async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 800 });
+		await page.goto(`${path}?verified=1`);
+		const chip = page.getByTestId('applied-filter-summary').getByRole('link', {
+			name: 'Verified only, remove filter'
+		});
+		await expect(chip).toBeVisible();
+		await expect(chip).toHaveText('Verified only');
+		expect((await chip.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+		await chip.click();
+		await expect(page.getByTestId('applied-filter-summary')).toHaveCount(0);
+	});
+}
+
+test('a trust explanation fits at 320px and returns keyboard focus', async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 800 });
+	await page.goto('/massage-therapists/pretoria');
+	await waitForAppReady(page);
+	const badge = page.getByRole('button', { name: 'Identity verified' }).first();
+	await badge.focus();
+	await badge.press('Enter');
+	await expect(badge).toHaveAttribute('aria-expanded', 'true');
+	const explanation = page.locator(`[id="${await badge.getAttribute('aria-controls')}"]`);
+	await expect(explanation.getByRole('link', { name: 'Learn more' })).toBeVisible();
+	expect(
+		await explanation.evaluate((element) => element.getBoundingClientRect().right)
+	).toBeLessThanOrEqual(320);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+	await badge.press('Tab');
+	await expect(explanation.getByRole('link', { name: 'Learn more' })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(explanation).toBeHidden();
+	await expect(badge).toBeFocused();
+});
+
+test('the mobile navigation leaves the focused sign-up link visible', async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 650 });
+	await page.goto('/sign-in');
+	await waitForAppReady(page);
+	const signUp = page.getByRole('link', { name: 'Create account', exact: true });
+	await page.getByRole('link', { name: 'Forgot password?' }).focus();
+	await page.keyboard.press('Tab');
+	await expect(signUp).toBeFocused();
+	const link = await signUp.boundingBox();
+	const tabs = await page.locator('nav.tabs').boundingBox();
+	expect(link && tabs && link.y + link.height <= tabs.y).toBe(true);
 });

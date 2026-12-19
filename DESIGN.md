@@ -161,6 +161,7 @@ Mostly flat with tonal layering: surfaces separate from each other by moving one
 - **Secondary:** Warm Paper background, Mulberry text, 1px Muted Mulberry border, same shape and padding as primary.
 - **Ghost:** transparent background, Mulberry text at link weight with no horizontal padding, so it aligns with the column edge; underline on hover. Used for tertiary actions ("Back", "Load earlier messages").
 - **Disabled (all variants):** no fill, Muted Mulberry text and a divider-coloured outline, so a disabled action never reads as a pale primary.
+- **Pending:** use the shared button loading state and a verb such as “Signing in…” or “Sending…”. Prevent repeat submission until the request resolves, then announce the result.
 - **Text links:** `.text-link` (Mulberry, 600, underline on hover) for inline navigation; `.back-link` ("← Back to dashboard") sits above a page title, flush with the column. Never ship browser-default blue links.
 - **Hover/Focus:** background shifts to `#351A2A` (primary) with Lift-hover shadow; a 2px Mulberry focus ring on keyboard focus, offset 2px, never removed.
 
@@ -184,6 +185,11 @@ Mostly flat with tonal layering: surfaces separate from each other by moving one
 ### Badges
 One badge component in two tones: verification is Mulberry-filled, activity ("Active this week") is outlined. The status pill on a card is reserved for the positive "Available now"; unavailable cards show a quiet activity signal instead of "Not available".
 
+Status text aligns with the card's content inset. Interactive badges have a 44px minimum target and an explanation that stays within the viewport. Escape closes the explanation and returns focus to its trigger. The explanation link has its own 44px minimum target.
+
+### Applied search filters
+Home and area search use the same removable chips. Each chip has a visible label and close icon, a 44px minimum target, and a screen-reader suffix that explains the removal action. Show the outlined “Clear all” action when at least two filters are active.
+
 ### Disclosure
 Show/hide sections use the shared `Disclosure` (chevron that rotates, 44px hit area, motion off under `prefers-reduced-motion`), never an unstyled native `details` marker.
 
@@ -197,12 +203,14 @@ The primary lockup pairs the folded peach with the lowercase wordmark. Use the r
 Interface icons share a 24 × 24 grid and 1.75 px rounded strokes. Use a 20–24 px icon with a visible label for core navigation and actions. The icon sprite and wordmarks live in `src/lib/assets/peach-fold/`. The manifest, app icons, and social image live in `static/`. The default social card gives way to the therapist’s photo when a profile has one.
 
 ### Navigation
+- **Unread messages:** keep the visible destination label short. Show the count in the icon badge on mobile and announce the full unread count in the link's accessible name.
+- **Sticky chrome:** reserve scroll clearance below sticky headers and above fixed tabs. Check that Tab and Shift+Tab keep content links and buttons visible on narrow screens.
 - **One instance:** navigation is rendered once by the root layout; the active destination comes from the URL (`$lib/navigation`). Pages never place their own navigation or force a variant.
 - **Mobile (primary surface):** a slim sticky brand header (Peach Fold wordmark centred, back chevron on detail pages) and a bottom tab bar, Warm Paper background: Search, Messages, Dashboard (providers), List practice (signed out), and Account — shown as "Sign in" when signed out. Favorites is **not** a V1 feature (no FRS requirement). Active tab: Mulberry icon + Label text; inactive: Muted Mulberry icon + Label text. Always icon + label together, never icon-only. Unread counts sit top-right of the icon, capped at "9+". The tab bar steps aside where a page owns the bottom edge (a conversation's composer, a profile's contact bar).
 - **Desktop:** left-aligned top bar, Warm Ivory background, logo left, destinations, Account (or Sign in) right. Sign out lives on the Account page, not in primary navigation. No sidebar; this product is not a dashboard-density tool.
 
 ### Signature Component: Availability Pill
-A small pill combining a 6px Leaf dot (with a slow 2s pulse animation, disabled under `prefers-reduced-motion`) and the Label-weight text "Available now" (never a "back in N min" or other forward-looking prediction — FR-AVAIL-08). Appears top-left of every therapist photo, in cards and on the profile page, so real-time status is visible before anything else on the card.
+A small pill combining a 6px Leaf dot and the Label-weight text "Available now". The dot pulses twice on entry and stays still under `prefers-reduced-motion`. Place the pill at the top left of the photo on cards and profiles when the therapist is available. Keep the wording tied to the current status (FR-AVAIL-08).
 
 ## 6. Do's and Don'ts
 

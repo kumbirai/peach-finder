@@ -95,10 +95,9 @@ test.describe('US-ACC-03 stay signed in, sign out anywhere', () => {
 		await signInSeeker(page, email, 'newpassword123');
 
 		await page.goto(`/reset-password?token=${data.token}`);
-		await page.getByLabel('New password').fill('anotherpass123');
-		await page.getByLabel('Confirm password').fill('anotherpass123');
-		await page.getByRole('button', { name: 'Update password' }).click();
 		await expect(page.getByText(/invalid or has expired/i)).toBeVisible();
+		await expect(page.getByLabel('New password')).toHaveCount(0);
+		await expect(page.getByRole('link', { name: 'Request a new link' })).toBeVisible();
 	});
 
 	test('TC-ACC-03d: password change revokes other sessions', async ({ browser, request }) => {

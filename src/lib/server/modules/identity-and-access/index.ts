@@ -33,6 +33,12 @@ export {
 	verificationReturnPath
 } from './domain/post-auth-redirect';
 export {
+	parsePasswordRecoveryContext,
+	passwordRecoveryQuery,
+	signInAfterResetHref,
+	type PasswordRecoveryContext
+} from './domain/password-recovery-context';
+export {
 	getDisplayIdentity,
 	getContactPhone,
 	getSelfAccountSummary,
@@ -71,6 +77,12 @@ export {
 	type RegisterSeekerInput,
 	type LoginPasswordResult
 } from './infra/auth-commands';
+export {
+	inspectPasswordResetToken,
+	passwordResetTokenTerminalMessage,
+	isPasswordResetTokenTerminal
+} from './infra/password-reset-token-inspect';
+export type { PasswordResetTokenState } from './domain/password-reset-token-state';
 export {
 	verifyAdminPassword,
 	completeAdminLogin,
@@ -125,24 +137,46 @@ export {
 } from './infra/session-commands';
 export { hasSignedInSince } from './infra/session-activity-read';
 export {
-	buildGoogleAuthUrl,
-	GOOGLE_OAUTH_AUTHORIZED_ORIGINS,
-	GOOGLE_OAUTH_CALLBACK_PATH,
-	googleOAuthRedirectUris,
-	googleRedirectUri,
-	isGoogleOAuthConfigured,
-	newOAuthState,
-	newPkceVerifier,
 	oauthCookieSecure,
 	oauthPkceCookieName,
 	oauthStateCookieName,
+	newOAuthState,
+	newPkceVerifier,
 	pkceChallenge,
 	setOAuthFlowCookies,
+	type OAuthFlowCookiePayload
+} from './infra/oauth-flow';
+export {
+	buildGoogleAuthUrl,
+	GOOGLE_OAUTH_CALLBACK_PATH,
+	googleOAuthAuthorizedOrigins,
+	googleOAuthRedirectUris,
+	googleRedirectUri,
+	isGoogleOAuthConfigured,
 	exchangeGoogleCode,
 	fetchGoogleUserInfo,
-	type GoogleUserInfo,
-	type OAuthFlowCookiePayload
+	type GoogleUserInfo
 } from './infra/oauth-google';
+export {
+	buildAppleAuthUrl,
+	APPLE_OAUTH_CALLBACK_PATH,
+	appleOAuthDomains,
+	appleOAuthReturnUrls,
+	appleRedirectUri,
+	isAppleOAuthConfigured,
+	exchangeAppleCode,
+	parseAppleIdToken,
+	appleDisplayName,
+	appleEmailVerified,
+	buildAppleClientSecret,
+	type AppleFirstSignInUser,
+	type AppleIdTokenClaims
+} from './infra/oauth-apple';
+export {
+	completeOAuthSignIn,
+	oauthFailureRedirect,
+	signInFromStoredOauthState
+} from './infra/oauth-callback-handler';
 import { randomBytes } from 'node:crypto';
 
 export const ANON_COOKIE = 'pf_anon';

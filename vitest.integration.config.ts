@@ -10,6 +10,7 @@ export default defineConfig({
 	test: {
 		expect: { requireAssertions: true },
 		environment: 'node',
+		setupFiles: ['src/lib/server/db/integration-test-setup.ts'],
 		include: ['src/**/*.integration.test.ts'],
 		testTimeout: 180_000,
 		hookTimeout: 180_000,

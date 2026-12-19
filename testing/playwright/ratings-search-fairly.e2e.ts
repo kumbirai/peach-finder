@@ -5,6 +5,7 @@ import {
 	SEED_CORE_ZERO_REVIEW_PROFILE_ID
 } from '../../scripts/seed-core';
 import { assertPrimaryListingLive } from './live-backend-assert';
+import { expectDiscoveryResultsSummary } from './discovery-results-summary';
 
 test.describe('US-REV-04 ratings I can search by, fairly', () => {
 	test('TC-REV-04a: highly rated query applies configured threshold to results', async ({
@@ -13,7 +14,7 @@ test.describe('US-REV-04 ratings I can search by, fairly', () => {
 		await page.goto(`/?q=${encodeURIComponent('Highly rated massage therapist')}`);
 		await expect(page).toHaveURL(/minRating=4\.5/);
 		await expect(page).toHaveURL(/minReviews=3/);
-		await expect(page.getByText(/Showing \d+ of \d+ therapists?/i)).toBeVisible();
+		await expectDiscoveryResultsSummary(page);
 		const highlyRatedChip = page.getByRole('link', {
 			name: /Highly rated \(4\.5\+, 3 reviews\).*remove filter/i
 		});

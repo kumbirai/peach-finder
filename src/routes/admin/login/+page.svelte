@@ -203,6 +203,7 @@
 	.page {
 		min-height: calc(100vh - 4rem);
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		place-items: center;
 		padding: var(--space-xl) var(--space-lg);
 	}
@@ -238,6 +239,7 @@
 	.setup-qr {
 		display: block;
 		width: 11rem;
+		max-width: 100%;
 		height: auto;
 	}
 

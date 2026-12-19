@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Button from '$lib/components/Button.svelte';
 	import Input from '$lib/components/Input.svelte';
+	import { enhanceWhileSubmitting } from '$lib/forms/submit-pending';
 	import { enhance } from '$app/forms';
 	import { tick } from 'svelte';
 
@@ -8,7 +9,11 @@
 		data,
 		form
 	}: {
-		data: { token: string };
+		data: {
+			token: string;
+			tokenState: string;
+			tokenMessage: string | null;
+		};
 		form?: {
 			message?: string;
 			token?: string;
@@ -18,7 +23,16 @@
 
 	let newPassword = $state('');
 	let confirmPassword = $state('');
+	let submitting = $state(false);
 	const token = $derived(form?.token ?? data.token);
+	const showTerminal = $derived(
+		data.tokenState !== 'ready' || Boolean(form?.message && !form.issues?.length)
+	);
+	const terminalMessage = $derived(
+		form?.message && !form.issues?.length
+			? form.message
+			: (data.tokenMessage ?? 'This reset link is invalid or has expired.')
+	);
 
 	function issueFor(path: string): string {
 		return form?.issues?.find((issue) => issue.path === path)?.message ?? '';
@@ -26,7 +40,7 @@
 
 	$effect(() => {
 		const first = form?.issues?.[0];
-		if (!first) return;
+		if (!first || showTerminal) return;
 		void tick().then(() => document.getElementById(first.path)?.focus());
 	});
 </script>
@@ -36,19 +50,22 @@
 </svelte:head>
 
 <main class="page">
-	<h1 class="display">Choose a new password</h1>
-	<p class="body intro">Use at least 8 characters with letters and numbers.</p>
+	<h1 class="display">
+		{showTerminal ? 'This reset link is no longer usable' : 'Choose a new password'}
+	</h1>
 
-	{#if !token}
-		<p class="error label" role="alert">This reset link is missing or invalid.</p>
+	{#if showTerminal}
+		<p class="error label" role="alert">{terminalMessage}</p>
 		<Button href="/forgot-password" variant="primary">Request a new link</Button>
 	{:else}
-		{#if form?.message && !form.issues?.length}
-			<p class="error label" role="alert">{form.message}</p>
-			<Button href="/forgot-password" variant="secondary">Request a new link</Button>
-		{/if}
-
-		<form class="form" method="POST" use:enhance>
+		<p class="body intro">Use at least 8 characters with letters and numbers.</p>
+		<form
+			class="form"
+			method="POST"
+			use:enhance={enhanceWhileSubmitting((value) => {
+				submitting = value;
+			})}
+		>
 			<input type="hidden" name="token" value={token} />
 			<Input
 				id="newPassword"
@@ -68,7 +85,9 @@
 				autocomplete="new-password"
 				error={issueFor('confirmPassword')}
 			/>
-			<Button type="submit" variant="primary">Update password</Button>
+			<Button type="submit" variant="primary" loading={submitting}>
+				{submitting ? 'Updating…' : 'Update password'}
+			</Button>
 		</form>
 	{/if}
 </main>

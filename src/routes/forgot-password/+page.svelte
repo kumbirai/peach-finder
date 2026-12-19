@@ -1,11 +1,21 @@
 <script lang="ts">
 	import Button from '$lib/components/Button.svelte';
 	import Input from '$lib/components/Input.svelte';
+	import { enhanceWhileSubmitting } from '$lib/forms/submit-pending';
 	import { enhance } from '$app/forms';
 
 	let {
+		data,
 		form
 	}: {
+		data: {
+			recovery: {
+				returnTo: string;
+				action: string | null;
+				providerProfileId: string | null;
+			};
+			recoveryQuery: string;
+		};
 		form?: {
 			message?: string;
 			requested?: boolean;
@@ -14,6 +24,17 @@
 	} = $props();
 
 	let email = $state('');
+	let submitting = $state(false);
+
+	function issueFor(path: string): string {
+		return form?.issues?.find((issue) => issue.path === path)?.message ?? '';
+	}
+
+	$effect(() => {
+		if (!form?.issues?.length) return;
+		const emailIssue = form.issues.find((issue) => issue.path === 'email');
+		if (emailIssue) document.getElementById('email')?.focus();
+	});
 </script>
 
 <svelte:head>
@@ -37,13 +58,36 @@
 		<p class="error label" role="alert">{form.message}</p>
 	{/if}
 
-	<form class="form" method="POST" use:enhance>
-		<Input id="email" name="email" type="email" label="Email" bind:value={email} />
-		<Button type="submit" variant="primary">Send reset link</Button>
+	<form
+		class="form"
+		method="POST"
+		use:enhance={enhanceWhileSubmitting((value) => {
+			submitting = value;
+		})}
+	>
+		<input type="hidden" name="returnTo" value={data.recovery.returnTo} />
+		{#if data.recovery.action}
+			<input type="hidden" name="action" value={data.recovery.action} />
+		{/if}
+		{#if data.recovery.providerProfileId}
+			<input type="hidden" name="providerProfileId" value={data.recovery.providerProfileId} />
+		{/if}
+		<Input
+			id="email"
+			name="email"
+			type="email"
+			label="Email"
+			required
+			bind:value={email}
+			error={issueFor('email')}
+		/>
+		<Button type="submit" variant="primary" loading={submitting}>
+			{submitting ? 'Sending…' : 'Send reset link'}
+		</Button>
 	</form>
 
 	<p class="toggle label">
-		<a class="link" href="/sign-in">Back to sign in</a>
+		<a class="link" href={`/sign-in?flow=sign-in&${data.recoveryQuery}`}>Back to sign in</a>
 	</p>
 </main>
 

@@ -54,11 +54,13 @@ export {
 	forceConfigTtlElapsed,
 	resetConfigCacheForTests
 };
+export { areas } from './infra/schema';
 export {
 	stripForbiddenExportKeys,
 	exportPayloadHasForbiddenMaterial
 } from './infra/export-sanitize';
 export { CONFIG_KEYS, CONFIG_DEFAULTS, isConfigKey, type ConfigKey };
+export { submitSupportContact } from './app/submit-support-contact';
 export {
 	isValidAuditCursor,
 	listRecentAuditEntries,

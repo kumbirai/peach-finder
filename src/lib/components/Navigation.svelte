@@ -5,6 +5,7 @@
 	import BrandIcon from './BrandIcon.svelte';
 	import BrandMark from './BrandMark.svelte';
 	import UnreadBadge from './UnreadBadge.svelte';
+	import { unreadInboxPhrase } from '$lib/format-unread';
 
 	/** Rendered once by the root layout; pages never place their own (H-01). */
 	let { config }: { config: NavigationConfig } = $props();
@@ -31,14 +32,12 @@
 		return config.current === section ? 'page' : undefined;
 	}
 
-	function linkAriaLabel(label: string, unread: number, kind: string): string | undefined {
-		if (unread <= 0) return undefined;
-		const noun = unread === 1 ? 'message' : 'messages';
-		return `${label}, ${unread} unread ${kind} ${noun}`;
-	}
-
-	const messagesAriaLabel = $derived(linkAriaLabel('Messages', seekerUnread, 'seeker'));
-	const dashboardAriaLabel = $derived(linkAriaLabel('Dashboard', providerUnread, 'practice'));
+	const messagesUnreadText = $derived(
+		seekerUnread > 0 ? ` (${unreadInboxPhrase(seekerUnread, 'seeker')})` : ''
+	);
+	const dashboardUnreadText = $derived(
+		providerUnread > 0 ? ` (${unreadInboxPhrase(providerUnread, 'practice')})` : ''
+	);
 </script>
 
 {#if config.chrome === 'app'}
@@ -54,24 +53,22 @@
 
 <nav class="desktop-nav" aria-label="Primary">
 	<a class="wordmark" href="/" aria-label="Peach Finder home"><BrandMark width={164} alt="Peach Finder" /></a>
-	{#if !isCurrent('search')}
-		<a
-			class="top-link"
-			class:active={isCurrent('search')}
-			aria-current={isCurrent('search')}
-			href="/"
-		>
-			Search
-		</a>
-	{/if}
+	<a
+		class="top-link"
+		class:active={isCurrent('search')}
+		aria-current={isCurrent('search')}
+		href="/"
+	>
+		Search
+	</a>
 	<a
 		class="top-link"
 		class:active={isCurrent('messages')}
 		aria-current={isCurrent('messages')}
-		aria-label={messagesAriaLabel}
 		href="/messages"
 	>
 		<span>Messages</span>
+		{#if messagesUnreadText}<span class="visually-hidden">{messagesUnreadText}</span>{/if}
 		<UnreadBadge count={seekerUnread} decorative />
 	</a>
 	{#if isProvider}
@@ -79,10 +76,10 @@
 			class="top-link"
 			class:active={isCurrent('provider')}
 			aria-current={isCurrent('provider')}
-			aria-label={dashboardAriaLabel}
 			href="/provider/dashboard"
 		>
 			<span>Dashboard</span>
+			{#if dashboardUnreadText}<span class="visually-hidden">{dashboardUnreadText}</span>{/if}
 			<UnreadBadge count={providerUnread} decorative />
 		</a>
 	{/if}
@@ -116,7 +113,6 @@
 			class="tab"
 			class:active={isCurrent('messages')}
 			aria-current={isCurrent('messages')}
-			aria-label={messagesAriaLabel}
 			href="/messages"
 		>
 			<span class="tab-icon-wrap">
@@ -124,13 +120,13 @@
 				<UnreadBadge count={seekerUnread} variant="icon" decorative />
 			</span>
 			<span>Messages</span>
+			{#if messagesUnreadText}<span class="visually-hidden">{messagesUnreadText}</span>{/if}
 		</a>
 		{#if isProvider}
 			<a
 				class="tab"
 				class:active={isCurrent('provider')}
 				aria-current={isCurrent('provider')}
-				aria-label={dashboardAriaLabel}
 				href="/provider/dashboard"
 			>
 				<span class="tab-icon-wrap">
@@ -138,6 +134,7 @@
 					<UnreadBadge count={providerUnread} variant="icon" decorative />
 				</span>
 				<span>Dashboard</span>
+				{#if dashboardUnreadText}<span class="visually-hidden">{dashboardUnreadText}</span>{/if}
 			</a>
 		{/if}
 		{#if !signedIn}
@@ -285,7 +282,7 @@
 			display: inline-flex;
 		}
 		:global(body:has(.tabs):not([data-composer-focus='true'])) {
-			padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+			padding-bottom: var(--mobile-tabs-clearance);
 		}
 		:global(body[data-composer-focus='true'] .tabs) {
 			display: none;

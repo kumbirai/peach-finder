@@ -10,6 +10,7 @@ test.describe('US-PRIV-04 terms I actually agreed to', () => {
 		const footer = page.getByTestId('site-footer');
 		await expect(footer.getByTestId('privacy-policy-link')).toHaveAttribute('href', '/privacy');
 		await expect(footer.getByTestId('terms-of-service-link')).toHaveAttribute('href', '/terms');
+		await expect(footer.getByTestId('footer-contact-link')).toHaveAttribute('href', '/contact');
 
 		await page.goto('/sign-in?flow=sign-up');
 		await page.locator('form[data-form-ready="true"]').waitFor();
@@ -55,6 +56,11 @@ test.describe('US-PRIV-04 terms I actually agreed to', () => {
 		const terms = await page.goto('/terms');
 		expect(terms?.ok()).toBeTruthy();
 		await expect(page.getByTestId('terms-of-service-page')).toBeVisible();
+
+		const contact = await page.goto('/contact');
+		expect(contact?.ok()).toBeTruthy();
+		await expect(page.getByTestId('contact-page')).toBeVisible();
+		await expect(page.getByTestId('contact-form')).toBeVisible();
 	});
 
 	test('TC-PRIV-04b: seeker registration blocked until affirmative acceptance', async ({

@@ -55,6 +55,17 @@ export async function assertSearchContainsProfile(
 	}
 }
 
+export async function assertSearchDoesNotContainProfile(
+	request: APIRequestContext,
+	profileId: string,
+	query: string
+): Promise<void> {
+	const search = await request.get(`/api/discovery/search${query}`);
+	expect(search.ok()).toBeTruthy();
+	const body = (await search.json()) as { data: Array<{ providerProfileId: string }> };
+	expect(body.data.map((card) => card.providerProfileId)).not.toContain(profileId);
+}
+
 export async function assertSeriousAxeAndListingLive(page: Page): Promise<void> {
 	await assertPrimaryListingLive(page.request);
 	const results = await new AxeBuilder({ page }).analyze();

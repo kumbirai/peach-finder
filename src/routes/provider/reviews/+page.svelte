@@ -17,6 +17,15 @@
 	// writable derived: mirrors server data, but optimistic reply updates below can override until the next load
 	let reviews = $derived(data.reviews.map((review) => ({ ...review })));
 	let busyReviewId = $state<string | null>(null);
+	let openReplyFor = $state<string | null>(null);
+
+	const sortedReviews = $derived(
+		[...reviews].sort((left, right) => {
+			if (left.providerReply && !right.providerReply) return 1;
+			if (!left.providerReply && right.providerReply) return -1;
+			return 0;
+		})
+	);
 	let statusMessage = $state('');
 	let statusRole = $state<'status' | 'alert'>('status');
 	let hydrated = $state(false);
@@ -82,7 +91,7 @@
 		</Card>
 	{:else}
 		<ul class="review-list">
-			{#each reviews as review (review.id)}
+			{#each sortedReviews as review (review.id)}
 				<li class="review-item" data-testid="provider-review-item">
 					<Card>
 						<div class="review-meta">
@@ -101,16 +110,26 @@
 
 						{#if review.providerReply}
 							<div class="review-reply" data-testid="provider-review-reply">
-								<p class="review-reply-label">Your reply</p>
+								<p class="review-reply-label">Replied</p>
 								<p>{review.providerReply.body}</p>
 							</div>
 						{:else}
-							<div class="reply-compose" data-testid="provider-reply-compose">
-								<ProviderReplyForm
-									busy={busyReviewId === review.id}
-									onSubmit={(input) => publishReply(review.id, input.body)}
-								/>
-							</div>
+							<details
+								class="reply-disclosure"
+								open={openReplyFor === review.id}
+								ontoggle={(event) => {
+									const el = event.currentTarget;
+									openReplyFor = el.open ? review.id : null;
+								}}
+							>
+								<summary class="reply-disclosure__summary">Reply</summary>
+								<div class="reply-compose" data-testid="provider-reply-compose">
+									<ProviderReplyForm
+										busy={busyReviewId === review.id}
+										onSubmit={(input) => publishReply(review.id, input.body)}
+									/>
+								</div>
+							</details>
 						{/if}
 					</Card>
 				</li>

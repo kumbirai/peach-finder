@@ -53,6 +53,10 @@ export type SearchResult = {
 	nextCursor: string | null;
 	/** Every match for the query, across all pages. */
 	totalCount: number;
+	/** Matches within {@link LOCAL_PROXIMITY_RADIUS_KM} when a proximity anchor is set. */
+	localMatchCount: number | null;
+	/** Available therapists in the full result set (PF-18). */
+	availableTotalCount: number | null;
 	appliedIntents: Array<{ key: string; label: string; source: string }>;
 	proximityLabel: string | null;
 	localRadiusKm: number;
@@ -229,7 +233,23 @@ export async function runSearch(
 			AND (${publicCatalogClause})
 		), ranked AS (
 			-- Normalize descending columns and null ordering into a single ascending cursor key.
-			SELECT matches.*, count(*) OVER () AS total_count, ARRAY[
+			SELECT
+				matches.*,
+				count(*) OVER () AS total_count,
+				CASE
+					WHEN ${lat}::double precision IS NULL THEN NULL
+					ELSE count(*) FILTER (
+						WHERE distance_km IS NULL OR distance_km <= ${LOCAL_PROXIMITY_RADIUS_KM}
+					) OVER ()
+				END AS local_match_count,
+				CASE
+					WHEN ${lat}::double precision IS NULL THEN count(*) FILTER (WHERE is_available) OVER ()
+					ELSE count(*) FILTER (
+						WHERE is_available
+							AND (distance_km IS NULL OR distance_km <= ${LOCAL_PROXIMITY_RADIUS_KM})
+					) OVER ()
+				END AS available_total_count,
+				ARRAY[
 				CASE
 					WHEN ${lat}::double precision IS NULL THEN 0
 					WHEN distance_km IS NULL OR distance_km > ${LOCAL_PROXIMITY_RADIUS_KM} THEN 1
@@ -282,6 +302,14 @@ export async function runSearch(
 			: []
 	})) satisfies SearchCardRow[];
 	const totalCount = rows.length > 0 ? Number(rows[0]!.total_count) : 0;
+	const localMatchCount =
+		rows.length > 0 && rows[0]!.local_match_count != null
+			? Number(rows[0]!.local_match_count)
+			: null;
+	const availableTotalCount =
+		rows.length > 0 && rows[0]!.available_total_count != null
+			? Number(rows[0]!.available_total_count)
+			: null;
 	const hasMore = resultRows.length > limit;
 	const page = hasMore ? resultRows.slice(0, limit) : resultRows;
 	const cards = page.map((row) => toSearchCard(row, viewer, availabilityExpiryMinutes, now));
@@ -304,6 +332,8 @@ export async function runSearch(
 		cards,
 		nextCursor,
 		totalCount,
+		localMatchCount,
+		availableTotalCount,
 		appliedIntents: sq.appliedIntents,
 		proximityLabel,
 		localRadiusKm: LOCAL_PROXIMITY_RADIUS_KM,

@@ -4,6 +4,7 @@ import { assertPrimaryListingLive } from './live-backend-assert';
 import { registerAndPublishProvider } from './provider-session';
 import { registerAndVerifySeeker } from './seeker-session';
 import {
+	SEED_CORE_PRIMARY_PROFILE_ID,
 	SEED_DUAL_ROLE_EMAIL,
 	SEED_DUAL_ROLE_PASSWORD,
 	SEED_DUAL_ROLE_PROFILE_ID
@@ -134,7 +135,9 @@ test.describe('US-ACC-05 delete my account', () => {
 		const afterProfile = await request.get(`/api/provider/profile/${profileId}`);
 		expect(afterProfile.status()).toBe(404);
 
-		const seedProfile = await request.get(`/api/provider/profile/${SEED_DUAL_ROLE_PROFILE_ID}`);
+		const seedProfile = await request.get(
+			`/api/provider/profile/${SEED_CORE_PRIMARY_PROFILE_ID}`
+		);
 		expect(seedProfile.ok()).toBe(true);
 	});
 });

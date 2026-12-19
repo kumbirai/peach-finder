@@ -6,6 +6,24 @@
 	import type { PublicProfile } from '$lib/types/profile';
 
 	let audience = $state<'anonymous' | 'signed-in'>('anonymous');
+	const tabOrder = ['anonymous', 'signed-in'] as const;
+
+	function selectAudience(next: (typeof tabOrder)[number]) {
+		audience = next;
+	}
+
+	function onAudienceTabKeydown(event: KeyboardEvent, current: (typeof tabOrder)[number]) {
+		if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+		event.preventDefault();
+		const index = tabOrder.indexOf(current);
+		const delta = event.key === 'ArrowRight' ? 1 : -1;
+		const next = tabOrder[(index + delta + tabOrder.length) % tabOrder.length]!;
+		selectAudience(next);
+		(event.currentTarget as HTMLElement)
+			.closest('[role="tablist"]')
+			?.querySelector<HTMLElement>(`[data-audience-tab="${next}"]`)
+			?.focus();
+	}
 
 	let {
 		data
@@ -46,59 +64,67 @@
 	</header>
 
 	{#if data.availability}
-		<section aria-labelledby="profile-availability-heading">
-			<h2 id="profile-availability-heading" class="visually-hidden">Your availability</h2>
+		<aside class="provider-controls" aria-labelledby="provider-controls-heading">
+			<h2 id="provider-controls-heading" class="label">Provider controls</h2>
+			<p class="body provider-controls-note">
+				Visitors never see this block. Manage how you appear in search from your
+				<a class="inline-link" href="/provider/dashboard">dashboard</a>.
+			</p>
 			<AvailabilityToggle availability={data.availability} variant="compact" />
-		</section>
+		</aside>
 	{/if}
 
 	<div class="audience-switch" role="tablist" aria-label="Preview audience">
 		<button
 			type="button"
 			role="tab"
+			id="preview-tab-anonymous"
+			data-audience-tab="anonymous"
 			class:selected={audience === 'anonymous'}
 			aria-selected={audience === 'anonymous'}
-			onclick={() => (audience = 'anonymous')}
+			aria-controls="preview-panel-audience"
+			tabindex={audience === 'anonymous' ? 0 : -1}
+			onclick={() => selectAudience('anonymous')}
+			onkeydown={(event) => onAudienceTabKeydown(event, 'anonymous')}
 		>
 			Visitors without an account
 		</button>
 		<button
 			type="button"
 			role="tab"
+			id="preview-tab-seeker"
+			data-audience-tab="signed-in"
 			class:selected={audience === 'signed-in'}
 			aria-selected={audience === 'signed-in'}
-			onclick={() => (audience = 'signed-in')}
+			aria-controls="preview-panel-audience"
+			tabindex={audience === 'signed-in' ? 0 : -1}
+			onclick={() => selectAudience('signed-in')}
+			onkeydown={(event) => onAudienceTabKeydown(event, 'signed-in')}
 		>
 			Signed-in seekers
 		</button>
 	</div>
 
 	<div class="preview-grid">
-		<section
+		<div
 			class="preview-panel"
 			class:preview-panel--solo={true}
-			aria-labelledby="preview-audience-heading"
-			hidden={false}
+			id="preview-panel-audience"
+			role="tabpanel"
+			aria-labelledby={audience === 'anonymous' ? 'preview-tab-anonymous' : 'preview-tab-seeker'}
 		>
-			<Card>
-				<div class="panel-label">
-					<p id="preview-audience-heading" class="audience-label label">
-						{audience === 'anonymous' ? 'Visitors without an account' : 'Signed-in seekers'}
-					</p>
-					<p class="audience-hint body">
-						{audience === 'anonymous'
-							? 'What someone sees when they browse Peach Finder without signing in.'
-							: 'What someone with a Peach Finder account sees on your profile.'}
-					</p>
-				</div>
-			</Card>
+			<p class="audience-hint body" id="preview-audience-heading">
+				{audience === 'anonymous'
+					? 'What someone sees when they browse Peach Finder without signing in.'
+					: 'What someone with a Peach Finder account sees on your profile.'}
+			</p>
 			<PublicProfileView
 				profile={audience === 'anonymous' ? data.anonymousPreview : data.seekerPreview}
 				previewMode
 				primaryHeading={true}
 				sectionIdSuffix="-preview-mobile"
 			/>
-		</section>
+		</div>
 
 		<section class="preview-panel preview-panel--desktop-only" aria-labelledby="anonymous-heading">
 			<Card>
@@ -144,6 +170,19 @@
 	.page-header {
 		display: grid;
 		gap: var(--space-sm);
+	}
+	.provider-controls {
+		padding: var(--space-md);
+		border-radius: var(--radius-md);
+		border: 1px dashed var(--color-divider);
+		background: color-mix(in srgb, var(--color-blush) 55%, var(--color-paper));
+		display: grid;
+		gap: var(--space-sm);
+	}
+	.provider-controls-note {
+		margin: 0;
+		color: var(--color-stone);
+		font-size: 0.875rem;
 	}
 	.intro {
 		margin: 0;

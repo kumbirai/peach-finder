@@ -3,6 +3,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import Input from '$lib/components/Input.svelte';
 	import LegalConsentText from '$lib/components/LegalConsentText.svelte';
+	import { enhanceWhileSubmitting } from '$lib/forms/submit-pending';
 	import { enhance } from '$app/forms';
 	import { onMount } from 'svelte';
 
@@ -17,6 +18,7 @@
 			actionContext: { displayName: string; photoUrl: string | null } | null;
 			initialMode: 'sign-in' | 'sign-up';
 			googleOAuth: boolean;
+			appleOAuth: boolean;
 			passwordUpdated: boolean;
 			oauthUnavailable: boolean;
 		};
@@ -29,6 +31,7 @@
 	let displayName = $state('');
 	let acceptedTerms = $state(false);
 	let authFormReady = $state(false);
+	let submitting = $state(false);
 
 	onMount(() => {
 		authFormReady = true;
@@ -110,7 +113,11 @@
 				One step to {actionLabel} — you will return right where you left off.
 			</p>
 		{:else}
-			<p class="body intro">Message verified massage therapists near you.</p>
+			<p class="body intro">
+				Find and message independent massage therapists near you.
+				<a class="text-link link" href="/safety">Safety information</a>
+				explains what Identity verified means.
+			</p>
 		{/if}
 	</header>
 
@@ -118,13 +125,20 @@
 		<Alert tone="success">Password updated. Sign in with your new password.</Alert>
 	{/if}
 	{#if data.oauthUnavailable}
-		<Alert>Google sign-in is unavailable right now. Continue with email.</Alert>
+		<Alert>Google or Apple sign-in is unavailable right now. Continue with email.</Alert>
 	{/if}
-	{#if data.googleOAuth}
+	{#if data.googleOAuth || data.appleOAuth}
 		<div class="oauth">
-			<Button href="/api/identity/oauth/google/start?{oauthQuery}" variant="secondary">
-				Continue with Google
-			</Button>
+			{#if data.appleOAuth}
+				<Button href="/api/identity/oauth/apple/start?{oauthQuery}" variant="secondary">
+					Continue with Apple
+				</Button>
+			{/if}
+			{#if data.googleOAuth}
+				<Button href="/api/identity/oauth/google/start?{oauthQuery}" variant="secondary">
+					Continue with Google
+				</Button>
+			{/if}
 		</div>
 		<p class="divider label" aria-hidden="true">or use email</p>
 	{/if}
@@ -138,7 +152,9 @@
 		method="POST"
 		action={`?/${mode === 'sign-up' ? 'register' : 'login'}&flow=${mode}&${oauthQuery}`}
 		novalidate
-		use:enhance
+		use:enhance={enhanceWhileSubmitting((value) => {
+			submitting = value;
+		})}
 		data-form-ready={authFormReady ? 'true' : undefined}
 	>
 		{#if mode === 'sign-up'}
@@ -200,14 +216,20 @@
 		{#if data.providerProfileId}
 			<input type="hidden" name="providerProfileId" value={data.providerProfileId} />
 		{/if}
-		<Button type="submit" variant="primary">
-			{mode === 'sign-up' ? 'Create account' : 'Sign in'}
+		<Button type="submit" variant="primary" loading={submitting}>
+			{submitting
+				? mode === 'sign-up'
+					? 'Creating account…'
+					: 'Signing in…'
+				: mode === 'sign-up'
+					? 'Create account'
+					: 'Sign in'}
 		</Button>
 	</form>
 
 	{#if mode === 'sign-in'}
 		<p class="toggle label">
-			<a class="text-link link" href="/forgot-password">Forgot password?</a>
+			<a class="text-link link" href={`/forgot-password?${oauthQuery}`}>Forgot password?</a>
 		</p>
 	{/if}
 

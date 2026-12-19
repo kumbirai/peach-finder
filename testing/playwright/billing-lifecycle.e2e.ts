@@ -82,12 +82,16 @@ test.describe('US-BILL-04 billing lifecycle (live stack)', () => {
 
 		await expect
 			.poll(async () => {
-				const searchAfterLapse = await page.request.get('/api/discovery/search');
+				const searchAfterLapse = await page.request.get(
+					`/api/discovery/search?q=${encodeURIComponent('Jordan')}`
+				);
 				if (!searchAfterLapse.ok()) return null;
 				const searchLapseBody = (await searchAfterLapse.json()) as {
-					data: Array<{ displayName: string }>;
+					data: Array<{ providerProfileId: string }>;
 				};
-				return searchLapseBody.data.some((card) => card.displayName.includes('Jordan'));
+				return searchLapseBody.data.some(
+					(card) => card.providerProfileId === SEED_DUAL_ROLE_PROFILE_ID
+				);
 			})
 			.toBe(false);
 

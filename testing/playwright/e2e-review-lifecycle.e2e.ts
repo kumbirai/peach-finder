@@ -419,6 +419,7 @@ test.describe('US-REV-05 provider right of reply', () => {
 			.getByTestId('provider-review-item')
 			.filter({ hasText: 'Already reviewed this provider.' });
 		await expect(reviewItem).toBeVisible();
+		await reviewItem.locator('summary').click();
 		await expect(reviewItem.getByTestId('provider-reply-compose')).toBeVisible();
 
 		const replyRes = await page.request.post(`/api/reviews/${SEED_REV_EXISTING_REVIEW_ID}/reply`, {

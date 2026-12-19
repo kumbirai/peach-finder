@@ -14,7 +14,10 @@ export async function load({ locals, url }) {
 	const returnUrl = url.searchParams.get('return') ?? '/provider/billing?payment=complete';
 
 	if (!reference) {
-		return { error: 'Missing payment reference.' };
+		return {
+			recoverable: true as const,
+			error: 'We could not finish saving your card. The payment link was incomplete or expired.'
+		};
 	}
 
 	const db = getDb();
@@ -28,7 +31,11 @@ export async function load({ locals, url }) {
 	);
 
 	if (!result.ok) {
-		return { error: 'Payment authorization was not completed.' };
+		return {
+			recoverable: true as const,
+			error:
+				'We could not finish saving your card. No charge was made — return to billing to try again.'
+		};
 	}
 
 	throw redirect(303, returnUrl);

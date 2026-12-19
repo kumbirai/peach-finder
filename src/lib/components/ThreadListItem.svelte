@@ -3,6 +3,7 @@
 	import Card from '$lib/components/Card.svelte';
 	import UnreadBadge from '$lib/components/UnreadBadge.svelte';
 	import { formatThreadActivityTime } from '$lib/messaging/format-thread-time';
+	import { unreadMessagesBadgeLabel } from '$lib/format-unread';
 
 	let {
 		threadId,
@@ -37,7 +38,7 @@
 				<div class="row preview-row">
 					<p class="preview">{lastMessagePreview}</p>
 					{#if isUnread}
-						<UnreadBadge count={unreadCount} label="unread messages" />
+						<UnreadBadge count={unreadCount} label={unreadMessagesBadgeLabel(unreadCount)} />
 					{/if}
 				</div>
 			</div>

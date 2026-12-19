@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import Button from '$lib/components/Button.svelte';
 	import Card from '$lib/components/Card.svelte';
@@ -72,6 +74,19 @@
 
 	function rangeHref(days: 7 | 30 | 90): string {
 		return days === 30 ? '/provider/dashboard' : `/provider/dashboard?range=${days}`;
+	}
+
+	async function selectRange(days: 7 | 30 | 90, event: MouseEvent) {
+		if (days === rangeDays) {
+			event.preventDefault();
+			return;
+		}
+		event.preventDefault();
+		const scrollY = window.scrollY;
+		await goto(rangeHref(days), { refreshAll: true, replace: true });
+		await tick();
+		window.scrollTo(0, scrollY);
+		document.getElementById('analytics-heading')?.focus();
 	}
 
 	function trendValues(metric: DashboardMetricView): number[] {
@@ -175,6 +190,7 @@
 					href={rangeHref(range.days)}
 					aria-current={rangeDays === range.days ? 'true' : undefined}
 					data-testid={`analytics-range-${range.days}`}
+					onclick={(event) => void selectRange(range.days, event)}
 				>
 					{range.label}
 				</a>

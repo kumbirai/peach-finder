@@ -60,16 +60,23 @@
 		input.value = '';
 	}
 
-	const DOC_TILES: ReadonlyArray<{ kind: DocKind; label: string; hint: string }> = [
+	const DOC_TILES: ReadonlyArray<{
+		kind: DocKind;
+		label: string;
+		hint: string;
+		actionLabel: string;
+	}> = [
 		{
 			kind: 'id',
 			label: 'Government ID',
-			hint: 'A clear photo of your ID card, passport or driving licence.'
+			hint: 'A clear photo of your ID card, passport or driving licence.',
+			actionLabel: 'Upload government ID'
 		},
 		{
 			kind: 'selfie',
 			label: 'Selfie holding your ID',
-			hint: 'Your face and the ID together in one photo, in good light.'
+			hint: 'Your face and the ID together in one photo, in good light.',
+			actionLabel: 'Upload selfie holding your ID'
 		}
 	];
 	const addedCount = $derived(Number(Boolean(idPhotoId)) + Number(Boolean(selfiePhotoId)));
@@ -139,8 +146,8 @@
 						{uploadingKind === tile.kind
 							? 'Uploading…'
 							: added
-								? 'Added — tap to replace'
-								: 'Add photo'}
+								? `${tile.actionLabel} — tap to replace`
+								: tile.actionLabel}
 					</span>
 				</button>
 			</div>

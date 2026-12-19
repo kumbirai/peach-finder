@@ -6,6 +6,7 @@ const PROFILE = '01900000-0000-7000-8000-000000000101';
 describe('navigationFor', () => {
 	it.each([
 		['/', 'search'],
+		['/massage-therapists/rosebank', 'search'],
 		['/provider/register', 'list-practice'],
 		['/provider/dashboard', 'provider'],
 		['/provider/onboarding', 'provider'],

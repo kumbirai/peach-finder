@@ -8,6 +8,7 @@ import { rateLimitMessage } from '$lib/server/shared/rate-limit-message';
 import {
 	buildPostAuthRedirect,
 	createSession,
+	isAppleOAuthConfigured,
 	isGoogleOAuthConfigured,
 	isReturningVisitor,
 	loginPassword,
@@ -54,6 +55,7 @@ export async function load({ url, cookies, locals }) {
 		actionContext: action ? await loadActionContext(providerProfileId, locals.auth) : null,
 		initialMode: signUpFirst ? ('sign-up' as const) : ('sign-in' as const),
 		googleOAuth: isGoogleOAuthConfigured(),
+		appleOAuth: isAppleOAuthConfigured(),
 		passwordUpdated: url.searchParams.get('reset') === '1',
 		oauthUnavailable: url.searchParams.get('oauth') === 'unavailable'
 	};

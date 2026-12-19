@@ -41,6 +41,7 @@ export function navigationFor(pathname: string): NavigationConfig {
 		return config(null, { chrome: 'none' });
 	}
 	if (pathname === '/') return config('search');
+	if (pathname.startsWith('/massage-therapists/')) return config('search');
 	if (pathname.startsWith('/provider/register')) return config('list-practice');
 	if (PROVIDER_WORKSPACE.test(pathname)) return config('provider');
 	if (PROVIDER_SUBPAGE.test(pathname)) {

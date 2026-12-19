@@ -142,8 +142,8 @@
 	{#if entries.length === 0}
 		<p class="body admin-empty">No audit entries match this view.</p>
 	{:else}
-		<div class="table-wrap">
-			<table>
+		<div class="table-wrap" tabindex="0" role="region" aria-label="Audit log table — scroll for target and reason">
+			<table class="audit-table">
 				<caption class="visually-hidden">Audit entries</caption>
 				<thead>
 					<tr>
@@ -174,6 +174,35 @@
 				</tbody>
 			</table>
 		</div>
+		<ul class="audit-mobile-list" aria-label="Audit entries">
+			{#each entries as entry (entry.id)}
+				<li>
+					<details class="audit-mobile-entry" data-testid="audit-log-entry-mobile">
+						<summary>
+							<span class="audit-mobile-when">{formatAdminDateTime(entry.occurredAt)}</span>
+							<span class="audit-mobile-action">{auditActionLabel(entry.action)}</span>
+							<span class="audit-mobile-actor">{entry.actorDisplayName}</span>
+						</summary>
+						<dl class="audit-mobile-details">
+							<div>
+								<dt>Target type</dt>
+								<dd>{entry.targetType}</dd>
+							</div>
+							<div>
+								<dt>Target ID</dt>
+								<dd>
+									<code>{entry.targetId}</code>
+								</dd>
+							</div>
+							<div>
+								<dt>Reason</dt>
+								<dd data-testid="audit-reason">{entry.reason ?? '—'}</dd>
+							</div>
+						</dl>
+					</details>
+				</li>
+			{/each}
+		</ul>
 	{/if}
 
 	{#if nextCursor}
@@ -241,6 +270,56 @@
 	.table-wrap {
 		margin-top: var(--space-lg);
 		overflow-x: auto;
+		-webkit-overflow-scrolling: touch;
+		background:
+			linear-gradient(90deg, var(--color-paper) 30%, transparent) left center / 12px 100% no-repeat,
+			linear-gradient(270deg, var(--color-paper) 30%, transparent) right center / 12px 100% no-repeat;
+	}
+	.audit-mobile-list {
+		display: none;
+		list-style: none;
+		padding: 0;
+		margin: var(--space-lg) 0 0;
+	}
+	.audit-mobile-entry {
+		border: 1px solid var(--color-divider);
+		border-radius: var(--radius-md);
+		padding: var(--space-sm) var(--space-md);
+		background: var(--color-paper);
+	}
+	.audit-mobile-entry summary {
+		cursor: pointer;
+		display: grid;
+		gap: 2px;
+	}
+	.audit-mobile-when {
+		font-size: 0.8125rem;
+		color: var(--color-stone);
+	}
+	.audit-mobile-action {
+		font-weight: 700;
+	}
+	.audit-mobile-details {
+		margin: var(--space-sm) 0 0;
+		display: grid;
+		gap: var(--space-sm);
+	}
+	.audit-mobile-details dt {
+		font-size: 0.75rem;
+		color: var(--color-stone);
+	}
+	.audit-mobile-details dd {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+	@media (max-width: 767px) {
+		.table-wrap {
+			display: none;
+		}
+		.audit-mobile-list {
+			display: grid;
+			gap: var(--space-sm);
+		}
 	}
 
 	table {

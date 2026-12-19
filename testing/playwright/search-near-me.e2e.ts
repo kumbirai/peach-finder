@@ -5,6 +5,7 @@ import type { SearchCard } from '../../src/lib/types/discovery';
 import { waitForAppReady } from './app-ready';
 import { areaLandingPathPattern } from './area-discovery-url';
 import { assertPrimaryListingLive, assertSearchContainsProfile } from './live-backend-assert';
+import { expectDiscoveryResultsSummary } from './discovery-results-summary';
 
 const ROSEBANK = { latitude: -26.1448, longitude: 28.0416 };
 
@@ -127,8 +128,11 @@ test.describe('US-DISC-05 near me without giving up my privacy', () => {
 		page
 	}) => {
 		await page.goto('/massage-therapists/rosebank?q=Nomsa');
+		await expectDiscoveryResultsSummary(page);
 		await expect(
-			page.getByText('No matching therapists within 25 km. Showing therapists farther away.')
+			page.getByRole('status').filter({
+				hasText: /No matching therapists within 25 km near Rosebank\. Showing therapists farther away\./i
+			})
 		).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Farther away' })).toBeVisible();
 		await expect(page.getByRole('link', { name: 'Nomsa P.', exact: true })).toBeVisible();

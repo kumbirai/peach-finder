@@ -9,6 +9,7 @@ import {
 	categoriesForAudience,
 	type NotificationChannel
 } from '../domain/categories';
+import { isBrowserPushDeliveryConfigured } from '../domain/push-delivery';
 import { notificationPreference } from './schema';
 import { ownsProfileDb } from '../../provider-profile';
 
@@ -79,18 +80,22 @@ export async function getNotificationPreferences(
 		ownsProfileDb(db, userId)
 	]);
 
+	const pushAvailable = isBrowserPushDeliveryConfigured();
+
 	return {
 		categories: categoriesForAudience(isProvider).map((category) => ({
 			id: category.id,
 			label: category.label,
 			description: category.description,
 			essential: category.essential,
-			channels: category.channels.map((channel) => ({
-				id: channel,
-				label: channelLabel(channel),
-				enabled: category.essential ? true : enabledFromRows(rows, category.id, channel),
-				mutable: !category.essential
-			}))
+			channels: category.channels
+				.filter((channel) => pushAvailable || channel !== 'push')
+				.map((channel) => ({
+					id: channel,
+					label: channelLabel(channel),
+					enabled: category.essential ? true : enabledFromRows(rows, category.id, channel),
+					mutable: !category.essential
+				}))
 		}))
 	};
 }
@@ -129,6 +134,12 @@ export async function updateNotificationPreferences(
 			issues.push({
 				path: `${index}.channel`,
 				message: 'That channel is not available for this category.'
+			});
+		}
+		if (update.channel === 'push' && !isBrowserPushDeliveryConfigured()) {
+			issues.push({
+				path: `${index}.channel`,
+				message: 'Push notifications are not available in this browser yet.'
 			});
 		}
 	}

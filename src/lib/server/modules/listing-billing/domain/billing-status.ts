@@ -66,7 +66,7 @@ export function buildProviderBillingStatusView(input: {
 			trialStartedAt: input.trialStartedAt,
 			trialEndsAt: input.trialEndsAt,
 			graceEndsAt: input.graceEndsAt,
-			headline: 'Listing billing',
+			headline: input.cancelAtPeriodEnd ? 'Listing stays live until period end' : 'Paid listing renewal',
 			endDateLabel,
 			endDatePrefix: input.cancelAtPeriodEnd ? 'Listing stays live until' : 'Current period ends',
 			whatHappensNext: input.cancelAtPeriodEnd
@@ -93,7 +93,7 @@ export function buildProviderBillingStatusView(input: {
 			trialStartedAt: input.trialStartedAt,
 			trialEndsAt: input.trialEndsAt,
 			graceEndsAt: input.graceEndsAt,
-			headline: 'Listing billing',
+			headline: 'Grace period billing',
 			endDateLabel,
 			endDatePrefix: 'Grace period ends',
 			whatHappensNext: `${resumedLeadIn}Add billing (${listingPriceLabel}/month) by ${endDateLabel} to keep your profile visible in search. Your photos, services, and reviews stay saved.`,
@@ -110,7 +110,7 @@ export function buildProviderBillingStatusView(input: {
 			trialStartedAt: input.trialStartedAt,
 			trialEndsAt: input.trialEndsAt,
 			graceEndsAt: input.graceEndsAt,
-			headline: 'Listing billing',
+			headline: 'Listing hidden from search',
 			endDateLabel: null,
 			endDatePrefix: null,
 			whatHappensNext:

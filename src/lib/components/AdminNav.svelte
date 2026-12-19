@@ -51,9 +51,8 @@
 </script>
 
 <details class="admin-disclosure">
-	<summary>
-		<span>Admin sections</span>
-		<strong>{current}</strong>
+	<summary aria-label="Admin section, {current}">
+		<span class="summary-current">{current}</span>
 	</summary>
 	<nav aria-label="Admin console sections">
 		{#each tabs as tab (tab.href)}
@@ -80,6 +79,11 @@
 	.admin-disclosure {
 		display: none;
 		margin: var(--space-md) var(--space-lg) 0;
+	}
+	.summary-current {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.admin-disclosure summary {
 		min-height: 44px;

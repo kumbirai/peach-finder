@@ -23,7 +23,13 @@
 		};
 	} = $props();
 
-	const navigation = $derived(navigationFor(page.url.pathname));
+	const navigation = $derived.by(() => {
+		const base = navigationFor(page.url.pathname);
+		if (page.status >= 400 && base.chrome === 'app') {
+			return { ...base, footerVariant: 'compact' as const };
+		}
+		return base;
+	});
 	const origin = $derived(data.seo?.origin ?? page.url.origin);
 	const profileShareImage = $derived(
 		page.route.id === '/provider/[id]' ? page.data.og?.image : null

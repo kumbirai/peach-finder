@@ -18,7 +18,7 @@ describe('Google OAuth routes', () => {
 			join(process.cwd(), 'src/routes/api/identity/oauth/google/callback/+server.ts'),
 			'utf8'
 		);
-		expect(source).toContain('setSessionCookie(cookies, token, oauthCookieSecure(url))');
+		expect(source).toContain('completeOAuthSignIn');
 		expect(source).not.toContain('SESSION_COOKIE');
 	});
 });

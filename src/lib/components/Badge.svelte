@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import BrandIcon from '$lib/components/BrandIcon.svelte';
 	import {
 		BADGE_EXPLANATIONS,
@@ -33,10 +34,25 @@
 	const interactive = $derived(isTrustBadgeKind(kind) && !plain);
 
 	let trigger = $state<HTMLButtonElement>();
+	let explanationElement = $state<HTMLSpanElement>();
+	let explanationShift = $state(0);
 
-	function toggle(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
+	function positionExplanation() {
+		if (!expanded || !trigger || !explanationElement) return;
+		const gutter = 16;
+		const triggerLeft = trigger.getBoundingClientRect().left;
+		const rightmostLeft =
+			document.documentElement.clientWidth - gutter - explanationElement.offsetWidth;
+		explanationShift = Math.max(gutter, Math.min(triggerLeft, rightmostLeft)) - triggerLeft;
+	}
+
+	async function toggle(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
 		expanded = !expanded;
-		if (expanded) event.currentTarget.focus({ preventScroll: true });
+		if (expanded) {
+			event.currentTarget.focus({ preventScroll: true });
+			await tick();
+			positionExplanation();
+		}
 	}
 
 	function closeOnLeave(event: FocusEvent & { currentTarget: HTMLSpanElement }) {
@@ -55,6 +71,8 @@
 		trigger?.focus();
 	}
 </script>
+
+<svelte:window onresize={expanded ? positionExplanation : undefined} />
 
 {#snippet glyph()}
 	{#if kind === 'verified'}
@@ -84,7 +102,13 @@
 			{@render glyph()}
 			<span class="text">{text}</span>
 		</button>
-		<span id={tipId} class="explanation" hidden={!expanded}>
+		<span
+			id={tipId}
+			class="explanation"
+			hidden={!expanded}
+			bind:this={explanationElement}
+			style:--explanation-shift={`${explanationShift}px`}
+		>
 			{explanation}
 			<a class="learn-more" href={SAFETY_PAGE_PATH} onkeydown={closeOnEscape}>Learn more</a>
 		</span>
@@ -124,12 +148,15 @@
 		border: none;
 		text-decoration: none;
 		min-height: 44px;
+		max-inline-size: 100%;
 		padding-inline: 12px;
 		cursor: pointer;
 	}
 	.learn-more {
-		display: inline-block;
-		margin-top: 6px;
+		display: flex;
+		align-items: center;
+		inline-size: fit-content;
+		min-block-size: 44px;
 		color: var(--color-peach-deep);
 		font-weight: 600;
 	}
@@ -160,11 +187,10 @@
 	.explanation {
 		display: block;
 		position: absolute;
-		left: 0;
+		left: var(--explanation-shift);
 		top: calc(100% + 4px);
 		z-index: 2;
-		min-width: min(18rem, 70vw);
-		max-width: 22rem;
+		inline-size: min(18rem, calc(100vw - 2 * var(--space-md)));
 		padding: 10px 12px;
 		border-radius: var(--radius-md);
 		background: var(--color-paper);

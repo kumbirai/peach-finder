@@ -1,6 +1,6 @@
 import { eq, max } from 'drizzle-orm';
 import type { Database } from '../../../db';
-import { areas } from '../../platform-configuration/infra/schema';
+import { areas } from '../../platform-configuration';
 import { searchProjection } from './schema';
 
 export type AreaWithPublicListings = {

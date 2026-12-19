@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AppliedFilterSummary from '$lib/components/AppliedFilterSummary.svelte';
 	import { browser } from '$app/env';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -21,6 +22,7 @@
 		fetchDiscoverySearchPage,
 		mergeUniqueSearchCards
 	} from '$lib/discovery/paginate-search';
+	import { buildResultsSummary } from '$lib/discovery/results-summary';
 	import {
 		continuationForFingerprint,
 		type DiscoveryContinuation
@@ -30,6 +32,7 @@
 		clearProximitySearchHref,
 		hasResultFilters,
 		removeIntentFromState,
+		searchAnotherAreaHref,
 		structuredQueryToParams,
 		type SearchUrlState
 	} from '$lib/search-url';
@@ -68,6 +71,8 @@
 			priceMax: number | null;
 			proximityLabel: string | null;
 			localRadiusKm: number;
+			localMatchCount: number | null;
+			availableTotalCount: number | null;
 			pageLimit: number | null;
 			relaxation: RelaxationSuggestion | null;
 		};
@@ -149,17 +154,24 @@
 	const activeManualChips = $derived(
 		DISCOVERY_MANUAL_FILTER_CHIPS.filter((chip) => isManualFilterActive(chip, pageSearchState))
 	);
-	const summaryChipCount = $derived(
-		derivedSummaryIntents.length + activeManualChips.length + (data.available ? 1 : 0)
-	);
 
-	const resultsSummary = $derived.by(() => {
-		const noun = data.totalCount === 1 ? 'therapist' : 'therapists';
-		const shown = Math.min(cards.length, data.totalCount);
-		const label = data.proximityLabel;
-		const scope = label ? ` ${label.charAt(0).toLowerCase()}${label.slice(1)}` : '';
-		return `Showing ${shown} of ${data.totalCount} ${noun} in ${data.area.name}${scope}`;
-	});
+	const showingFartherFallback = $derived(
+		!data.continuationPage &&
+			data.localMatchCount === 0 &&
+			cards.some((card) => card.outsideLocalRadius)
+	);
+	const resultsSummary = $derived.by(() =>
+		buildResultsSummary({
+			totalCount: data.totalCount,
+			shownCount: Math.min(cards.length, data.totalCount),
+			proximityLabel: data.proximityLabel ?? `Near ${data.area.name}`,
+			areaName: data.area.name,
+			localMatchCount: data.localMatchCount,
+			localRadiusKm: data.localRadiusKm,
+			showingFartherFallback
+		})
+	);
+	const changeAreaHref = $derived(searchAnotherAreaHref(pageSearchState));
 
 	function hrefForState(state: SearchUrlState): string {
 		return areaLandingSearchHref(data.area.slug, state);
@@ -317,7 +329,7 @@
 
 <JsonLd schema={data.structuredData} />
 
-<main class="page">
+<main class="page" class:page--filtered-mobile={isFilteredBrowse}>
 	<nav class="breadcrumb label" aria-label="Breadcrumb">
 		<a href="/">Home</a>
 		<span aria-hidden="true"> / </span>
@@ -335,6 +347,7 @@
 		{#key data.enteredQuery ?? data.q}
 			<SearchBar
 				compact
+				compactVisibleHint="Services or availability"
 				value={data.enteredQuery ?? data.q}
 				filters={[...structuredQueryToParams({ ...pageSearchState, q: '', enteredQuery: null })]}
 				onSearch={submitSearch}
@@ -342,34 +355,24 @@
 		{/key}
 	</div>
 
-	{#if summaryChipCount > 0}
-		<div class="applied-filters" data-testid="applied-filter-summary" aria-label="Active filters">
-			{#each derivedSummaryIntents as intent (intent.key)}
-				<a class="applied-chip" href={intentHrefs[intent.key] ?? hrefForState(pageSearchState)}>
-					{intent.label}
-					<span class="sr-only">, remove filter</span>
-				</a>
-			{/each}
-			{#each activeManualChips as chip (manualFilterIntentKey(chip))}
-				<a
-					class="applied-chip"
-					href={manualFilterHrefs[manualFilterIntentKey(chip)] ?? hrefForState(pageSearchState)}
-				>
-					{chip.label}
-					<span class="sr-only">, remove filter</span>
-				</a>
-			{/each}
-			{#if data.available}
-				<a class="applied-chip" href={availableToggleHref}>
-					Available now
-					<span class="sr-only">, remove filter</span>
-				</a>
-			{/if}
-			{#if summaryChipCount > 1}
-				<a class="applied-chip applied-chip--clear" href={resetFiltersHref}> Clear all </a>
-			{/if}
-		</div>
-	{/if}
+	<AppliedFilterSummary
+		items={[
+			...derivedSummaryIntents.map((intent) => ({
+				key: intent.key,
+				label: intent.label,
+				href: intentHrefs[intent.key] ?? hrefForState(pageSearchState)
+			})),
+			...activeManualChips.map((chip) => ({
+				key: manualFilterIntentKey(chip),
+				label: chip.label,
+				href: manualFilterHrefs[manualFilterIntentKey(chip)] ?? hrefForState(pageSearchState)
+			})),
+			...(data.available
+				? [{ key: 'availability', label: 'Available now', href: availableToggleHref }]
+				: [])
+		]}
+		clearHref={resetFiltersHref}
+	/>
 
 	<div class="search-options">
 		<NearMeControl
@@ -419,6 +422,9 @@
 		relaxation={data.relaxation}
 		proximityLabel={data.proximityLabel}
 		localRadiusKm={data.localRadiusKm}
+		localMatchCount={data.localMatchCount}
+		availableTotalCount={data.availableTotalCount}
+		searchAnotherAreaHref={changeAreaHref}
 		clearQueryHref={hrefForState({ ...pageSearchState, q: '' })}
 		clearEverythingHref={hrefForState({
 			...pageSearchState,
@@ -436,6 +442,11 @@
 		{relaxationHref}
 		{visibleAppliedIntents}
 		{resultsSummary}
+		editSearchHref={
+			data.q.trim() || data.enteredQuery
+				? `${hrefForState(pageSearchState)}#discovery-search`
+				: null
+		}
 		isHomepageBrowse={!isFilteredBrowse}
 		{searching}
 		{loadingMore}
@@ -458,6 +469,20 @@
 		padding: var(--space-lg) var(--space-md) 6rem;
 		display: grid;
 		gap: var(--space-lg);
+	}
+	@media (max-width: 767px) {
+		.page--filtered-mobile .intro {
+			order: 12;
+		}
+		.page--filtered-mobile .search-sticky {
+			order: 1;
+		}
+		.page--filtered-mobile :global([data-testid='applied-filter-summary']) {
+			order: 2;
+		}
+		.page--filtered-mobile .search-options {
+			order: 3;
+		}
 	}
 	.breadcrumb {
 		margin: 0;
@@ -486,24 +511,6 @@
 		background: var(--color-cream);
 		box-shadow: 0 0 0 var(--space-sm) var(--color-cream);
 	}
-	.applied-filters {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-xs);
-	}
-	.applied-chip {
-		font-family: var(--font-label-family);
-		font-size: var(--font-label-size);
-		padding: var(--space-xs) var(--space-sm);
-		border-radius: var(--radius-pill);
-		background: var(--color-blush);
-		color: var(--color-ink);
-		text-decoration: none;
-	}
-	.applied-chip--clear {
-		background: transparent;
-		border: 1px solid var(--color-divider);
-	}
 	.search-options {
 		display: grid;
 		gap: var(--space-xs);
@@ -524,7 +531,35 @@
 			display: block;
 		}
 	}
+	.filter-drawer {
+		min-width: 0;
+	}
 	.filter-drawer__summary {
+		min-height: 44px;
+		display: flex;
+		align-items: center;
+		gap: var(--space-xs);
 		cursor: pointer;
+		color: var(--color-stone);
+		list-style: none;
+	}
+	.filter-drawer__summary::-webkit-details-marker {
+		display: none;
+	}
+	.filter-drawer__summary::after {
+		content: '';
+		width: 0.45em;
+		height: 0.45em;
+		border: solid currentColor;
+		border-width: 0 1.5px 1.5px 0;
+		transform: rotate(45deg);
+	}
+	.filter-drawer[open] > .filter-drawer__summary::after {
+		transform: rotate(225deg);
+	}
+	.filter-drawer__summary:focus-visible {
+		outline: 2px solid var(--color-peach-deep);
+		outline-offset: 2px;
+		border-radius: var(--radius-sm);
 	}
 </style>

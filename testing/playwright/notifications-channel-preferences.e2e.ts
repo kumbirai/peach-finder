@@ -51,12 +51,12 @@ test.describe('US-NOTIF-02 channel preferences (live stack)', () => {
 			"We'll always send account, safety and billing notices"
 		);
 
-		const disablePush = await page.request.put('/api/notifications/preferences', {
+		const disableInApp = await page.request.put('/api/notifications/preferences', {
 			data: {
-				updates: [{ category: 'new_message', channel: 'push', enabled: false }]
+				updates: [{ category: 'new_message', channel: 'in_app', enabled: false }]
 			}
 		});
-		expect(disablePush.ok()).toBeTruthy();
+		expect(disableInApp.ok()).toBeTruthy();
 
 		const prefsRes = await page.request.get('/api/notifications/preferences');
 		expect(prefsRes.ok()).toBeTruthy();
@@ -69,13 +69,12 @@ test.describe('US-NOTIF-02 channel preferences (live stack)', () => {
 			};
 		};
 		const newMessage = prefsBody.data.categories.find((category) => category.id === 'new_message');
-		expect(newMessage?.channels.find((channel) => channel.id === 'push')?.enabled).toBe(false);
+		expect(newMessage?.channels.find((channel) => channel.id === 'in_app')?.enabled).toBe(false);
 		expect(newMessage?.channels.find((channel) => channel.id === 'email')?.enabled).toBe(true);
-		expect(newMessage?.channels.find((channel) => channel.id === 'in_app')?.enabled).toBe(true);
 
 		await page.reload();
-		const pushToggle = page.getByTestId('notif-toggle-new_message-push');
-		await expect(pushToggle).toHaveAttribute('aria-checked', 'false');
+		const inAppToggle = page.getByTestId('notif-toggle-new_message-in_app');
+		await expect(inAppToggle).toHaveAttribute('aria-checked', 'false');
 		await expect(page.getByTestId('notif-toggle-new_message-email')).toHaveAttribute(
 			'aria-checked',
 			'true'
@@ -92,7 +91,8 @@ test.describe('US-NOTIF-02 channel preferences (live stack)', () => {
 		await expect(page.getByTestId('notif-always-on')).toContainText(
 			"We'll always send account, safety and billing notices"
 		);
-		await expect(page.getByTestId('notif-toggle-new_message-push')).toBeVisible();
+		await expect(page.getByTestId('notif-toggle-new_message-in_app')).toBeVisible();
+		await expect(page.getByTestId('notif-toggle-new_message-push')).toHaveCount(0);
 		await expect(page.getByTestId('notif-toggle-report_resolution-in_app')).toBeVisible();
 		await expect(page.getByTestId('notif-toggle-account_welcome-email')).toBeVisible();
 		for (const providerOnly of [

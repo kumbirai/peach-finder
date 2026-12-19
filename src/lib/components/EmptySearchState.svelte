@@ -8,6 +8,8 @@
 		query = '',
 		clearQueryHref = '/',
 		clearEverythingHref = '/',
+		editSearchHref = null,
+		recoveryLinks = [],
 		relaxationActionLabel = null,
 		relaxationHref = null
 	}: {
@@ -15,6 +17,8 @@
 		query?: string;
 		clearQueryHref?: string;
 		clearEverythingHref?: string;
+		editSearchHref?: string | null;
+		recoveryLinks?: Array<{ label: string; href: string }>;
 		relaxationActionLabel?: string | null;
 		relaxationHref?: string | null;
 	} = $props();
@@ -34,6 +38,12 @@
 				? 'No one matches those filters yet'
 				: 'No therapists to show'}
 	</h2>
+	{#if query}
+		<p class="body hint">
+			Try a service or area Peach Finder recognises, such as <strong>deep tissue in Rosebank</strong>
+			or pick filters below.
+		</p>
+	{/if}
 
 	{#if appliedIntents.length > 0}
 		<p class="body">
@@ -43,8 +53,18 @@
 	{/if}
 
 	<div class="actions">
+		{#if query && editSearchHref}
+			<div data-testid="edit-search-action">
+				<Button href={editSearchHref} variant="primary">Edit search</Button>
+			</div>
+		{/if}
+		{#each recoveryLinks as link (link.href)}
+			<Button href={link.href} variant="secondary">{link.label}</Button>
+		{/each}
 		{#if query}
-			<Button href={clearQueryHref} variant="primary">Clear search</Button>
+			<Button href={clearQueryHref} variant={editSearchHref ? 'secondary' : 'primary'}>
+				Clear search
+			</Button>
 		{:else if relaxationHref && relaxationActionLabel}
 			<div data-testid="relaxation-action">
 				<Button href={relaxationHref} variant="primary">{relaxationActionLabel}</Button>

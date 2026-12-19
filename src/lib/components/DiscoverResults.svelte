@@ -5,6 +5,19 @@
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import type { AppliedIntent, RelaxationSuggestion, SearchCard } from '$lib/types/discovery';
 
+	function buildEmptyRecoveryLinks(
+		intents: AppliedIntent[],
+		relaxationHref: string | null,
+		relaxationLabel: string | null
+	): Array<{ label: string; href: string }> {
+		const links: Array<{ label: string; href: string }> = [];
+		const area = intents.find((intent) => intent.key.startsWith('area:'));
+		if (area && relaxationHref && relaxationLabel) {
+			links.push({ label: relaxationLabel, href: relaxationHref });
+		}
+		return links;
+	}
+
 	let {
 		cards,
 		totalCount,
@@ -23,6 +36,9 @@
 		relaxationHref,
 		visibleAppliedIntents,
 		resultsSummary,
+		localMatchCount = null,
+		searchAnotherAreaHref = null,
+		availableTotalCount = null,
 		isHomepageBrowse,
 		searching = false,
 		loadingMore = false,
@@ -30,6 +46,7 @@
 		continuationQuery,
 		paginationHref,
 		firstResultsHref,
+		editSearchHref = null,
 		onLoadMore,
 		allResultsShown = false,
 		paginationEnd = $bindable<HTMLParagraphElement | undefined>(undefined)
@@ -51,6 +68,9 @@
 		relaxationHref: string | null;
 		visibleAppliedIntents: AppliedIntent[];
 		resultsSummary: string;
+		localMatchCount?: number | null;
+		searchAnotherAreaHref?: string | null;
+		availableTotalCount?: number | null;
 		isHomepageBrowse: boolean;
 		searching?: boolean;
 		loadingMore?: boolean;
@@ -58,17 +78,29 @@
 		continuationQuery: string | null;
 		paginationHref: (queryString: string) => string;
 		firstResultsHref: string;
+		editSearchHref?: string | null;
 		onLoadMore?: (event: MouseEvent) => void;
 		allResultsShown?: boolean;
 		paginationEnd?: HTMLParagraphElement | undefined;
 	} = $props();
 
-	const availableCount = $derived(
+	const availableOnPage = $derived(
 		cards.filter((card) => !card.outsideLocalRadius && card.availability.state === 'available')
 			.length
 	);
+	const availableHeadingCount = $derived(
+		availableTotalCount != null ? availableTotalCount : availableOnPage
+	);
 	const showNobodyAvailableNote = $derived(
-		!continuationPage && !available && cards.length > 0 && availableCount === 0
+		!continuationPage && !available && cards.length > 0 && availableOnPage === 0
+	);
+	const showSearchAnotherArea = $derived(
+		Boolean(
+			proximityLabel &&
+				searchAnotherAreaHref &&
+				localMatchCount != null &&
+				(cards.length === 0 || localMatchCount < 3)
+		)
 	);
 	const showPagination = $derived(
 		Boolean(continuationQuery) || continuationPage || allResultsShown
@@ -88,6 +120,12 @@
 		query={q}
 		{clearQueryHref}
 		{clearEverythingHref}
+		{editSearchHref}
+		recoveryLinks={buildEmptyRecoveryLinks(
+			appliedIntents,
+			relaxationHref,
+			relaxation?.actionLabel ?? null
+		)}
 		appliedIntents={proximityLabel ? visibleAppliedIntents : appliedIntents}
 		relaxationActionLabel={relaxation?.actionLabel ?? null}
 		{relaxationHref}
@@ -111,18 +149,20 @@
 			<strong>{relaxedLabels.join(' or ')}</strong>.
 		</p>
 	{/if}
-	<p class="results-summary label" role="status">
-		{resultsSummary}
-	</p>
+	<div class="results-status" data-testid="discovery-results-status">
+		<p class="results-summary label" role="status">
+			{resultsSummary}
+		</p>
+		{#if showSearchAnotherArea}
+			<a class="text-link area-recovery" href={searchAnotherAreaHref}>Search another area</a>
+		{/if}
+	</div>
 	{#if showNobodyAvailableNote}
 		<p class="nobody-available" data-testid="nobody-available-note">
-			No one is marked available right now. These therapists have been active recently — send a
-			message and they'll see it when they're next online.
-		</p>
-	{/if}
-	{#if proximityLabel && !continuationPage && cards[0]?.outsideLocalRadius}
-		<p class="results-summary" role="status">
-			No matching therapists within {localRadiusKm} km. Showing therapists farther away.
+			{proximityLabel
+				? 'No nearby therapists are marked available right now.'
+				: 'No therapists in these results are marked available right now.'}
+			You can still send a message for later.
 		</p>
 	{/if}
 	<div class="grid">
@@ -131,15 +171,17 @@
 				{#if !cards[index - 1]?.outsideLocalRadius}
 					<h2 class="section-label section-label--rest">Farther away</h2>
 				{/if}
-			{:else if proximityLabel || (isHomepageBrowse && availableCount > 0)}
-				{#if index === 0 && availableCount > 0}
+			{:else if proximityLabel || (isHomepageBrowse && availableHeadingCount > 0)}
+				{#if index === 0 && availableOnPage > 0}
 					<h2 class="section-label">
-						{availableCount} available now{proximityLabel ? ' nearby' : ''}
+						{availableHeadingCount} available now{proximityLabel ? ' nearby' : ''}
 					</h2>
-				{:else if index === availableCount}
-					<h2 class="section-label" class:section-label--rest={index > 0}>
-						{index > 0 ? 'More therapists' : 'Therapists'}{proximityLabel ? ' nearby' : ''}
+				{:else if index === availableOnPage && availableOnPage > 0}
+					<h2 class="section-label section-label--rest">
+						More therapists{proximityLabel ? ' nearby' : ''}
 					</h2>
+				{:else if index === 0 && availableOnPage === 0 && isHomepageBrowse}
+					<h2 class="section-label">More therapists</h2>
 				{/if}
 			{/if}
 			<ProviderCard {card} />
@@ -165,11 +207,7 @@
 					{loadingMore ? 'Loading…' : 'Show more therapists'}
 				</Button>
 			{:else}
-				<Button
-					variant="secondary"
-					href={paginationHref(continuationQuery)}
-					disabled={loadingMore}
-				>
+				<Button variant="secondary" href={paginationHref(continuationQuery)} disabled={loadingMore}>
 					{loadingMore ? 'Loading…' : 'Show more therapists'}
 				</Button>
 			{/if}
@@ -184,6 +222,9 @@
 		display: grid;
 		gap: var(--space-lg);
 		grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+	}
+	.grid:has(> :global(article:only-of-type)) {
+		grid-template-columns: minmax(0, 22rem);
 	}
 	.section-label {
 		grid-column: 1 / -1;
@@ -203,9 +244,23 @@
 		border-top: 1px solid var(--color-divider);
 		color: var(--color-stone);
 	}
+	.results-status {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--space-sm) var(--space-md);
+	}
 	.results-summary {
 		color: var(--color-stone);
 		margin: 0;
+		flex: 1 1 12rem;
+	}
+	.area-recovery {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		font-weight: 600;
+		white-space: nowrap;
 	}
 	.relaxed-notice,
 	.nobody-available {

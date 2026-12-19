@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { assertPrimaryListingLive } from './live-backend-assert';
+import { expectDiscoveryResultsSummary } from './discovery-results-summary';
 
 const BRD_QUERIES = [
 	'Massage therapist available now',
@@ -16,7 +17,7 @@ test.describe('US-DISC-02 search the way I would say it', () => {
 	}) => {
 		for (const query of BRD_QUERIES) {
 			await page.goto(`/?q=${encodeURIComponent(query)}`);
-			await expect(page.getByText(/Showing \d+ of \d+ therapists?/i)).toBeVisible();
+			await expectDiscoveryResultsSummary(page);
 			await expect(page.locator('article.card').first()).toBeVisible();
 			await expect(page.getByTestId('empty-search-state')).toHaveCount(0);
 		}
@@ -76,7 +77,7 @@ test.describe('US-DISC-02 search the way I would say it', () => {
 		await expect(page.getByTestId('empty-search-state')).toHaveCount(0);
 		await expect(page.locator('article.card').filter({ hasText: 'Naledi S.' })).toBeVisible();
 		await expect(search).toHaveValue(typed);
-		await expect(page.getByText(/Showing \d+ of \d+ therapists in Sandton/)).toBeVisible();
+		await expectDiscoveryResultsSummary(page);
 	});
 
 	test('TC-DISC-VIS-03: search bar stays sticky while scrolling', async ({ page }) => {

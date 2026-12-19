@@ -1,11 +1,15 @@
 <script lang="ts">
 	import Button from '$lib/components/Button.svelte';
 	import Card from '$lib/components/Card.svelte';
+	import BillingRecovery from '../billing-recovery.svelte';
 
 	let {
 		data,
 		form
-	}: { data: { reference: string; callback: string }; form?: { message?: string } } = $props();
+	}: {
+		data: { invalid: true } | { invalid: false; reference: string; callback: string };
+		form?: { message?: string };
+	} = $props();
 </script>
 
 <svelte:head>
@@ -14,22 +18,26 @@
 
 <main class="hosted-page" data-testid="billing-hosted-payment-page">
 	<Card>
-		<h1 class="headline">Secure card capture</h1>
-		<p class="body">
-			This page simulates our payment partner&apos;s hosted checkout. Card details are entered here,
-			not on Peach Finder — SAQ-A compliant.
-		</p>
-		<p class="label partner-note">
-			Payment partner checkout · Reference {data.reference.slice(-8)}
-		</p>
-		{#if form?.message}
-			<p class="error label" role="alert">{form.message}</p>
+		{#if data.invalid}
+			<BillingRecovery restartPrimary />
+		{:else}
+			<h1 class="headline">Secure card capture</h1>
+			<p class="body">
+				This page simulates our payment partner&apos;s hosted checkout. Card details are entered here,
+				not on Peach Finder — SAQ-A compliant.
+			</p>
+			<p class="label partner-note">
+				Payment partner checkout · Reference {data.reference.slice(-8)}
+			</p>
+			{#if form?.message}
+				<p class="error label" role="alert">{form.message}</p>
+			{/if}
+			<form method="POST" action="?/complete">
+				<input type="hidden" name="reference" value={data.reference} />
+				<input type="hidden" name="callback" value={data.callback} />
+				<Button variant="primary" type="submit">Save card securely</Button>
+			</form>
 		{/if}
-		<form method="POST" action="?/complete">
-			<input type="hidden" name="reference" value={data.reference} />
-			<input type="hidden" name="callback" value={data.callback} />
-			<Button variant="primary" type="submit">Save card securely</Button>
-		</form>
 	</Card>
 </main>
 
@@ -49,5 +57,9 @@
 
 	.error {
 		color: var(--color-peach-deep);
+	}
+
+	.body + :global(.btn) {
+		margin-top: var(--space-md);
 	}
 </style>

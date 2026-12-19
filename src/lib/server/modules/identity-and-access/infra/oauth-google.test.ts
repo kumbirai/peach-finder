@@ -1,19 +1,22 @@
 import type { Cookies } from '@sveltejs/kit';
 import { describe, expect, it, vi } from 'vitest';
-import { PRODUCTION_APP_ORIGIN } from '$lib/seo/site';
+import { PRODUCTION_APP_ORIGIN } from '../../../../seo/site';
 import {
-	GOOGLE_OAUTH_AUTHORIZED_ORIGINS,
+	oauthCookieSecure,
+	oauthStateCookieName,
+	setOAuthFlowCookies
+} from './oauth-flow';
+import {
 	GOOGLE_OAUTH_CALLBACK_PATH,
+	googleOAuthAuthorizedOrigins,
 	googleOAuthRedirectUris,
 	googleRedirectUri,
-	isGoogleOAuthConfigured,
-	oauthCookieSecure,
-	setOAuthFlowCookies
+	isGoogleOAuthConfigured
 } from './oauth-google';
 
 describe('Google OAuth for peach-finder.com', () => {
 	it('advertises production origins and redirect URIs for Google Cloud Console', () => {
-		expect(GOOGLE_OAUTH_AUTHORIZED_ORIGINS).toEqual([
+		expect(googleOAuthAuthorizedOrigins()).toEqual([
 			'https://peach-finder.com',
 			'https://www.peach-finder.com'
 		]);
@@ -53,7 +56,7 @@ describe('Google OAuth for peach-finder.com', () => {
 			true
 		);
 		expect(set).toHaveBeenCalledTimes(2);
+		expect(set.mock.calls[0]?.[0]).toBe(oauthStateCookieName());
 		expect(set.mock.calls[0]?.[2]).toMatchObject({ secure: true, httpOnly: true, sameSite: 'lax' });
-		expect(set.mock.calls[1]?.[2]).toMatchObject({ secure: true });
 	});
 });

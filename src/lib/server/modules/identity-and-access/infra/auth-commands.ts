@@ -139,16 +139,11 @@ export async function registerSeeker(
 	});
 
 	storeDevVerificationToken(normalizedEmail, rawToken);
-	const verificationEmail = sendIdentityLinkEmail({
+	await sendIdentityLinkEmail({
 		to: normalizedEmail,
 		subject: 'Verify your Peach Finder email',
 		path: `/verify-email?token=${rawToken}`
 	});
-	if (process.env.ALLOW_DEV_HELPERS === '1') {
-		void verificationEmail;
-	} else {
-		await verificationEmail;
-	}
 
 	return Ok({
 		userId,
@@ -349,7 +344,7 @@ export async function devVerifyEmailByAddress(
 }
 
 export type OAuthProfile = {
-	provider: 'google';
+	provider: 'google' | 'apple';
 	subject: string;
 	email: string;
 	emailVerified: boolean;
@@ -428,10 +423,17 @@ export type RequestPasswordResetResult = {
 	resetToken?: string;
 };
 
+export type PasswordResetRecoveryContext = {
+	returnTo?: string | null;
+	action?: string | null;
+	providerProfileId?: string | null;
+};
+
 export async function requestPasswordReset(
 	db: Database,
 	email: string,
-	now: Date
+	now: Date,
+	recovery: PasswordResetRecoveryContext = {}
 ): Promise<Result<RequestPasswordResetResult, UseCaseError>> {
 	const emailErr = validateEmail(email);
 	if (emailErr) {
@@ -453,7 +455,10 @@ export async function requestPasswordReset(
 			id: newId(),
 			userId: row.id,
 			tokenHash,
-			expiresAt: new Date(now.getTime() + PASSWORD_RESET_TTL_MS)
+			expiresAt: new Date(now.getTime() + PASSWORD_RESET_TTL_MS),
+			recoveryReturnTo: recovery.returnTo?.trim() || null,
+			recoveryAction: recovery.action?.trim() || null,
+			recoveryProviderProfileId: recovery.providerProfileId?.trim() || null
 		});
 		storeDevPasswordResetToken(normalizedEmail, rawToken);
 		await sendIdentityLinkEmail({
@@ -470,12 +475,19 @@ export async function requestPasswordReset(
 	return Ok({ requested: true });
 }
 
+export type CompletedPasswordReset = {
+	ok: true;
+	recoveryReturnTo: string | null;
+	recoveryAction: string | null;
+	recoveryProviderProfileId: string | null;
+};
+
 export async function completePasswordReset(
 	db: Database,
 	rawToken: string,
 	newPassword: string,
 	now: Date
-): Promise<Result<{ ok: true }, UseCaseError>> {
+): Promise<Result<CompletedPasswordReset, UseCaseError>> {
 	const passwordErr = validatePassword(newPassword);
 	if (passwordErr) {
 		return Err({
@@ -490,7 +502,10 @@ export async function completePasswordReset(
 			id: passwordResetTokens.id,
 			userId: passwordResetTokens.userId,
 			expiresAt: passwordResetTokens.expiresAt,
-			consumedAt: passwordResetTokens.consumedAt
+			consumedAt: passwordResetTokens.consumedAt,
+			recoveryReturnTo: passwordResetTokens.recoveryReturnTo,
+			recoveryAction: passwordResetTokens.recoveryAction,
+			recoveryProviderProfileId: passwordResetTokens.recoveryProviderProfileId
 		})
 		.from(passwordResetTokens)
 		.where(eq(passwordResetTokens.tokenHash, tokenHash))
@@ -526,7 +541,12 @@ export async function completePasswordReset(
 		return Err({ kind: 'not_found', resource: 'password_reset_token' });
 	}
 
-	return Ok({ ok: true });
+	return Ok({
+		ok: true,
+		recoveryReturnTo: row.recoveryReturnTo ?? null,
+		recoveryAction: row.recoveryAction ?? null,
+		recoveryProviderProfileId: row.recoveryProviderProfileId ?? null
+	});
 }
 
 export async function reauthWithPassword(

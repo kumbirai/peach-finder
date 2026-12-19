@@ -8,8 +8,10 @@ export const REGISTERED_DOMAIN = 'peach-finder.com';
 /** Canonical HTTPS origin for production — set `PUBLIC_APP_ORIGIN` to this value in deploy. */
 export const PRODUCTION_APP_ORIGIN = `https://${REGISTERED_DOMAIN}`;
 
-/** Public support inbox shown in legal pages and the site footer. */
+/** Support inbox — server-side delivery only; use {@link CONTACT_PAGE_PATH} in the UI. */
 export const SUPPORT_EMAIL = `support@${REGISTERED_DOMAIN}`;
+
+export const CONTACT_PAGE_PATH = '/contact';
 
 /** Default transactional sender when `SMTP_FROM` is unset (dev only). */
 export const TRANSACTIONAL_EMAIL_ADDRESS = `noreply@${REGISTERED_DOMAIN}`;
@@ -22,7 +24,7 @@ export const DEFAULT_SITE_DESCRIPTION =
 export const PROVIDER_JOB_TITLE = 'Massage therapist';
 
 /** Public HTML routes we always include in the sitemap (path only, no origin). */
-export const STATIC_SITEMAP_PATHS = ['/', '/safety', '/terms', '/privacy'] as const;
+export const STATIC_SITEMAP_PATHS = ['/', '/safety', '/contact', '/terms', '/privacy'] as const;
 
 export const AREA_LANDING_PATH_PREFIX = '/massage-therapists';
 

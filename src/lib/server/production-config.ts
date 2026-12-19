@@ -1,4 +1,5 @@
 import { REGISTERED_DOMAIN } from '$lib/seo/site';
+import { parseSmtpSettings } from './shared/smtp-settings';
 
 /** Settings that must exist before a production process reports readiness. */
 export const PRODUCTION_REQUIRED_ENV = [
@@ -6,9 +7,16 @@ export const PRODUCTION_REQUIRED_ENV = [
 	'PHONE_PEPPER',
 	'TOTP_ENCRYPTION_KEY',
 	'PUBLIC_APP_ORIGIN',
+	'SMTP_HOST',
+	'SMTP_USER',
+	'SMTP_PASS',
 	'SMTP_FROM',
 	'GOOGLE_CLIENT_ID',
-	'GOOGLE_CLIENT_SECRET'
+	'GOOGLE_CLIENT_SECRET',
+	'APPLE_CLIENT_ID',
+	'APPLE_TEAM_ID',
+	'APPLE_KEY_ID',
+	'APPLE_PRIVATE_KEY'
 ] as const;
 
 export type ProductionEnvName = (typeof PRODUCTION_REQUIRED_ENV)[number];
@@ -51,6 +59,26 @@ export function productionSmtpFromIssue(from: string | undefined): string | null
 	return null;
 }
 
+const DEV_SMTP_HOSTS = new Set(['127.0.0.1', 'localhost', 'mailhog']);
+
+export function productionSmtpDeliveryIssue(
+	env: Record<string, string | undefined>
+): string | null {
+	const host = env.SMTP_HOST?.trim().toLowerCase();
+	if (!host) return null;
+	if (DEV_SMTP_HOSTS.has(host)) {
+		return 'SMTP_HOST must be a production relay (not local MailHog) when NODE_ENV=production';
+	}
+	try {
+		if (!parseSmtpSettings(env)) {
+			return 'SMTP_HOST must be set in production';
+		}
+	} catch (error) {
+		return error instanceof Error ? error.message : 'Invalid SMTP settings';
+	}
+	return null;
+}
+
 export function productionConfigIssues(
 	env: Record<string, string | undefined> = process.env
 ): string[] {
@@ -63,8 +91,10 @@ export function productionConfigIssues(
 	}
 	const originIssue = productionOriginIssue(env.PUBLIC_APP_ORIGIN);
 	if (originIssue) issues.push(originIssue);
-	const smtpIssue = productionSmtpFromIssue(env.SMTP_FROM);
-	if (smtpIssue) issues.push(smtpIssue);
+	const smtpFromIssue = productionSmtpFromIssue(env.SMTP_FROM);
+	if (smtpFromIssue) issues.push(smtpFromIssue);
+	const smtpDeliveryIssue = productionSmtpDeliveryIssue(env);
+	if (smtpDeliveryIssue) issues.push(smtpDeliveryIssue);
 	return issues;
 }
 

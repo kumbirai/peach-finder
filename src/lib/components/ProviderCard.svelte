@@ -71,7 +71,7 @@
 					{#key url}
 						<img
 							class="card-photo portrait"
-							class:loaded={loadedPhotoUrl === url}
+							class:photo-failed={failedPhotoUrl === url}
 							src={url}
 							alt=""
 							loading="lazy"
@@ -81,34 +81,22 @@
 				{/if}
 			</a>
 			<div class="photo-scrim" aria-hidden="true"></div>
-		</div>
-		<div class="status-strip">
-			{#if card.availability.state === 'available'}
-				<AvailabilityPill setAt={card.availability.setAt} />
-			{:else if card.badges.activeThisWeek}
-				<span class="card-status" data-testid="card-status">
-					<Badge kind="active-week" />
-				</span>
-			{:else}
-				<span class="card-status quiet-status" data-testid="card-status">
-					<span class="text">Away right now</span>
-				</span>
-			{/if}
-			{#if card.isFeatured}
-				<span class="featured label" data-testid="featured-label">
-					<svg
-						class="spark"
-						width="12"
-						height="12"
-						viewBox="0 0 24 24"
-						fill="currentColor"
-						aria-hidden="true"
-					>
-						<path d="M12 2l1.6 6.4L20 10l-6.4 1.6L12 18l-1.6-6.4L4 10l6.4-1.6L12 2z" />
-					</svg>
-					Featured
-				</span>
-			{/if}
+			<div class="photo-identity" aria-hidden="true">
+				<p class="photo-name">{card.displayName}</p>
+				<p class="photo-meta">{distanceLabel}</p>
+			</div>
+			<div class="photo-badges">
+				{#if card.availability.state === 'available'}
+					<span class="photo-badge photo-badge--availability">
+						<AvailabilityPill setAt={card.availability.setAt} />
+					</span>
+				{/if}
+				{#if card.isFeatured}
+					<span class="sponsored label" data-testid="featured-label" title="Paid placement in search results">
+						Sponsored
+					</span>
+				{/if}
+			</div>
 		</div>
 	{/snippet}
 	<div class="title-row">
@@ -117,7 +105,25 @@
 				{card.displayName}
 			</a>
 		</h3>
+		{#if card.badges.identityVerified}
+			<span class="title-verified" data-testid="card-verified-badge">
+				<Badge kind="verified" />
+			</span>
+		{/if}
 	</div>
+	{#if card.availability.state !== 'available'}
+		<div class="status-strip">
+			{#if card.badges.activeThisWeek}
+				<span class="card-status" data-testid="card-status">
+					<Badge kind="active-week" />
+				</span>
+			{:else}
+				<span class="card-status quiet-status" data-testid="card-status">
+					<span class="text">Away right now</span>
+				</span>
+			{/if}
+		</div>
+	{/if}
 	<p class="meta">
 		<span class="rating-line" aria-label={ratingLine}>
 			{#if rating}
@@ -132,11 +138,6 @@
 	</p>
 	{#if card.introExtract}
 		<p class="intro" data-testid="card-intro">{card.introExtract}</p>
-	{/if}
-	{#if card.badges.identityVerified}
-		<div class="badges">
-			<Badge kind="verified" />
-		</div>
 	{/if}
 	{#if card.languages.length}
 		<div class="language-tags" data-testid="card-languages">
@@ -169,10 +170,13 @@
 	.portrait {
 		position: absolute;
 		inset: 0;
-		opacity: 0;
-	}
-	.portrait.loaded {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
 		opacity: 1;
+	}
+	.portrait.photo-failed {
+		opacity: 0;
 	}
 	.photo-scrim {
 		position: absolute;
@@ -186,13 +190,38 @@
 		);
 		pointer-events: none;
 	}
+	.photo-badges {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		flex-direction: column;
+		justify-content: space-between;
+		padding: var(--space-sm);
+		pointer-events: none;
+	}
+	.photo-badge--availability {
+		align-self: flex-start;
+	}
+	.sponsored {
+		align-self: flex-end;
+		margin-top: auto;
+		padding: 2px 8px;
+		border-radius: var(--radius-pill);
+		background: color-mix(in srgb, var(--color-ink) 72%, transparent);
+		color: var(--color-paper);
+		font-size: 0.6875rem;
+		font-weight: 600;
+		letter-spacing: 0.02em;
+	}
+	.title-verified {
+		max-inline-size: 100%;
+	}
 	.status-strip {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 6px;
 		align-items: center;
-		margin-top: var(--space-sm);
-		padding-inline: var(--space-lg);
+		margin-bottom: var(--space-sm);
 	}
 	.card-status {
 		display: inline-flex;
@@ -208,16 +237,10 @@
 	}
 	.title-row {
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-sm);
-		margin-bottom: 4px;
-	}
-	.badges {
-		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-sm);
-		margin-top: var(--space-sm);
+		align-items: center;
+		gap: var(--space-xs);
+		margin-bottom: 4px;
 	}
 	.title {
 		font-family: var(--font-body-family);
@@ -226,6 +249,7 @@
 		line-height: 1.3;
 		margin: 0;
 		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 	.title .profile-link {
 		color: var(--color-ink);
@@ -253,21 +277,6 @@
 	}
 	.rating-line :global(.stars) {
 		color: var(--color-peach-deep);
-	}
-	.featured {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		background: var(--color-blush);
-		color: var(--color-ink);
-		font-weight: 600;
-		font-size: 0.75rem;
-		letter-spacing: 0.02em;
-		border-radius: var(--radius-pill);
-		padding: 4px 10px;
-	}
-	.spark {
-		flex-shrink: 0;
 	}
 	.language-tags {
 		display: flex;
@@ -316,9 +325,35 @@
 		max-width: 5rem;
 		opacity: 0.18;
 	}
+	.photo-identity {
+		display: none;
+	}
+	.photo-name {
+		margin: 0;
+		font-size: 1.0625rem;
+		font-weight: 700;
+		line-height: 1.25;
+		color: var(--color-paper);
+		text-shadow: 0 1px 8px color-mix(in srgb, var(--color-ink) 65%, transparent);
+	}
+	.photo-meta {
+		margin: 2px 0 0;
+		font-size: 0.8125rem;
+		color: color-mix(in srgb, var(--color-paper) 92%, transparent);
+	}
 	@media (max-width: 767px) {
 		.photo-wrap {
-			--card-photo-ratio: 2 / 1;
+			--card-photo-ratio: 16 / 9;
+			max-height: 10.5rem;
+		}
+		.photo-identity {
+			display: block;
+			position: absolute;
+			left: var(--space-sm);
+			right: var(--space-sm);
+			bottom: var(--space-sm);
+			z-index: 1;
+			pointer-events: none;
 		}
 	}
 </style>

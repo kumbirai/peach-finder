@@ -11,7 +11,7 @@
 	},
 	"scripts": {
 		"predev": "tsx scripts/generate-tokens.ts",
-		"dev": "vite dev",
+		"dev": "node --env-file-if-exists=.env ./node_modules/vite/bin/vite.js dev",
 		"prebuild": "tsx scripts/generate-tokens.ts",
 		"build": "vite build",
 		"preview": "vite preview",

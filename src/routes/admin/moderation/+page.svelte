@@ -219,9 +219,6 @@
 			<p class="field-error" role="alert">{fieldErrors.action}</p>
 		{/if}
 		<p class="note">{moderationConsequence(action)}</p>
-		{#if action === 'unpublish'}
-			<p class="note">The provider can edit and republish their profile themselves.</p>
-		{/if}
 
 		<Input
 			id="moderation-target"

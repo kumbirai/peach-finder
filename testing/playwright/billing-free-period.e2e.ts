@@ -64,17 +64,14 @@ test.describe('US-BILL-01 a free period I can trust (live stack)', () => {
 	}) => {
 		await signInAsSeedProvider(page);
 
-		const trialEndsAt = new Date(
-			Date.parse('2026-09-08T14:00:00.000Z') + 1_000 + (Date.now() % 50_000)
-		).toISOString();
-		const dispatchNow = '2026-09-06T12:00:00.000Z';
+		const trialEndsAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
 		const seedTrial = await page.request.post('/api/dev/billing-seed-lifecycle', {
 			data: { state: 'free_listed', trialEndsAt }
 		});
 		expect(seedTrial.ok(), await seedTrial.text()).toBeTruthy();
 
 		const dispatchRes = await page.request.post('/api/dev/trial-ending-dispatch', {
-			data: { now: dispatchNow }
+			data: {}
 		});
 		expect(dispatchRes.ok(), await dispatchRes.text()).toBeTruthy();
 		const dispatchBody = (await dispatchRes.json()) as { data: { sent: number } };

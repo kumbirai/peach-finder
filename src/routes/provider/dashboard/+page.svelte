@@ -8,7 +8,9 @@
 	import ListingBillingStatus from '$lib/components/provider/ListingBillingStatus.svelte';
 	import TrialEndingBanner from '$lib/components/provider/TrialEndingBanner.svelte';
 	import VerificationStatusBanner from '$lib/components/provider/VerificationStatusBanner.svelte';
+	import MessagingInboxSwitch from '$lib/components/MessagingInboxSwitch.svelte';
 	import ThreadListItem from '$lib/components/ThreadListItem.svelte';
+	import { page } from '$app/state';
 	import ProviderAnalyticsSection from '$lib/components/provider/ProviderAnalyticsSection.svelte';
 	import type { ProviderDashboardView } from '$lib/server/modules/provider-analytics';
 	import type { VerificationOwnerStatus } from '$lib/server/modules/trust-and-safety/domain/verification-status';
@@ -129,6 +131,13 @@
 				{/if}
 
 				<section class="section" aria-labelledby="inbox-heading">
+					{#if page.data.capabilities?.isSeeker && page.data.capabilities?.isProvider}
+						<MessagingInboxSwitch
+							active="practice"
+							clientUnread={page.data.unreadCounts?.seekerMessages ?? 0}
+							practiceUnread={page.data.unreadCounts?.providerInbox ?? 0}
+						/>
+					{/if}
 					<h2 id="inbox-heading" class="title">Messages from seekers</h2>
 					{#if data.inbox.length === 0}
 						<Card>

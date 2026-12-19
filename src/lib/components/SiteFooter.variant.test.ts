@@ -9,9 +9,10 @@ describe('SiteFooter variants', () => {
 		expect(source).toContain('data-footer-variant');
 	});
 
-	it('links to the registered support inbox', () => {
+	it('links to the contact form instead of exposing a mailto address', () => {
 		const source = readFileSync(join(process.cwd(), 'src/lib/components/SiteFooter.svelte'), 'utf8');
-		expect(source).toContain('SUPPORT_EMAIL');
-		expect(source).toContain('data-testid="footer-support-email"');
+		expect(source).toContain('CONTACT_PAGE_PATH');
+		expect(source).toContain('data-testid="footer-contact-link"');
+		expect(source).not.toContain('mailto:');
 	});
 });

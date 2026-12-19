@@ -24,6 +24,8 @@ export type DiscoveryRouteSearchResult = {
 	cards: SearchResult['cards'];
 	nextCursor: string | null;
 	totalCount: number;
+	localMatchCount: number | null;
+	availableTotalCount: number | null;
 	appliedIntents: SearchResult['appliedIntents'];
 	proximityLabel: string | null;
 	localRadiusKm: number;
@@ -182,6 +184,8 @@ export async function runDiscoveryRouteSearch(
 		cards: result.cards,
 		nextCursor: result.nextCursor,
 		totalCount: result.totalCount,
+		localMatchCount: result.localMatchCount,
+		availableTotalCount: result.availableTotalCount,
 		appliedIntents: result.appliedIntents,
 		proximityLabel: result.proximityLabel,
 		localRadiusKm: result.localRadiusKm,

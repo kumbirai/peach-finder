@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { assertPrimaryListingLive } from './live-backend-assert';
+import { expectDiscoveryResultsSummary } from './discovery-results-summary';
 import { showMoreUntil } from './show-more-until';
 
 function indexOfName(names: string[], target: string): number {
@@ -12,7 +13,7 @@ test.describe('US-DISC-06 availability outranks everything honestly', () => {
 		page
 	}) => {
 		await page.goto('/?q=swedish');
-		await expect(page.getByText(/Showing \d+ of \d+ therapists?/i)).toBeVisible();
+		await expectDiscoveryResultsSummary(page);
 		const names = await page.locator('article.card .title').allTextContents();
 
 		const thandi = indexOfName(names, 'Thandi M.');
@@ -44,13 +45,13 @@ test.describe('US-DISC-06 availability outranks everything honestly', () => {
 		expect(kagiso).toBeLessThan(zanele);
 	});
 
-	test('TC-DISC-06c: Featured label is always visible on featured cards', async ({ page }) => {
+	test('TC-DISC-06c: Sponsored label is always visible on featured cards', async ({ page }) => {
 		await page.goto('/');
 		const amaraCard = page.locator('article.card').filter({ hasText: 'Amara T.' });
 		await expect(amaraCard).toBeVisible();
 		const featuredLabel = amaraCard.getByTestId('featured-label');
 		await expect(featuredLabel).toBeVisible();
-		await expect(featuredLabel).toContainText('Featured');
+		await expect(featuredLabel).toContainText('Sponsored');
 
 		const zaneleCard = page.locator('article.card').filter({ hasText: 'Zanele D.' });
 		await showMoreUntil(page, zaneleCard);

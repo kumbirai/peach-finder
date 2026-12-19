@@ -6,7 +6,11 @@ import {
 	SEED_DUAL_ROLE_PASSWORD,
 	SEED_DUAL_ROLE_PROFILE_ID
 } from '../../scripts/seed-core';
-import { assertPrimaryListingLive } from './live-backend-assert';
+import {
+	assertPrimaryListingLive,
+	assertSearchContainsProfile,
+	assertSearchDoesNotContainProfile
+} from './live-backend-assert';
 import { restorePrimaryListing } from './restore-primary-listing';
 import {
 	SEED_SAFE02_AMARA_EMAIL,
@@ -45,25 +49,6 @@ async function signIn(
 	await expectProfilePage(page);
 }
 
-async function searchProviderIds(page: import('@playwright/test').Page): Promise<string[]> {
-	const ids: string[] = [];
-	let cursor: string | null = null;
-	for (let pageNumber = 0; pageNumber < 10; pageNumber += 1) {
-		const params = new URLSearchParams({ limit: '50' });
-		if (cursor) params.set('cursor', cursor);
-		const res = await page.request.get(`/api/discovery/search?${params.toString()}`);
-		expect(res.status(), 'discovery search').toBe(200);
-		const body = (await res.json()) as {
-			data: Array<{ providerProfileId: string }>;
-			meta?: { nextCursor?: string | null };
-		};
-		ids.push(...body.data.map((card) => card.providerProfileId));
-		cursor = body.meta?.nextCursor ?? null;
-		if (!cursor) break;
-	}
-	return ids;
-}
-
 test.describe.configure({ mode: 'serial' });
 
 test.describe('US-SAFE-02 block instant silent messages both ways', () => {
@@ -75,6 +60,15 @@ test.describe('US-SAFE-02 block instant silent messages both ways', () => {
 		const dualContext = await browser.newContext();
 		const dualPage = await dualContext.newPage();
 		await signIn(dualPage, SEED_DUAL_ROLE_EMAIL, SEED_DUAL_ROLE_PASSWORD);
+		const existingBlocks = await dualPage.request.get('/api/trust/blocks');
+		expect(existingBlocks.ok()).toBeTruthy();
+		const blockRows = (await existingBlocks.json()) as {
+			data: Array<{ blockedId: string }>;
+		};
+		for (const row of blockRows.data) {
+			const removed = await dualPage.request.delete(`/api/trust/blocks/${row.blockedId}`);
+			expect(removed.ok()).toBeTruthy();
+		}
 		dualRoleStorage = await dualContext.storageState();
 		await dualContext.close();
 
@@ -123,13 +117,19 @@ test.describe('US-SAFE-02 block instant silent messages both ways', () => {
 	}) => {
 		const dualContext = await browser.newContext({ storageState: dualRoleStorage });
 		const dualPage = await dualContext.newPage();
-		const dualResults = await searchProviderIds(dualPage);
-		expect(dualResults).toContain(SEED_CORE_PRIMARY_PROFILE_ID);
+		await assertSearchContainsProfile(
+			dualPage.request,
+			SEED_CORE_PRIMARY_PROFILE_ID,
+			'?q=deep+tissue'
+		);
 
 		const amaraContext = await browser.newContext({ storageState: amaraStorage });
 		const amaraPage = await amaraContext.newPage();
-		const amaraResults = await searchProviderIds(amaraPage);
-		expect(amaraResults).not.toContain(SEED_DUAL_ROLE_PROFILE_ID);
+		await assertSearchDoesNotContainProfile(
+			amaraPage.request,
+			SEED_DUAL_ROLE_PROFILE_ID,
+			'?q=Jordan'
+		);
 
 		await amaraContext.close();
 		await dualContext.close();
@@ -188,8 +188,7 @@ test.describe('US-SAFE-02 block instant silent messages both ways', () => {
 
 		const amaraContext = await browser.newContext({ storageState: amaraStorage });
 		const amaraPage = await amaraContext.newPage();
-		const amaraResults = await searchProviderIds(amaraPage);
-		expect(amaraResults).toContain(SEED_DUAL_ROLE_PROFILE_ID);
+		await assertSearchContainsProfile(amaraPage.request, SEED_DUAL_ROLE_PROFILE_ID, '?q=Jordan');
 
 		await amaraContext.close();
 		await context.close();

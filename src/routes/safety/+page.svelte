@@ -16,8 +16,8 @@
 	<header class="intro">
 		<h1 class="display">Safety information</h1>
 		<p class="lede">
-			Trust on Peach Finder is calibrated, not assumed. Here is what our badges do and do not mean,
-			plus practical guidance for incall visits and reporting.
+			We show clear trust signals, but no badge replaces your own judgment. Here is what each badge
+			means, how visits at the therapist&apos;s listed location work, and how to report concerns.
 		</p>
 	</header>
 
@@ -45,6 +45,12 @@
 		data-testid="safety-guidance"
 	>
 		<h2 id="safety-guidance-heading" class="title">Meeting safely &amp; reporting</h2>
+		<p class="report-path body">
+			On the therapist&apos;s profile, open <strong>Safety actions</strong> and choose
+			<strong>Report</strong>. If you cannot open their profile or a conversation,
+			<a class="inline-link" href="/contact">contact us</a>
+			and we will help.
+		</p>
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -- sole sanctioned {@html} sink; HTML sanitized at config write time (security-implementation §8) -->
 		<div class="rich-html">{@html data.html}</div>
 	</section>

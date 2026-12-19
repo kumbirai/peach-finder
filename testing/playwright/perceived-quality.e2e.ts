@@ -5,6 +5,7 @@ import {
 	filterApplyBudgetMs
 } from '../../src/lib/performance/cwv-budgets';
 import { assertPrimaryListingLive, assertSearchContainsProfile } from './live-backend-assert';
+import { expectDiscoveryResultsSummary } from './discovery-results-summary';
 
 test.describe('perceived quality + live discovery', () => {
 	test('homepage SSR contains listings and loads within the unthrottled budget', async ({
@@ -36,7 +37,7 @@ test.describe('perceived quality + live discovery', () => {
 		await page.getByRole('link', { name: 'Speaks isiZulu' }).click();
 		await expect(page).toHaveURL(/lang=zu/);
 		expect(Date.now() - started).toBeLessThan(filterApplyBudgetMs());
-		await expect(page.getByText(/Showing \d+ of \d+ therapists?/i)).toBeVisible();
+		await expectDiscoveryResultsSummary(page);
 		await assertSearchContainsProfile(page.request, SEED_CORE_PHONE_OFF_PROFILE_ID, '?lang=zu');
 	});
 

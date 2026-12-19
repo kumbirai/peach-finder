@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectDiscoveryResultsSummary } from './discovery-results-summary';
 import AxeBuilder from '@axe-core/playwright';
 import { SEED_CORE_PRIMARY_PROFILE_ID } from '../../scripts/seed-core';
 import { assertPrimaryListingLive } from './live-backend-assert';
@@ -18,7 +19,7 @@ test.describe('US-ACC-01 anonymous browse', () => {
 		await expect(page.getByRole('heading', { level: 1 })).toContainText(
 			'Find a massage therapist, right now.'
 		);
-		await expect(page.getByText(/Showing \d+ of \d+ therapists?/i)).toBeVisible();
+		await expectDiscoveryResultsSummary(page);
 
 		await page.getByLabel('Search therapists').fill('zulu');
 		await page.getByRole('button', { name: 'Search' }).click();
@@ -26,7 +27,7 @@ test.describe('US-ACC-01 anonymous browse', () => {
 
 		await page.goto('/?lang=zu&verified=1');
 		await expect(page).toHaveURL(/verified=1/);
-		await expect(page.getByText(/Showing \d+ of \d+ therapists?/i)).toBeVisible();
+		await expectDiscoveryResultsSummary(page);
 
 		const firstProfileLink = page.locator('a.profile-link[href^="/provider/"]').first();
 		await expect(firstProfileLink).toBeVisible({ timeout: 15_000 });

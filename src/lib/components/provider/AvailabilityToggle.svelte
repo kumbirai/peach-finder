@@ -157,7 +157,7 @@
 			<span class="spinner" aria-hidden="true"></span>
 			{live ? 'Going available…' : 'Going away…'}
 		{:else}
-			{live ? 'Go away' : 'Go available now'}
+			{live ? 'End availability' : 'Go available now'}
 		{/if}
 	</button>
 	{#if errorMessage}

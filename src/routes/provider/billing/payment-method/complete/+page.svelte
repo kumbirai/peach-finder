@@ -1,8 +1,8 @@
 <script lang="ts">
-	import Button from '$lib/components/Button.svelte';
 	import Card from '$lib/components/Card.svelte';
+	import BillingRecovery from '../billing-recovery.svelte';
 
-	let { data }: { data: { error?: string } } = $props();
+	let { data }: { data: { recoverable?: boolean; error?: string } } = $props();
 </script>
 
 <svelte:head>
@@ -10,11 +10,9 @@
 </svelte:head>
 
 <main class="page" data-testid="billing-payment-complete-page">
-	<h1 class="headline">Secure card capture</h1>
 	<Card>
 		{#if data.error}
-			<p class="body error" role="alert">{data.error}</p>
-			<Button variant="primary" href="/provider/billing">Back to billing</Button>
+			<BillingRecovery restartPrimary={data.recoverable !== false} detail={data.error} />
 		{:else}
 			<p class="body">Completing your payment method…</p>
 		{/if}
@@ -30,7 +28,4 @@
 		gap: var(--space-lg);
 	}
 
-	.error {
-		color: var(--color-peach-deep);
-	}
 </style>

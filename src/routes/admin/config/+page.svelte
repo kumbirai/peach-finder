@@ -32,8 +32,20 @@
 	let editingLexiconId = $state<string | null>(null);
 	let confirmTagId = $state<string | null>(null);
 	let retiringTag = $state(false);
+	function initialDraftsFromData(): Record<string, string> {
+		const byKey = new Map(data.config.map((row) => [row.key, row]));
+		return Object.fromEntries(
+			data.configFields
+				.filter((field) => !field.readOnly)
+				.map((field) => {
+					const row = byKey.get(field.key);
+					return [field.key, configValueToFormString(field.key, row?.value)];
+				})
+		);
+	}
+
 	/** What the form shows; compared with the stored value to list unsaved changes (A-05). */
-	let drafts = $state<Record<string, string>>({});
+	let drafts = $state<Record<string, string>>(initialDraftsFromData());
 
 	const configByKey = $derived(new Map(data.config.map((row) => [row.key, row])));
 
@@ -247,10 +259,9 @@
 								type="button"
 								class="config-card__key"
 								title={field.key}
-								aria-label={`Copy setting key ${field.key}`}
 								onclick={() => copyKey(field.key)}
 							>
-								key
+								Copy key
 							</button>
 						</div>
 					{/each}
@@ -774,15 +785,17 @@
 	}
 
 	.config-card__key {
-		margin: 0;
-		padding: 0;
-		border: 0;
-		background: none;
-		font-size: 0.75rem;
-		color: var(--color-stone);
+		margin: var(--space-xs) 0 0;
+		padding: var(--space-xs) var(--space-sm);
+		min-height: 44px;
+		border: 1px solid var(--color-divider);
+		border-radius: var(--radius-sm);
+		background: var(--color-paper);
+		font-size: 0.8125rem;
+		font-weight: 600;
+		color: var(--color-ink);
 		cursor: pointer;
-		text-decoration: underline;
-		text-underline-offset: 2px;
+		align-self: flex-start;
 	}
 
 	.config-card__key:focus-visible {

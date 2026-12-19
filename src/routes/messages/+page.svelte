@@ -1,9 +1,10 @@
 <script lang="ts">
 	import BrandIcon from '$lib/components/BrandIcon.svelte';
-	import { page } from '$app/state';
 	import Card from '$lib/components/Card.svelte';
 	import Button from '$lib/components/Button.svelte';
+	import MessagingInboxSwitch from '$lib/components/MessagingInboxSwitch.svelte';
 	import ThreadListItem from '$lib/components/ThreadListItem.svelte';
+	import { page } from '$app/state';
 
 	let {
 		data
@@ -44,10 +45,11 @@
 		<p class="intro" role="status">Your message was sent.</p>
 	{/if}
 	{#if data.signedIn && page.data.capabilities?.isProvider}
-		<p class="body intro" data-testid="role-inbox-hint">
-			You're viewing messages as a client.
-			<a class="text-link" href="/provider/dashboard">Switch to your practice inbox →</a>
-		</p>
+		<MessagingInboxSwitch
+			active="client"
+			clientUnread={page.data.unreadCounts?.seekerMessages ?? 0}
+			practiceUnread={page.data.unreadCounts?.providerInbox ?? 0}
+		/>
 	{/if}
 
 	{#if !data.signedIn}

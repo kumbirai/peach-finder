@@ -5,6 +5,7 @@ import {
 	SEED_CORE_ZERO_REVIEW_DISPLAY_NAME
 } from '../../scripts/seed-core';
 import { assertPrimaryListingLive, assertSearchContainsProfile } from './live-backend-assert';
+import { expectDiscoveryResultsSummary } from './discovery-results-summary';
 
 test.describe('US-DISC-04 filter and refine without losing my place', () => {
 	test('search keeps repeated language filters when submitting a query', async ({ page }) => {
@@ -37,7 +38,7 @@ test.describe('US-DISC-04 filter and refine without losing my place', () => {
 
 		await page.getByRole('link', { name: 'Speaks isiZulu' }).click();
 		await expect(page).toHaveURL(/lang=zu/);
-		await expect(page.getByText(/Showing \d+ of \d+ therapists?/i)).toBeVisible();
+		await expectDiscoveryResultsSummary(page);
 
 		await page.getByRole('link', { name: '4.8+ rated' }).click();
 		await expect(page).toHaveURL(/minRating=4\.8/);

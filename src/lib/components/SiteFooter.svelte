@@ -1,7 +1,7 @@
 <script lang="ts">
 	import BrandMark from './BrandMark.svelte';
 	import LegalDocumentLinks from '$lib/components/LegalDocumentLinks.svelte';
-	import { areaLandingPath, SUPPORT_EMAIL } from '$lib/seo/site';
+	import { areaLandingPath, CONTACT_PAGE_PATH } from '$lib/seo/site';
 	import type { FooterVariant } from '$lib/navigation';
 	import { SAFETY_FOOTER_LABEL, SAFETY_PAGE_PATH } from '$lib/trust-badges';
 
@@ -49,9 +49,7 @@
 				{SAFETY_FOOTER_LABEL}
 			</a>
 		{/if}
-		<a class="footer-link" href="mailto:{SUPPORT_EMAIL}" data-testid="footer-support-email">
-			{SUPPORT_EMAIL}
-		</a>
+		<a class="footer-link" href={CONTACT_PAGE_PATH} data-testid="footer-contact-link">Contact us</a>
 		<LegalDocumentLinks />
 	</nav>
 </footer>

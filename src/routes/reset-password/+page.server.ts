@@ -5,14 +5,33 @@ import { bucketSpec, consumeRateLimit } from '$lib/server/shared/rate-limit';
 import { rateLimitMessage } from '$lib/server/shared/rate-limit-message';
 import {
 	completePasswordReset,
-	passwordConfirmationIssue
+	inspectPasswordResetToken,
+	passwordConfirmationIssue,
+	passwordResetTokenTerminalMessage,
+	safeReturnPath,
+	signInAfterResetHref,
+	parseGatedAction
 } from '$lib/server/modules/identity-and-access';
 
 export const _requiredRole: Role = 'anonymous';
 
-export function load({ url }) {
-	const token = url.searchParams.get('token');
-	return { token: token ?? '' };
+export async function load({ url }) {
+	const token = url.searchParams.get('token') ?? '';
+	if (!token.trim()) {
+		return {
+			token: '',
+			tokenState: 'missing' as const,
+			tokenMessage: passwordResetTokenTerminalMessage('missing')
+		};
+	}
+	const db = getDb();
+	const tokenState = await inspectPasswordResetToken(db, token, new Date());
+	return {
+		token,
+		tokenState,
+		tokenMessage:
+			tokenState === 'ready' ? null : passwordResetTokenTerminalMessage(tokenState)
+	};
 }
 
 function clientIp(request: Request): string {
@@ -49,6 +68,13 @@ export const actions: Actions = {
 			return fail(404, { message: 'This reset link is invalid or has expired.', token });
 		}
 
-		redirect(303, '/sign-in?reset=1');
+		redirect(
+			303,
+			signInAfterResetHref({
+				returnTo: safeReturnPath(result.value.recoveryReturnTo ?? '/'),
+				action: parseGatedAction(result.value.recoveryAction),
+				providerProfileId: result.value.recoveryProviderProfileId
+			})
+		);
 	}
 };

@@ -4,10 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { SUPPORT_EMAIL } from '$lib/seo/site';
 
 describe('privacy policy support contact', () => {
-	it('surfaces the registered support email', () => {
+	it('points privacy questions to the contact form', () => {
 		const source = readFileSync(join(process.cwd(), 'src/routes/privacy/+page.svelte'), 'utf8');
-		expect(source).toContain('SUPPORT_EMAIL');
-		expect(source).toContain('data-testid="privacy-support-email"');
+		expect(source).toContain('CONTACT_PAGE_PATH');
+		expect(source).toContain('data-testid="privacy-contact-link"');
+		expect(source).not.toContain('mailto:');
 		expect(SUPPORT_EMAIL).toBe('support@peach-finder.com');
 	});
 });

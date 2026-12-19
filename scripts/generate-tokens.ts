@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { cpSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
 
@@ -79,7 +79,8 @@ lines.push('');
 const outDir = path.join(root, 'src/lib/styles');
 mkdirSync(outDir, { recursive: true });
 const cssPath = path.join(outDir, 'tokens.css');
-writeFileSync(cssPath, `${lines.join('\n')}\n`);
+const css = `${lines.join('\n')}\n`;
+writeFileSync(cssPath, css);
 
 const jsonOut = {
 	colors: tokens.colors,
@@ -93,3 +94,36 @@ writeFileSync(
 	`${JSON.stringify(jsonOut, null, '\t')}\n`
 );
 console.info(`wrote ${cssPath}`);
+
+const [flag, directory] = process.argv.slice(2);
+if (flag === '--brand-dir' && directory) {
+	const brandDir = path.resolve(directory);
+	const aliases = `:root {
+	--pf-color-warm-ivory: var(--color-cream);
+	--pf-color-dusty-rose: var(--color-peach);
+	--pf-color-mulberry: var(--color-ink);
+	--pf-color-linen: var(--color-divider);
+	--pf-color-leaf: var(--color-pine);
+	--pf-background: var(--color-cream);
+	--pf-surface: var(--color-blush);
+	--pf-text: var(--color-ink);
+	--pf-accent: var(--color-peach-deep);
+	--pf-campaign-highlight: var(--color-peach);
+	--pf-action: var(--color-peach-deep);
+	--pf-on-action: var(--color-paper);
+	--pf-availability: var(--color-pine);
+	--pf-font-display: var(--font-display-family);
+	--pf-font-body: var(--font-body-family);
+}
+`;
+	const fontCss = readFileSync(path.join(outDir, 'fonts.css'), 'utf8').replaceAll(
+		'$lib/assets/peach-fold/fonts/',
+		'./fonts/'
+	);
+	writeFileSync(path.join(brandDir, 'tokens.css'), css + aliases);
+	writeFileSync(path.join(brandDir, 'fonts.css'), fontCss);
+	cpSync(path.join(root, 'src/lib/assets/peach-fold/fonts'), path.join(brandDir, 'fonts'), {
+		recursive: true
+	});
+	console.info(`exported Peach Fold tokens and fonts to ${brandDir}`);
+}

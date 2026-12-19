@@ -33,4 +33,15 @@ describe('hosted callback path', () => {
 		expect(server).toContain('hostedCallbackPath');
 		expect(server).toContain("process.env.ALLOW_DEV_HELPERS !== '1'");
 	});
+
+	it('shows a recoverable message for incomplete hosted links (PF-07)', () => {
+		const page = readFileSync(new URL('./+page.svelte', import.meta.url), 'utf8');
+		const server = readFileSync(new URL('./+page.server.ts', import.meta.url), 'utf8');
+		expect(server).toContain('invalid: true');
+		expect(page).toContain('billing-recovery.svelte');
+		const recovery = readFileSync(new URL('../billing-recovery.svelte', import.meta.url), 'utf8');
+		expect(recovery).toMatch(/Payment setup interrupted/i);
+		expect(recovery).toMatch(/Restart payment setup/);
+		expect(page).not.toMatch(/Something went wrong on our side/i);
+	});
 });

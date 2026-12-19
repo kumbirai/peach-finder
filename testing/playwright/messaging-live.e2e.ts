@@ -286,6 +286,13 @@ test.describe('US-MSG-03 quick-start prompts', () => {
 		await expect(composer).toHaveValue('Are you available today?');
 		await expect(composer).toBeEditable();
 
+		await composer.fill('Still drafting.');
+		await page.getByTestId('quick-start-more-prompts').click();
+		const afternoonPrompt = page.getByRole('button', { name: /free this afternoon/i });
+		await expect(afternoonPrompt).toBeVisible();
+		await afternoonPrompt.click();
+		await expect(composer).toHaveValue('Still drafting. Are you free this afternoon?');
+
 		await composer.fill('Are you available today at 3pm?');
 		await expect(composer).toHaveValue('Are you available today at 3pm?');
 		await page.getByRole('button', { name: 'Send' }).click();

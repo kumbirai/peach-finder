@@ -21,7 +21,8 @@ export type RateLimitBucketName =
 	| 'reset_complete'
 	| 'verification_submit'
 	| 'analytics_tap'
-	| 'journey_metric';
+	| 'journey_metric'
+	| 'support_contact';
 
 export type BucketSpec = {
 	name: RateLimitBucketName;
@@ -47,7 +48,8 @@ export const RATE_LIMIT_BUCKETS: readonly BucketSpec[] = [
 	{ name: 'reset_complete', windowMs: 60 * 60_000, limit: 10 },
 	{ name: 'verification_submit', windowMs: 60 * 60_000, limit: 5 },
 	{ name: 'analytics_tap', windowMs: 60_000, limit: 30 },
-	{ name: 'journey_metric', windowMs: 60_000, limit: 30 }
+	{ name: 'journey_metric', windowMs: 60_000, limit: 30 },
+	{ name: 'support_contact', windowMs: 60 * 60_000, limit: 5 }
 ];
 
 export function bucketSpec(

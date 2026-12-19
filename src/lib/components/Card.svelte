@@ -58,9 +58,20 @@
 		z-index: 3;
 		overflow: visible;
 	}
-	.card:hover {
-		box-shadow: var(--shadow-lift-hover);
-		transform: translateY(-2px);
+	@media (hover: hover) {
+		.card:hover {
+			box-shadow: var(--shadow-lift-hover);
+		}
+	}
+	@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+		.card:hover {
+			transform: translateY(-2px);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.card {
+			transition: none;
+		}
 	}
 	.card:focus-visible {
 		outline: 2px solid var(--color-peach-deep);

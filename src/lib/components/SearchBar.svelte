@@ -16,12 +16,13 @@
 		id = 'search',
 		name = 'q',
 		value = '',
-		placeholder = 'Deep tissue, available now',
+		placeholder = 'e.g. Deep tissue',
 		label = 'Search therapists',
 		descriptionId,
 		disabled = false,
 		areaOnly = false,
 		compact = false,
+		compactVisibleHint = null,
 		submitLabel = 'Search',
 		filters = [],
 		onSearch
@@ -35,6 +36,8 @@
 		disabled?: boolean;
 		areaOnly?: boolean;
 		compact?: boolean;
+		/** Short label shown above the field on narrow viewports (PF-03). */
+		compactVisibleHint?: string | null;
 		submitLabel?: string;
 		filters?: [name: string, value: string][];
 		onSearch?: (query: string) => void | Promise<void>;
@@ -221,7 +224,10 @@
 	}
 </script>
 
-<div class="search-bar-root">
+<div class="search-bar-root" class:search-bar-root--compact={compact}>
+	{#if compact && compactVisibleHint}
+		<p class="compact-hint label" id="{id}-compact-hint">{compactVisibleHint}</p>
+	{/if}
 	<form class="search-form" class:compact action={areaOnly ? undefined : '/'} onsubmit={onSubmit}>
 		{#each filters as [key, filterValue], index (index)}
 			<input type="hidden" name={key} value={filterValue} />
@@ -239,7 +245,9 @@
 				autocomplete="off"
 				role="combobox"
 				aria-autocomplete="list"
-				aria-describedby={descriptionId}
+				aria-describedby={[descriptionId, compact && compactVisibleHint ? `${id}-compact-hint` : null]
+					.filter(Boolean)
+					.join(' ') || undefined}
 				aria-expanded={open}
 				aria-controls={open ? listboxId : undefined}
 				aria-activedescendant={activeIndex >= 0 ? `${id}-option-${activeIndex}` : undefined}
@@ -304,6 +312,23 @@
 	.search-form {
 		display: grid;
 		gap: var(--space-md);
+	}
+	.compact-hint {
+		display: none;
+		margin: 0 0 var(--space-xs);
+		color: var(--color-stone);
+	}
+	@media (max-width: 767px) {
+		.search-bar-root--compact .compact-hint {
+			display: block;
+		}
+		.compact {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.compact .submit-button {
+			grid-column: 1 / -1;
+			justify-self: stretch;
+		}
 	}
 	.compact {
 		grid-template-columns: minmax(0, 1fr) auto;

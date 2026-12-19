@@ -5,6 +5,7 @@ import { getUserEmail } from '../../identity-and-access';
 import { newId, type UserId } from '../../../shared/ids';
 import { notificationEmailHtml, sendTransactionalEmail } from '../../../shared/mailer';
 import type { NotificationChannel } from '../domain/categories';
+import { isBrowserPushDeliveryConfigured } from '../domain/push-delivery';
 import { isNotifBlockedBetween } from './block-cache';
 import { filterEnabledChannels } from './preference-commands';
 import { notificationLog } from './schema';
@@ -32,7 +33,9 @@ export async function recordNotification(
 	if (input.actorUserId && (await isNotifBlockedBetween(tx, input.actorUserId, input.userId))) {
 		return;
 	}
-	const channels = await filterEnabledChannels(tx, input.userId, input.category, input.channels);
+	const channels = (await filterEnabledChannels(tx, input.userId, input.category, input.channels)).filter(
+		(channel) => channel !== 'push' || isBrowserPushDeliveryConfigured()
+	);
 	for (const channel of channels) {
 		await tx.execute(sql`SAVEPOINT notif_channel`);
 		try {

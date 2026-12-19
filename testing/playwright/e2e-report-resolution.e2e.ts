@@ -9,6 +9,8 @@ import { reportReasonLabels } from '../../src/lib/safety/report-flow';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import { restorePrimaryListing } from './restore-primary-listing';
 
+const AMARA_OWNER_USER_ID = '01900000-0000-7000-8000-000000000001';
+
 function isProfilePage(url: URL): boolean {
 	return url.pathname === '/profile';
 }
@@ -77,6 +79,8 @@ test.describe('US-SAFE-01 report from profiles and conversations', () => {
 		const context = await browser.newContext();
 		const page = await context.newPage();
 		await signInSeeker(page);
+		// Prior serial suites (block/unblock, reviews) may leave a block on the golden provider.
+		await page.request.delete(`/api/trust/blocks/${AMARA_OWNER_USER_ID}`);
 		seekerStorageState = await context.storageState();
 		await context.close();
 	});

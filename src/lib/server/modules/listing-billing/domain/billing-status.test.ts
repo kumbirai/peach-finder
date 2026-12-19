@@ -59,7 +59,7 @@ describe('billing-status domain', () => {
 			billingContinuity: 'resumed'
 		});
 
-		expect(view?.headline).toBe('Listing billing');
+		expect(view?.headline).toBe('Grace period billing');
 		expect(view?.stateChipLabel).toBe('Grace period');
 		expect(view?.whatHappensNext).toContain('continues from your previous account');
 		expect(view?.whatHappensNext.toLowerCase()).not.toContain('abuse');
@@ -94,6 +94,22 @@ describe('billing-status domain', () => {
 		expect(view?.stateChipLabel).toBe('Unpublished');
 		expect(view?.whatHappensNext).toContain('billing state');
 		expect(view?.whatHappensNext.toLowerCase()).not.toContain('violation');
+	});
+
+	it('uses specific paid-listing card headings (PF-08)', () => {
+		const view = buildProviderBillingStatusView({
+			state: 'paid_listed',
+			trialStartedAt: null,
+			trialEndsAt: null,
+			graceEndsAt: null,
+			currentPeriodEndsAt: '2026-10-01T10:00:00.000Z',
+			cancelAtPeriodEnd: false,
+			gracePeriodDays: 7,
+			listingPriceCents: 9900,
+			billingContinuity: 'new'
+		});
+		expect(view?.headline).toBe('Paid listing renewal');
+		expect(view?.headline).not.toBe('Listing billing');
 	});
 
 	it('returns null when not in a dashboard-visible billing state', () => {

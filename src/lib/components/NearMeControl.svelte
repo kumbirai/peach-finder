@@ -1,7 +1,9 @@
 <script lang="ts">
 	import BrandIcon from '$lib/components/BrandIcon.svelte';
 	import { beforeNavigate } from '$app/navigation';
+	import { page } from '$app/state';
 	import { onMount, tick } from 'svelte';
+	import { PICK_AREA_PARAM } from '$lib/search-url';
 	import {
 		DEVICE_AREA_HINTS,
 		hasGrantedLocationPermission,
@@ -50,7 +52,11 @@
 
 	onMount(() => {
 		ready = true;
-		if (useLocationByDefault) void locate(true);
+		if (page.url.searchParams.get(PICK_AREA_PARAM) === '1') {
+			void openAreaEntry();
+		} else if (useLocationByDefault) {
+			void locate(true);
+		}
 		return () => locationRequest?.abort();
 	});
 

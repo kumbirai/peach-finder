@@ -4,8 +4,10 @@ import {
 	missingProductionConfig,
 	productionConfigIssues,
 	productionOriginIssue,
+	productionSmtpDeliveryIssue,
 	productionSmtpFromIssue
 } from './production-config';
+import { SMTP2GO_HOST } from './shared/smtp-settings';
 import { PRODUCTION_APP_ORIGIN, TRANSACTIONAL_EMAIL_FROM } from '$lib/seo/site';
 
 function fullProductionEnv(
@@ -17,9 +19,16 @@ function fullProductionEnv(
 		PHONE_PEPPER: 'pepper',
 		TOTP_ENCRYPTION_KEY: 'a'.repeat(44),
 		PUBLIC_APP_ORIGIN: PRODUCTION_APP_ORIGIN,
+		SMTP_HOST: SMTP2GO_HOST,
+		SMTP_USER: 'smtp-user',
+		SMTP_PASS: 'smtp-pass',
 		SMTP_FROM: TRANSACTIONAL_EMAIL_FROM,
 		GOOGLE_CLIENT_ID: '123456789.apps.googleusercontent.com',
 		GOOGLE_CLIENT_SECRET: 'google-oauth-client-secret',
+		APPLE_CLIENT_ID: 'com.peachfinder.web',
+		APPLE_TEAM_ID: 'TEAMID1234',
+		APPLE_KEY_ID: 'KEYID12345',
+		APPLE_PRIVATE_KEY: '-----BEGIN PRIVATE KEY-----\ntest\n-----END PRIVATE KEY-----',
 		...overrides
 	};
 }
@@ -36,9 +45,16 @@ describe('production configuration', () => {
 			'PHONE_PEPPER',
 			'TOTP_ENCRYPTION_KEY',
 			'PUBLIC_APP_ORIGIN',
+			'SMTP_HOST',
+			'SMTP_USER',
+			'SMTP_PASS',
 			'SMTP_FROM',
 			'GOOGLE_CLIENT_ID',
-			'GOOGLE_CLIENT_SECRET'
+			'GOOGLE_CLIENT_SECRET',
+			'APPLE_CLIENT_ID',
+			'APPLE_TEAM_ID',
+			'APPLE_KEY_ID',
+			'APPLE_PRIVATE_KEY'
 		]);
 		expect(() => assertProductionConfig(env)).toThrow(/PHONE_PEPPER/);
 	});
@@ -72,5 +88,24 @@ describe('production configuration', () => {
 		);
 		expect(issues.some((line) => line.includes('PUBLIC_APP_ORIGIN'))).toBe(true);
 		expect(issues.some((line) => line.includes('SMTP_FROM'))).toBe(true);
+	});
+
+	it('rejects local MailHog SMTP hosts in production', () => {
+		expect(
+			productionSmtpDeliveryIssue({
+				SMTP_HOST: '127.0.0.1',
+				SMTP_USER: 'u',
+				SMTP_PASS: 'p',
+				SMTP_FROM: TRANSACTIONAL_EMAIL_FROM
+			})
+		).toMatch(/MailHog/);
+		expect(
+			productionSmtpDeliveryIssue({
+				SMTP_HOST: SMTP2GO_HOST,
+				SMTP_USER: 'smtp-user',
+				SMTP_PASS: 'smtp-pass',
+				SMTP_FROM: TRANSACTIONAL_EMAIL_FROM
+			})
+		).toBeNull();
 	});
 });

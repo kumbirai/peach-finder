@@ -14,6 +14,7 @@
 	import ProfileSafetyActions from '$lib/components/ProfileSafetyActions.svelte';
 	import { resolveCallHref, buildServiceMessageHref } from '$lib/contact-actions';
 	import {
+		displayNameInitials,
 		formatOnlineStatus,
 		formatPhoneContactExplanation,
 		formatRatingLabel,
@@ -133,6 +134,17 @@
 	const selectedPhotoFailed = $derived(
 		selectedPhoto ? failedPhotoIds.has(selectedPhoto.id) : false
 	);
+	const profileInitials = $derived(displayNameInitials(profile.displayName));
+	const heroPhotoAlt = $derived(
+		selectedPhoto?.isPrimary
+			? `Portrait of ${profile.displayName}`
+			: `Photo of ${profile.displayName}`
+	);
+
+	function thumbAriaLabel(index: number): string {
+		const selected = index === selectedPhotoIndex ? ', selected' : '';
+		return `Show photo ${index + 1} of ${photos.length} for ${profile.displayName}${selected}`;
+	}
 
 	function markPhotoFailed(photoId: string): void {
 		failedPhotoIds.add(photoId);
@@ -182,14 +194,15 @@
 			<img
 				class="hero"
 				src={selectedPhoto.url}
-				alt=""
+				alt={heroPhotoAlt}
 				data-testid="profile-hero-photo"
 				use:detectImageError={() => markPhotoFailed(selectedPhoto.id)}
 			/>
 		{:else}
 			<div class="hero placeholder" data-testid="profile-photo-placeholder">
 				<BrandMark variant="symbol" width={54} />
-				<span class="ph-label">No photo available</span>
+				<span class="placeholder-initials" aria-hidden="true">{profileInitials}</span>
+				<span class="ph-label">No photo for {profile.displayName}</span>
 			</div>
 		{/if}
 		{#if photos.length > 1}
@@ -200,7 +213,7 @@
 							type="button"
 							class="thumb"
 							class:selected={index === selectedPhotoIndex}
-							aria-label="Show photo {index + 1} of {photos.length}"
+							aria-label={thumbAriaLabel(index)}
 							aria-current={index === selectedPhotoIndex ? 'true' : undefined}
 							onclick={() => {
 								selectedPhotoIndex = index;
@@ -211,7 +224,9 @@
 							{:else}
 								<img
 									src={photo.url}
-									alt=""
+									alt={photo.isPrimary
+										? `Portrait of ${profile.displayName}`
+										: `${profile.displayName} photo ${index + 1}`}
 									use:detectImageError={() => markPhotoFailed(photo.id)}
 								/>
 							{/if}

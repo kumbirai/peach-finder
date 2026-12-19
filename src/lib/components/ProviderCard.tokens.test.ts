@@ -10,6 +10,7 @@ describe('ProviderCard distance label', () => {
 		);
 		expect(source).toMatch(/formatDiscoveryDistanceLabel/);
 		expect(source).toMatch(/aria-label=\{distanceLabel\}/);
-		expect(source).toMatch(/status-strip/);
+		expect(source).toMatch(/Sponsored/);
+		expect(source).toMatch(/title-verified/);
 	});
 });

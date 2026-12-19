@@ -95,7 +95,7 @@ describe('playwright-env', () => {
 		const pkg = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as {
 			scripts: Record<string, string>;
 		};
-		for (const name of ['start', 'worker', 'db:migrate', 'db:seed'] as const) {
+		for (const name of ['dev', 'start', 'worker', 'db:migrate', 'db:seed'] as const) {
 			const args = pkg.scripts[name]?.split(/\s+/) ?? [];
 			expect(args).toContain('--env-file-if-exists=.env');
 			expect(args).not.toContain('--env-file=.env');

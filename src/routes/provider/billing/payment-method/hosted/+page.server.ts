@@ -11,9 +11,9 @@ export function load({ url }) {
 	const reference = url.searchParams.get('reference');
 	const callback = url.searchParams.get('callback');
 	if (!reference || !callback) {
-		error(400, 'Invalid hosted checkout link.');
+		return { invalid: true as const };
 	}
-	return { reference, callback };
+	return { invalid: false as const, reference, callback };
 }
 
 export const actions: Actions = {

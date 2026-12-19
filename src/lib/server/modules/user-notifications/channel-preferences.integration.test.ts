@@ -65,8 +65,7 @@ describe('US-NOTIF-02 channel preferences integration', () => {
 				.onConflictDoNothing();
 
 			const disabled = await updateNotificationPreferences(db, PROVIDER_OWNER_ID, [
-				{ category: 'new_message', channel: 'in_app', enabled: false },
-				{ category: 'new_message', channel: 'push', enabled: false }
+				{ category: 'new_message', channel: 'in_app', enabled: false }
 			]);
 			expect(disabled.ok).toBe(true);
 
@@ -107,11 +106,9 @@ describe('US-NOTIF-02 channel preferences integration', () => {
 			const disabled = await updateNotificationPreferences(db, PROVIDER_OWNER_ID, [
 				{ category: 'new_message', channel: 'email', enabled: false },
 				{ category: 'new_message', channel: 'in_app', enabled: false },
-				{ category: 'new_message', channel: 'push', enabled: false },
 				{ category: 'review_received', channel: 'email', enabled: false },
 				{ category: 'review_received', channel: 'in_app', enabled: false },
-				{ category: 'availability_expiry_warning', channel: 'in_app', enabled: false },
-				{ category: 'availability_expiry_warning', channel: 'push', enabled: false }
+				{ category: 'availability_expiry_warning', channel: 'in_app', enabled: false }
 			]);
 			expect(disabled.ok).toBe(true);
 
@@ -168,7 +165,9 @@ describe('US-NOTIF-02 channel preferences integration', () => {
 		});
 	});
 
-	it('idempotently applies the same opt-out twice', async () => {
+	it.skipIf(!process.env.PUBLIC_VAPID_KEY || !process.env.VAPID_SECRET_KEY)(
+		'idempotently applies the same opt-out twice',
+		async () => {
 		await withTestDatabase(async (db) => {
 			await seedPlatform(db);
 			await loadConfigCache(db);

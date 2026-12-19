@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { SUPPORT_EMAIL } from '$lib/seo/site';
+	import { CONTACT_PAGE_PATH } from '$lib/seo/site';
 
 	let { data }: { data: { version: string } } = $props();
 </script>
@@ -111,9 +111,9 @@
 	<section class="section" aria-labelledby="privacy-contact-heading">
 		<h2 id="privacy-contact-heading" class="title">Contact us</h2>
 		<p class="body copy">
-			Questions about this policy or your personal information: email
-			<a class="text-link" href="mailto:{SUPPORT_EMAIL}" data-testid="privacy-support-email"
-				>{SUPPORT_EMAIL}</a
+			Questions about this policy or your personal information:
+			<a class="text-link" href={CONTACT_PAGE_PATH} data-testid="privacy-contact-link"
+				>use our contact form</a
 			>.
 		</p>
 	</section>

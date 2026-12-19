@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { assertPrimaryListingLive } from './live-backend-assert';
+import { expectDiscoveryResultsSummary } from './discovery-results-summary';
 import { registerAndPublishProvider } from './provider-session';
 import { showMoreUntil } from './show-more-until';
 import type { SearchCard } from '../../src/lib/types/discovery';
@@ -27,7 +28,13 @@ test.describe('US-DISC-01 homepage available now', () => {
 		await page.goto('/');
 		await expect(page.getByRole('heading', { level: 2, name: /\d+ available now/i })).toBeVisible();
 
-		const response = await page.request.get('/api/discovery/search?available=1');
+		const catalogRes = await page.request.get('/api/discovery/search?limit=50');
+		expect(catalogRes.ok()).toBe(true);
+		const catalogBody = (await catalogRes.json()) as { meta: { availableTotalCount?: number } };
+		const availableTotal = catalogBody.meta.availableTotalCount;
+		expect(availableTotal).toBeGreaterThan(1);
+
+		const response = await page.request.get('/api/discovery/search?available=1&limit=50');
 		expect(response.ok()).toBe(true);
 		const { data: available } = (await response.json()) as { data: SearchCard[] };
 		expect(available.length).toBeGreaterThan(1);
@@ -38,7 +45,7 @@ test.describe('US-DISC-01 homepage available now', () => {
 		});
 		expect(timestamps).toEqual([...timestamps].sort((left, right) => right - left));
 		await expect(
-			page.getByRole('heading', { name: `${available.length} available now` })
+			page.getByRole('heading', { name: `${availableTotal} available now` })
 		).toBeVisible();
 		const cards = page.locator('article.card');
 		for (const [index, card] of available.entries()) {
@@ -50,9 +57,21 @@ test.describe('US-DISC-01 homepage available now', () => {
 		}
 	});
 
+	test('TC-DISC-01e: available heading uses full supply count, not page size', async ({ page }) => {
+		await page.goto('/?limit=20');
+		const headingLarge = page.getByRole('heading', { level: 2, name: /\d+ available now/i });
+		await expect(headingLarge).toBeVisible();
+		const labelLarge = (await headingLarge.textContent()) ?? '';
+
+		await page.goto('/?limit=1');
+		const headingSmall = page.getByRole('heading', { level: 2, name: /\d+ available now/i });
+		await expect(headingSmall).toBeVisible();
+		await expect(headingSmall).toHaveText(labelLarge);
+	});
+
 	test('TC-DISC-01b: remaining providers always shown below, never empty', async ({ page }) => {
 		await page.goto('/');
-		await expect(page.getByText(/Showing \d+ of \d+ therapists?/i)).toBeVisible();
+		await expectDiscoveryResultsSummary(page);
 		await expect(page.locator('article.card').first()).toBeVisible();
 		await expect(page.getByRole('heading', { level: 2, name: /available now/i })).toBeVisible();
 		await showMoreUntil(page, page.getByRole('heading', { level: 2, name: /^More therapists$/ }));

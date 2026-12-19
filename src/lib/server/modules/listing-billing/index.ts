@@ -69,6 +69,7 @@ export {
 	type TrialStartPlan
 } from './domain/trial-eligibility';
 export { isDiscoverableListingState } from './domain/listing-visibility';
+export { trialEndingDashboardNotification } from './domain/trial-ending-dashboard';
 export type { BillingPriceDto, InitializePaymentMethodResult } from './app/self-serve-billing';
 const selfServeBilling = createSelfServeBillingUseCases({
 	getOwnedProfileId: getOwnedProfileIdDb,

@@ -101,6 +101,41 @@ describe('US-DISC-06 availability outranks everything honestly integration', () 
 		});
 	});
 
+	it('PF-01: local available count never exceeds the nearby total when proximity is set', async () => {
+		await withTestDatabase(async (db) => {
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedCore(db);
+			const lexicon = await activeLexicon(db);
+			const viewer = anonymousAuth('127.0.0.1');
+
+			const result = await runSearch(
+				db,
+				{ lexicon, areaSlug: 'sea-point', near: true, limit: 20 },
+				viewer
+			);
+			expect(result.localMatchCount).not.toBeNull();
+			expect(result.availableTotalCount).not.toBeNull();
+			expect(result.availableTotalCount!).toBeLessThanOrEqual(result.localMatchCount!);
+		});
+	});
+
+	it('PF-18: availableTotalCount is stable across page size on the full catalog', async () => {
+		await withTestDatabase(async (db) => {
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedCore(db);
+			const lexicon = await activeLexicon(db);
+			const viewer = anonymousAuth('127.0.0.1');
+
+			const narrow = await runSearch(db, { lexicon, limit: 1 }, viewer);
+			const wide = await runSearch(db, { lexicon, limit: 20 }, viewer);
+			expect(narrow.availableTotalCount).not.toBeNull();
+			expect(narrow.availableTotalCount).toBe(wide.availableTotalCount);
+			expect(narrow.availableTotalCount!).toBeGreaterThan(1);
+		});
+	});
+
 	it('TC-DISC-06d: unpublished and lapsed-unlisted providers are excluded from discovery', async () => {
 		await withTestDatabase(async (db) => {
 			await seedPlatform(db);
