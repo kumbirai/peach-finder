@@ -368,7 +368,7 @@
 									</Button>
 								</form>
 							{:else}
-								<div>
+								<div class="approve-control">
 									<Button
 										type="button"
 										variant="primary"
@@ -377,9 +377,6 @@
 									>
 										Approve
 									</Button>
-									{#if !viewedCases[item.caseId]}
-										<p class="hint">Open the documents to approve.</p>
-									{/if}
 								</div>
 							{/if}
 							<Button
@@ -394,6 +391,9 @@
 								Reject
 							</Button>
 						</div>
+						{#if !viewedCases[item.caseId] && confirmCaseId !== item.caseId}
+							<p class="hint">Open the documents to approve.</p>
+						{/if}
 					{/if}
 				</article>
 			{/each}
@@ -499,6 +499,10 @@
 		gap: var(--space-sm);
 		margin-top: var(--space-md);
 		flex-wrap: wrap;
+		align-items: flex-start;
+	}
+	.queue-row__actions :global(.btn) {
+		min-height: 44px;
 	}
 
 	.admin-inline-note {

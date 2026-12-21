@@ -11,23 +11,32 @@
 	}: {
 		data: {
 			signedIn: boolean;
+			isProvider: boolean;
+			practiceThreads: Array<{
+				threadId: string;
+				counterpartName: string;
+				counterpartPhotoUrl?: string | null;
+				lastMessagePreview: string;
+				lastMessageFromViewer: boolean;
+				lastActivityAt: string;
+				unreadCount: number;
+			}>;
 			threads: Array<{
 				threadId: string;
 				counterpartName: string;
 				counterpartPhotoUrl: string | null;
 				lastMessagePreview: string;
+				lastMessageFromViewer: boolean;
 				lastActivityAt: string;
 				unreadCount: number;
-			}>;
-			reviews: Array<{
-				id: string;
-				providerName: string;
-				rating: number;
-				body: string;
 			}>;
 		};
 	} = $props();
 
+	const inbox = $derived(
+		data.isProvider && page.url.searchParams.get('inbox') !== 'client' ? 'practice' : 'client'
+	);
+	const visibleThreads = $derived(inbox === 'practice' ? data.practiceThreads : data.threads);
 	const emailVerified = $derived(page.url.searchParams.get('emailVerified') === '1');
 	const messageSent = $derived(page.url.searchParams.get('messageSent') === '1');
 </script>
@@ -44,9 +53,9 @@
 	{#if messageSent}
 		<p class="intro" role="status">Your message was sent.</p>
 	{/if}
-	{#if data.signedIn && page.data.capabilities?.isProvider}
+	{#if data.signedIn && data.isProvider && data.threads.length > 0}
 		<MessagingInboxSwitch
-			active="client"
+			active={inbox}
 			clientUnread={page.data.unreadCounts?.seekerMessages ?? 0}
 			practiceUnread={page.data.unreadCounts?.providerInbox ?? 0}
 		/>
@@ -70,43 +79,35 @@
 		</Card>
 	{:else}
 		<section class="section" aria-labelledby="threads-heading">
-			<h2 id="threads-heading" class="title">Conversations</h2>
-			{#if data.threads.length === 0}
+			<h2 id="threads-heading" class="title">
+				{inbox === 'practice' ? 'Practice messages' : 'Conversations'}
+				{#if inbox === 'practice' && page.data.unreadCounts?.providerInbox}
+					<span class="unread-heading">({page.data.unreadCounts.providerInbox} unread)</span>
+				{/if}
+			</h2>
+			{#if visibleThreads.length === 0}
 				<Card>
-					<p class="body">No conversations yet. Browse therapists and send a message.</p>
-					<Button href="/" variant="secondary">Browse therapists</Button>
+					<p class="body">
+						{inbox === 'practice'
+							? 'No seeker messages yet.'
+							: 'No conversations yet. Browse therapists and send a message.'}
+					</p>
+					{#if inbox === 'client'}<Button href="/" variant="secondary">
+							Browse therapists
+						</Button>{/if}
 				</Card>
 			{:else}
 				<ul class="thread-list">
-					{#each data.threads as thread (thread.threadId)}
+					{#each visibleThreads as thread (thread.threadId)}
 						<ThreadListItem
 							threadId={thread.threadId}
 							counterpartName={thread.counterpartName}
-							counterpartPhotoUrl={thread.counterpartPhotoUrl}
+							counterpartPhotoUrl={thread.counterpartPhotoUrl ?? null}
 							lastMessagePreview={thread.lastMessagePreview}
+							lastMessageFromViewer={thread.lastMessageFromViewer}
 							lastActivityAt={thread.lastActivityAt}
 							unreadCount={thread.unreadCount}
 						/>
-					{/each}
-				</ul>
-			{/if}
-		</section>
-
-		<section class="section" aria-labelledby="reviews-heading">
-			<h2 id="reviews-heading" class="title">Reviews you wrote</h2>
-			{#if data.reviews.length === 0}
-				<Card>
-					<p class="body">You have not written any reviews yet.</p>
-				</Card>
-			{:else}
-				<ul class="review-list">
-					{#each data.reviews as review (review.id)}
-						<li>
-							<Card>
-								<p class="label">{review.providerName} · {review.rating} stars</p>
-								<p class="body">{review.body}</p>
-							</Card>
-						</li>
 					{/each}
 				</ul>
 			{/if}
@@ -160,8 +161,7 @@
 		margin: 0;
 		font-size: 1.25rem;
 	}
-	.thread-list,
-	.review-list {
+	.thread-list {
 		list-style: none;
 		margin: 0;
 		padding: 0;

@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 
 describe('forgot-password recovery context (PF-04)', () => {
 	it('preserves returnTo through the form and back link', () => {
-		const page = readFileSync(join(process.cwd(), 'src/routes/forgot-password/+page.svelte'), 'utf8');
+		const page = readFileSync(
+			join(process.cwd(), 'src/routes/forgot-password/+page.svelte'),
+			'utf8'
+		);
 		const server = readFileSync(
 			join(process.cwd(), 'src/routes/forgot-password/+page.server.ts'),
 			'utf8'

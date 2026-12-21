@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import tokens from '../../src/lib/styles/tokens.generated.json' with { type: 'json' };
 import { waitForAppReady } from './app-ready';

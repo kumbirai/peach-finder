@@ -1,28 +1,18 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import { assertPrimaryListingLive } from './live-backend-assert';
+import { dispatchNotifications } from './notifications-dev';
+import { publishReviewViaUi } from './reviews-ui';
+import { blockViaThreadSafetyPanel, unblockEveryoneOnProfile } from './trust-ui';
+import { completeSignInIfNeeded } from './sign-in-flow';
 
-const SEED_REV_PROVIDER_PROFILE_ID = '01900000-0000-7000-8000-000000000103';
-const SEED_REV_PROVIDER_EMAIL = 'rev-provider@example.com';
-const SEED_REV_PROVIDER_PASSWORD = 'password123';
-const SEED_REV_ELIGIBLE_SEEKER_ID = '01900000-0000-7000-8000-00000000d102';
-const SEED_REV_ELIGIBLE_SEEKER_EMAIL = 'rev-eligible@example.com';
-const SEED_REV_ELIGIBLE_SEEKER_PASSWORD = 'password123';
-
-async function signIn(
-	page: import('@playwright/test').Page,
-	email: string,
-	password: string,
-	returnTo: string
-) {
-	await page.goto(`/sign-in?flow=sign-in&returnTo=${encodeURIComponent(returnTo)}`);
-	await page.locator('form[data-form-ready="true"]').waitFor();
-	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password').fill(password);
-	await page.getByRole('button', { name: 'Sign in' }).click();
-	await expect(page).toHaveURL(new RegExp(returnTo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), {
-		timeout: 15_000
-	});
-}
+import {
+	SEED_REV_ELIGIBLE_SEEKER_EMAIL,
+	SEED_REV_ELIGIBLE_SEEKER_PASSWORD,
+	SEED_REV_ELIGIBLE_THREAD_ID,
+	SEED_REV_PROVIDER_EMAIL,
+	SEED_REV_PROVIDER_PASSWORD,
+	SEED_REV_PROVIDER_PROFILE_ID
+} from '../../scripts/seed-reviews-constants';
 
 test.describe('block-silence for actor-attributed reviews', () => {
 	test('blocked reviewer does not create review_received after dispatch', async ({
@@ -35,30 +25,32 @@ test.describe('block-silence for actor-attributed reviews', () => {
 
 		const seekerCtx = await browser.newContext();
 		const seekerPage = await seekerCtx.newPage();
-		await signIn(
+		await completeSignInIfNeeded(
 			seekerPage,
 			SEED_REV_ELIGIBLE_SEEKER_EMAIL,
 			SEED_REV_ELIGIBLE_SEEKER_PASSWORD,
 			`/provider/${SEED_REV_PROVIDER_PROFILE_ID}/review`
 		);
 		await expect(seekerPage.getByTestId('review-compose-form')).toBeVisible();
-		const submit = await seekerPage.request.post('/api/reviews', {
-			data: {
-				providerProfileId: SEED_REV_PROVIDER_PROFILE_ID,
-				rating: 5,
-				body: 'Block-silence review body that must not notify.'
-			}
+		await publishReviewViaUi(seekerPage, {
+			rating: 5,
+			body: 'Block-silence review body that must not notify.'
 		});
-		expect(submit.status(), await submit.text()).toBe(201);
+		const threadId = SEED_REV_ELIGIBLE_THREAD_ID;
+		const threadCheck = await seekerPage.request.get(`/api/messaging/threads/${threadId}/messages`);
+		expect(threadCheck.ok(), await threadCheck.text()).toBeTruthy();
 		await seekerCtx.close();
 
 		const providerCtx = await browser.newContext();
 		const providerPage = await providerCtx.newPage();
-		await signIn(providerPage, SEED_REV_PROVIDER_EMAIL, SEED_REV_PROVIDER_PASSWORD, '/profile');
-		const blockRes = await providerPage.request.post('/api/trust/blocks', {
-			data: { blockedId: SEED_REV_ELIGIBLE_SEEKER_ID }
-		});
-		expect(blockRes.ok(), await blockRes.text()).toBeTruthy();
+		await completeSignInIfNeeded(
+			providerPage,
+			SEED_REV_PROVIDER_EMAIL,
+			SEED_REV_PROVIDER_PASSWORD,
+			`/messages/${threadId}`
+		);
+		await providerPage.locator('[data-thread-ready="true"]').waitFor();
+		await blockViaThreadSafetyPanel(providerPage);
 
 		try {
 			const beforeInbox = await providerPage.request.get('/api/notifications/in-app?limit=50');
@@ -68,8 +60,7 @@ test.describe('block-silence for actor-attributed reviews', () => {
 			};
 			const beforeIds = new Set(before.data.map((row) => row.id));
 
-			const dispatch = await providerPage.request.post('/api/dev/notification-dispatch');
-			expect(dispatch.ok()).toBeTruthy();
+			await dispatchNotifications(providerPage.request);
 			const inbox = await providerPage.request.get('/api/notifications/in-app?limit=50');
 			expect(inbox.ok()).toBeTruthy();
 			const body = (await inbox.json()) as {
@@ -80,7 +71,7 @@ test.describe('block-silence for actor-attributed reviews', () => {
 			);
 			expect(addedReviews).toEqual([]);
 		} finally {
-			await providerPage.request.delete(`/api/trust/blocks/${SEED_REV_ELIGIBLE_SEEKER_ID}`);
+			await unblockEveryoneOnProfile(providerPage);
 			await providerCtx.close();
 		}
 	});

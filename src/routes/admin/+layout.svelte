@@ -59,9 +59,6 @@
 		margin-inline: auto;
 		width: 100%;
 	}
-	.admin-shell :global(main.admin-panel--wide) {
-		max-width: 90rem;
-	}
 	.toast {
 		position: fixed;
 		right: var(--space-md);

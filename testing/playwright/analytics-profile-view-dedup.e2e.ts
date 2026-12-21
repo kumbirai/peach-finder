@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import { SEED_CORE_PRIMARY_PROFILE_ID } from '../../scripts/seed-core';
 
 test.describe('LLD §2.10 profile_view dedup + fire-and-forget', () => {

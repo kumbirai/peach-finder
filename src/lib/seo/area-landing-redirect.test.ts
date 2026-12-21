@@ -3,9 +3,7 @@ import { homeAreaDiscoveryRedirect } from './area-landing-redirect';
 
 describe('homeAreaDiscoveryRedirect', () => {
 	it('redirects bare area queries to the area landing path', () => {
-		const target = homeAreaDiscoveryRedirect(
-			new URL('https://pf.local/?area=rosebank&near=1')
-		);
+		const target = homeAreaDiscoveryRedirect(new URL('https://pf.local/?area=rosebank&near=1'));
 		expect(target).toBe('/massage-therapists/rosebank');
 	});
 

@@ -23,10 +23,7 @@
 		mergeUniqueSearchCards
 	} from '$lib/discovery/paginate-search';
 	import { buildResultsSummary } from '$lib/discovery/results-summary';
-	import {
-		continuationForFingerprint,
-		type DiscoveryContinuation
-	} from '$lib/discovery/continuation-history';
+	import { continuationForFingerprint } from '$lib/discovery/continuation-history';
 	import { areaLandingSearchHref } from '$lib/seo/area-search-url';
 	import {
 		clearProximitySearchHref,
@@ -58,6 +55,8 @@
 			continuationPage: boolean;
 			relaxedLabels: string[];
 			alternatives: { withoutLabel: string; cards: SearchCard[] } | null;
+			fallbackCards: SearchCard[];
+			serviceSuggestions: string[];
 			enteredQuery: string | null;
 			appliedIntents: AppliedIntent[];
 			q: string;
@@ -378,7 +377,7 @@
 		<NearMeControl
 			proximityLabel={data.proximityLabel ?? data.area.name}
 			orphanProximity={false}
-			clearProximityHref={clearProximityHref}
+			{clearProximityHref}
 			useLocationByDefault={false}
 			onAreaChange={applyArea}
 		/>
@@ -415,6 +414,8 @@
 		continuationPage={data.continuationPage}
 		relaxedLabels={data.relaxedLabels}
 		alternatives={data.alternatives}
+		fallbackCards={data.fallbackCards}
+		serviceSuggestions={data.serviceSuggestions}
 		enteredQuery={data.enteredQuery}
 		q={data.q}
 		available={data.available}
@@ -442,11 +443,9 @@
 		{relaxationHref}
 		{visibleAppliedIntents}
 		{resultsSummary}
-		editSearchHref={
-			data.q.trim() || data.enteredQuery
-				? `${hrefForState(pageSearchState)}#discovery-search`
-				: null
-		}
+		editSearchHref={data.q.trim() || data.enteredQuery
+			? `${hrefForState(pageSearchState)}#discovery-search`
+			: null}
 		isHomepageBrowse={!isFilteredBrowse}
 		{searching}
 		{loadingMore}

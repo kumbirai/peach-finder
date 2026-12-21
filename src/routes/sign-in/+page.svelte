@@ -113,11 +113,7 @@
 				One step to {actionLabel} — you will return right where you left off.
 			</p>
 		{:else}
-			<p class="body intro">
-				Find and message independent massage therapists near you.
-				<a class="text-link link" href="/safety">Safety information</a>
-				explains what Identity verified means.
-			</p>
+			<p class="body intro">Welcome back.</p>
 		{/if}
 	</header>
 
@@ -337,27 +333,5 @@
 		text-align: center;
 		color: var(--color-stone);
 		margin: 0;
-	}
-	.link {
-		background: none;
-		border: none;
-		color: var(--color-peach-deep);
-		font: inherit;
-		cursor: pointer;
-		text-decoration: underline;
-		padding: 0;
-		min-height: 44px;
-	}
-	a.link {
-		display: inline-flex;
-		align-items: center;
-		text-decoration: none;
-	}
-	a.link:hover {
-		text-decoration: underline;
-	}
-	.link:focus-visible {
-		outline: 2px solid var(--color-peach-deep);
-		outline-offset: 2px;
 	}
 </style>

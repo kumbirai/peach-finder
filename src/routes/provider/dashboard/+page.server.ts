@@ -23,7 +23,7 @@ import {
 	getBillingStatusForOwner,
 	trialEndingDashboardNotification
 } from '$lib/server/modules/listing-billing';
-import { getDashboardForOwner, parseDashboardRange } from '$lib/server/modules/provider-analytics';
+import { parseDashboardRange } from '$lib/server/modules/provider-analytics';
 import { getConfig } from '$lib/server/modules/platform-configuration';
 import { renewalPromptFor } from './renewal-prompt';
 
@@ -32,12 +32,14 @@ export const _requiredRole: Role = 'provider';
 export async function load({ locals, url }) {
 	const db = getDb();
 	const rangeDays = parseDashboardRange(url.searchParams.get('range'));
-	const ownerProfile = await loadOwnerProfile(db, locals.auth.userId!);
+	const [ownerProfile, dashboard] = await Promise.all([
+		loadOwnerProfile(db, locals.auth.userId!),
+		getOwnedProfileDashboard(db, locals.auth.userId!)
+	]);
 	if (!ownerProfile) {
 		return {
 			profile: null,
 			inbox: [],
-			analytics: null,
 			publishState: null,
 			unpublishConfirm: false,
 			availability: {
@@ -56,12 +58,10 @@ export async function load({ locals, url }) {
 		};
 	}
 
-	const dashboard = await getOwnedProfileDashboard(db, locals.auth.userId!);
 	if (!dashboard) {
 		return {
 			profile: null,
 			inbox: [],
-			analytics: null,
 			publishState: ownerProfile.publishState,
 			unpublishConfirm: false,
 			availability: {
@@ -81,14 +81,13 @@ export async function load({ locals, url }) {
 	}
 
 	const userId = locals.auth.userId!;
-	const [inbox, transparencyResult, trialEndingNotification, verification, billing, analytics] =
+	const [inbox, transparencyResult, trialEndingNotification, verification, billing] =
 		await Promise.all([
 			listProviderInbox(db, userId),
 			getAvailabilityTransparencyForOwner(db, userId, new Date()),
 			findUnreadInAppNotificationByCategory(db, userId, 'billing_trial_ending'),
 			getOwnVerificationStatus(db, dashboard.profileId),
-			getBillingStatusForOwner(db, userId),
-			getDashboardForOwner(db, userId, rangeDays)
+			getBillingStatusForOwner(db, userId)
 		]);
 
 	const availability =
@@ -135,7 +134,6 @@ export async function load({ locals, url }) {
 		verification,
 		billing: billing?.dashboard ?? null,
 		billingState: billing?.state ?? null,
-		analytics,
 		rangeDays
 	};
 }

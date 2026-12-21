@@ -29,6 +29,7 @@
 </script>
 
 <div class="reason">
+	<Textarea {id} {name} {label} bind:value {error} {maxLength} />
 	{#if presets.length}
 		<div class="presets" role="group" aria-label={REASON_TEMPLATE_GROUP_LABEL}>
 			{#each presets as preset (preset)}
@@ -36,7 +37,6 @@
 			{/each}
 		</div>
 	{/if}
-	<Textarea {id} {name} {label} bind:value {error} {maxLength} />
 	{#if value.trim()}
 		<p class="preview">
 			<span class="preview-lead">{previewLead}</span>

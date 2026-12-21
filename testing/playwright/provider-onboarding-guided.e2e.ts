@@ -1,33 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
-import sharp from 'sharp';
 import { assertPrimaryListingLive } from './live-backend-assert';
-import { registerVerifiedProvider } from './provider-session';
-
-async function uploadTestPhoto(page: import('@playwright/test').Page) {
-	const stamp = Date.now();
-	const buffer = await sharp({
-		create: {
-			width: 64 + (stamp % 20),
-			height: 64 + (stamp % 17),
-			channels: 3,
-			background: { r: stamp % 200, g: (stamp >> 3) % 200, b: (stamp >> 5) % 200 }
-		}
-	})
-		.jpeg()
-		.toBuffer();
-
-	const file = { name: 'profile.jpg', mimeType: 'image/jpeg', buffer };
-	const picker = page.getByLabel('Upload profile photo');
-	await picker.setInputFiles(file);
-	await expect(page.getByTestId('gallery-thumb')).toHaveCount(1, { timeout: 20_000 });
-	await expect(page.getByText('Photo added to your gallery.')).toBeVisible();
-	await expect(page).toHaveURL(/step=photos/);
-	await picker.setInputFiles(file);
-	await expect(page.getByText('This photo is already in your gallery.')).toBeVisible();
-	await expect(page.getByTestId('gallery-thumb')).toHaveCount(1);
-	await expect(page.getByRole('link', { name: 'Continue' })).toBeVisible({ timeout: 10_000 });
-}
+import { registerVerifiedProvider, uploadSingleSyntheticPhotoViaUi } from './provider-session';
 
 async function registerFreshProvider(
 	page: import('@playwright/test').Page,
@@ -78,7 +52,7 @@ test.describe('US-PONB-02 guided onboarding', () => {
 		const credentials = await registerFreshProvider(page, request);
 
 		await expect(page.getByRole('heading', { name: 'Add your photos' })).toBeVisible();
-		await uploadTestPhoto(page);
+		await uploadSingleSyntheticPhotoViaUi(page, { proveDuplicateOrdinance: true });
 		await page.getByRole('link', { name: 'Continue' }).click();
 
 		await expect(page.getByRole('heading', { name: 'Write your introduction' })).toBeVisible();
@@ -114,7 +88,7 @@ test.describe('US-PONB-02 guided onboarding', () => {
 	}) => {
 		await registerFreshProvider(page, request);
 
-		await uploadTestPhoto(page);
+		await uploadSingleSyntheticPhotoViaUi(page, { proveDuplicateOrdinance: true });
 		await page.getByRole('link', { name: 'Continue' }).click();
 		await page.locator('main.page[data-form-ready="true"]').waitFor();
 		await page.locator('#introField').fill('Intro for readiness test.');

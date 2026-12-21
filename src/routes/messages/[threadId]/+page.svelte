@@ -45,7 +45,9 @@
 	.page {
 		max-width: 40rem;
 		margin: 0 auto;
-		padding: var(--space-xl) var(--space-md);
-		padding-bottom: 5rem;
+		min-height: calc(100dvh - 5rem);
+		display: flex;
+		flex-direction: column;
+		padding: var(--space-md) 0 0;
 	}
 </style>

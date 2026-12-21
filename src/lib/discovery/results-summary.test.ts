@@ -54,9 +54,7 @@ describe('buildResultsSummary', () => {
 				localRadiusKm: 25,
 				showingFartherFallback: true
 			})
-		).toBe(
-			'No matching therapists within 25 km near Pretoria. Showing therapists farther away.'
-		);
+		).toBe('No matching therapists within 25 km near Pretoria. Showing therapists farther away.');
 	});
 
 	it('falls back to paginated wording without proximity', () => {

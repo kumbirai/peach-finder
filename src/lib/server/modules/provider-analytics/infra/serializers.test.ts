@@ -19,9 +19,9 @@ describe('provider-analytics serializers', () => {
 	});
 
 	it('TC-ANLY-02b: omits percentage labels when the prior count is below the privacy floor', () => {
-		expect(buildComparison(9, 1).changeLabel).toBe('Up from prior period');
+		expect(buildComparison(9, 1).changeLabel).toBe('Up from fewer than 5 in the prior period');
 		expect(buildComparison(9, 1).priorTotal).toBe('< 5');
-		expect(buildComparison(5, 0).changeLabel).toBe('Up from prior period');
+		expect(buildComparison(5, 0).changeLabel).toBe('Up from fewer than 5 in the prior period');
 	});
 
 	it('H-11: claims no trend while the current count is bucketed', () => {

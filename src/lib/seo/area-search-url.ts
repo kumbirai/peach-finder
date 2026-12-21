@@ -1,8 +1,4 @@
-import {
-	hasResultFilters,
-	structuredQueryToParams,
-	type SearchUrlState
-} from '$lib/search-url';
+import { hasResultFilters, structuredQueryToParams, type SearchUrlState } from '$lib/search-url';
 import { areaLandingPath } from './site';
 
 /** Query string for an area landing (filters only — area and near live in the path). */
@@ -27,9 +23,7 @@ export function areaLandingSearchHref(
 }
 
 export function areaLandingHasIndexedFilters(state: SearchUrlState): boolean {
-	return (
-		hasResultFilters(state) || Boolean(state.q.trim()) || Boolean(state.enteredQuery?.trim())
-	);
+	return hasResultFilters(state) || Boolean(state.q.trim()) || Boolean(state.enteredQuery?.trim());
 }
 
 export function resolveAreaLandingCanonical(

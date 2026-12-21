@@ -8,8 +8,8 @@ describe('MessagingInboxSwitch (PF-05)', () => {
 			join(process.cwd(), 'src/lib/components/MessagingInboxSwitch.svelte'),
 			'utf8'
 		);
-		expect(source).toContain('href="/messages"');
-		expect(source).toContain('href="/provider/dashboard#inbox-heading"');
+		expect(source).toContain('href="/messages?inbox=client"');
+		expect(source).toContain('href="/messages?inbox=practice"');
 		expect(source).toContain('data-testid="inbox-switch-client"');
 		expect(source).toContain('data-testid="inbox-switch-practice"');
 	});

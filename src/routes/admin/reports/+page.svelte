@@ -137,7 +137,7 @@
 	<title>{title}</title>
 </svelte:head>
 
-<main class="admin-panel admin-panel--top admin-panel--wide" data-testid="admin-reports-queue">
+<main class="admin-panel admin-panel--top" data-testid="admin-reports-queue">
 	<h1 class="headline">Reports queue</h1>
 	<p class="statline">
 		{data.totalReports} of {data.stats.openCount} open reports

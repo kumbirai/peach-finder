@@ -1,7 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { SEED_DUAL_ROLE_EMAIL, SEED_DUAL_ROLE_PASSWORD } from '../../scripts/seed-core';
 import { assertPrimaryListingLive } from './live-backend-assert';
+import { setAvailabilityViaToggle } from './availability-ui';
 
 async function signInAsSeedProvider(page: import('@playwright/test').Page) {
 	await page.goto('/sign-in?flow=sign-in&returnTo=/provider/dashboard');
@@ -18,8 +19,7 @@ test.describe('US-AVAIL-05 no black boxes about my own signals', () => {
 	test('TC-AVAIL-05a: dashboard explains badge state and expiry', async ({ page }) => {
 		await signInAsSeedProvider(page);
 
-		const setRes = await page.request.post('/api/availability/status');
-		expect(setRes.ok(), await setRes.text()).toBeTruthy();
+		await setAvailabilityViaToggle(page, true);
 
 		const statusRes = await page.request.get('/api/availability/status/me');
 		expect(statusRes.ok()).toBeTruthy();

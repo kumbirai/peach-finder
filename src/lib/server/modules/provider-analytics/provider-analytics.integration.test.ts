@@ -426,13 +426,13 @@ describe('US-ANLY-04 cause and effect on the chart', () => {
 			const dashboard = await getDashboardForOwner(db, ownerId, 7, now);
 
 			expect(dashboard?.chartAnnotations.summaries).toEqual([
-				{ type: 'went_available', label: 'Went available 5 times this week' },
+				{ type: 'went_available', label: 'Availability updated on 4 of the last 7 days' },
 				{ type: 'featured', label: 'Featured since 3 Sep' }
 			]);
 			expect(dashboard?.chartAnnotations.markers).toContainEqual({
 				date: '2026-09-02',
 				type: 'went_available',
-				label: 'Went available (2×)'
+				label: 'Availability refreshed 2 times'
 			});
 			expect(dashboard?.chartAnnotations.markers).toContainEqual({
 				date: '2026-09-03',

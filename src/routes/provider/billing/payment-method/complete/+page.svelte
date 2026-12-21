@@ -27,5 +27,4 @@
 		display: grid;
 		gap: var(--space-lg);
 	}
-
 </style>

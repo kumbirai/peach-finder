@@ -12,6 +12,7 @@ import {
 } from '$lib/server/modules/identity-and-access';
 import { loadOwnerProfile, ownsProfileDb } from '$lib/server/modules/provider-profile';
 import { applyIdentityAttributesChangedSync } from '$lib/server/shared/identity-change-sync';
+import { listReviewsWrittenBySeeker } from '$lib/server/modules/provider-reviews';
 import { listBlocks } from '$lib/server/modules/trust-and-safety';
 import {
 	getNotificationPreferences,
@@ -26,6 +27,7 @@ export async function load({ locals, url }) {
 			account: null,
 			providerProfile: null,
 			blockedPeople: [],
+			reviews: [],
 			notificationPreferences: null,
 			unreadInAppNotifications: [],
 			deleteConfirm: false
@@ -39,14 +41,16 @@ export async function load({ locals, url }) {
 		: null;
 	const blocksResult = await listBlocks(db, locals.auth.userId);
 	const blockedPeople = blocksResult.ok ? blocksResult.value : [];
-	const [notificationPreferences, unreadInAppNotifications] = await Promise.all([
+	const [notificationPreferences, unreadInAppNotifications, reviews] = await Promise.all([
 		getNotificationPreferences(db, locals.auth.userId),
-		listUnreadInAppNotifications(db, locals.auth.userId, 20)
+		listUnreadInAppNotifications(db, locals.auth.userId, 20),
+		listReviewsWrittenBySeeker(db, locals.auth.userId)
 	]);
 	return {
 		account,
 		providerProfile,
 		blockedPeople,
+		reviews,
 		notificationPreferences,
 		unreadInAppNotifications,
 		deleteConfirm: url.searchParams.get('deleteConfirm') === '1'

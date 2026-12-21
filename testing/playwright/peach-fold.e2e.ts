@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import { waitForAppReady } from './app-ready';
 
 test('Peach Fold publishes brand assets and share metadata', async ({ page, request }) => {

@@ -17,6 +17,7 @@
 		displayNameInitials,
 		formatOnlineStatus,
 		formatPhoneContactExplanation,
+		formatPhoneForDisplay,
 		formatRatingLabel,
 		formatResponseTime
 	} from '$lib/profile-display';
@@ -44,18 +45,13 @@
 		readOnly?: boolean;
 		/** Disambiguates section heading ids when multiple views share one profile id (e.g. preview). */
 		sectionIdSuffix?: string;
-		/** Signed-in seekers only; null for visitors, who see the gated "Write a review" link. */
+		/** Signed-in seeker eligibility; null for visitors. */
 		reviewEligibility?: { eligible: boolean; reason: string | null } | null;
 	} = $props();
 
 	/** Sections sit one level below the profile name, whichever level that is (L-05). */
 	const sectionHeading = $derived(primaryHeading ? 'h2' : 'h3');
 	const availableNow = $derived(profile.availability.state === 'available');
-	const priceFromCents = $derived(
-		profile.services.length > 0
-			? Math.min(...profile.services.map((service) => service.priceCents))
-			: null
-	);
 
 	const sectionKey = $derived(`${profile.id}${sectionIdSuffix}`);
 
@@ -172,7 +168,12 @@
 			profile.onlineStatus !== 'today'
 	);
 	const responseLabel = $derived(formatResponseTime(profile.responseTime));
-	const showOnlineInStats = $derived(onlineLabel && !showActivityBadge);
+	const startingPrice = $derived(
+		profile.services.length > 0
+			? Math.min(...profile.services.map((service) => service.priceCents))
+			: null
+	);
+	const showOnlineInStats = $derived(onlineLabel && !showActivityBadge && !availableNow);
 	const phoneAsTextOnly = $derived(Boolean(callHref) && !previewMode);
 	const phoneContactCopy = $derived(
 		profile.phone
@@ -186,6 +187,7 @@
 
 <article
 	class="profile-view"
+	class:hasDesktopContact={!readOnly && !previewMode && (showMessage || Boolean(callHref))}
 	data-preview={previewMode ? 'true' : undefined}
 	data-testid="profile-view"
 >
@@ -237,229 +239,235 @@
 		{/if}
 	</div>
 
-	<header class="profile-header">
-		{#if primaryHeading}
-			<h1 class="display page-title" data-testid="profile-name">{profile.displayName}</h1>
-		{:else}
-			<h2 class="display" data-testid="profile-name">{profile.displayName}</h2>
-		{/if}
-
-		<div class="badges" data-testid="profile-trust-badges">
-			{#if profile.badges.identityVerified}
-				<Badge kind="verified" plain={readOnly} />
-			{/if}
-			{#if showActivityBadge}
-				<Badge kind="active-week" plain={readOnly} />
-			{/if}
-		</div>
-
-		<p class="stats" data-testid="profile-stats">
-			{#if 'state' in profile.rating}
-				<span data-testid="profile-rating">No reviews yet</span>
+	<div class="profile-content">
+		<header class="profile-header">
+			{#if primaryHeading}
+				<h1 class="display page-title" data-testid="profile-name">{profile.displayName}</h1>
 			{:else}
-				<span class="stars" aria-label="Rating {ratingLabel}" data-testid="profile-rating">
-					<BrandIcon name="reviews" size={17} /> <strong>{ratingLabel}</strong>
-				</span>
+				<h2 class="display" data-testid="profile-name">{profile.displayName}</h2>
 			{/if}
-			{#if availableNow}
-				<AvailabilityPill setAt={profile.availability.setAt} />
-			{:else}
-				<span class="away" data-testid="profile-availability-away">Away right now</span>
-			{/if}
-			{#if showOnlineInStats}
-				<span data-testid="profile-online-status"><strong>{onlineLabel}</strong></span>
-			{/if}
-			{#if responseLabel}
-				<span data-testid="profile-response-time">{responseLabel}</span>
-			{/if}
-			{#if profile.area}
-				<span class="profile-location">
-					<BrandIcon name="location" size={17} />
-					{profile.area.name}
-				</span>
-			{/if}
-		</p>
-		{#if !readOnly && (showMessage || callHref)}
-			<div class="inline-contact" use:observeVisibility={(visible) => (contactVisible = visible)}>
-				{@render contact(false)}
+
+			<div class="badges" data-testid="profile-trust-badges">
+				{#if profile.badges.identityVerified}
+					<Badge kind="verified" plain={readOnly} />
+				{/if}
+				{#if showActivityBadge}
+					<Badge kind="active-week" plain={readOnly} />
+				{/if}
 			</div>
-		{/if}
-	</header>
 
-	{#if actions && !previewMode && shareUrl}
-		<ProfileSafetyActions {shareUrl} shareTitle={profile.displayName} {reportHref} {blockHref} />
-	{/if}
-
-	<section class="section" aria-labelledby="about-heading-{sectionKey}">
-		<svelte:element this={sectionHeading} id="about-heading-{sectionKey}" class="title">
-			About
-		</svelte:element>
-		<p data-testid="profile-intro">{profile.intro}</p>
-	</section>
-
-	{#if profile.services.length}
-		<section class="section" aria-labelledby="services-heading-{sectionKey}">
-			<svelte:element this={sectionHeading} id="services-heading-{sectionKey}" class="title">
-				Services
-			</svelte:element>
-			<ul class="services" data-testid="profile-services">
-				{#each profile.services as service (service.id)}
-					<li>
-						{#snippet serviceDetails()}
-							<span class="service-details">
-								<strong>{service.name}</strong>
-								{#if service.description}
-									<span class="service-description">{service.description}</span>
-								{/if}
-							</span>
-							<span class="service-price">
-								{formatRand(service.priceCents)} · {service.durationMinutes} min
-							</span>
-						{/snippet}
-						{#if !previewMode && showMessage && actions}
-							<!-- The whole row starts a message about this service (M-15). -->
-							<a
-								class="service-row service-row--link"
-								href={buildServiceMessageHref(profile.id, service.name)}
-								data-message-draft-key={messageDraftKey}
-							>
-								<span class="service-row__content">
-									{@render serviceDetails()}
-								</span>
-								<svg
-									class="service-chevron"
-									width="16"
-									height="16"
-									viewBox="0 0 16 16"
-									aria-hidden="true"
-								>
-									<path
-										d="M6 3l5 5-5 5"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="1.75"
-										stroke-linecap="round"
-										stroke-linejoin="round"
-									/>
-								</svg>
-							</a>
-						{:else}
-							<div class="service-row">{@render serviceDetails()}</div>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		</section>
-	{/if}
-
-	{#if profile.tags.length}
-		<section class="section" aria-labelledby="tags-heading-{sectionKey}">
-			<svelte:element this={sectionHeading} id="tags-heading-{sectionKey}" class="title">
-				Specialties
-			</svelte:element>
-			<div class="tags" data-testid="profile-tags">
-				{#each profile.tags as tag (tag.id)}
-					<span class="tag label">{tag.name}</span>
-				{/each}
-			</div>
-		</section>
-	{/if}
-
-	{#if profile.languages.length}
-		<section class="section" aria-labelledby="languages-heading-{sectionKey}">
-			<svelte:element this={sectionHeading} id="languages-heading-{sectionKey}" class="title">
-				Languages
-			</svelte:element>
-			<p data-testid="profile-languages">{profile.languages.map((l) => l.name).join(', ')}</p>
-		</section>
-	{/if}
-
-	{#if profile.phone}
-		<section class="section" aria-labelledby="contact-heading-{sectionKey}">
-			<svelte:element this={sectionHeading} id="contact-heading-{sectionKey}" class="title">
-				Contact
-			</svelte:element>
-			{#if phoneContactCopy}
-				<p class="contact-copy" data-testid="profile-phone-contact-copy">{phoneContactCopy}</p>
-			{/if}
-			<p class="phone-line" data-testid="profile-phone">
-				Phone:
-				{#if previewMode || phoneAsTextOnly}
-					<strong class="phone-number">{profile.phone}</strong>
+			<p class="stats" data-testid="profile-stats">
+				{#if 'state' in profile.rating}
+					<span data-testid="profile-rating">No reviews yet</span>
 				{:else}
-					<a class="phone-link" href={callHref ?? `tel:${profile.phone}`}>
-						<strong>{profile.phone}</strong>
-					</a>
+					<span class="stars" aria-label="Rating {ratingLabel}" data-testid="profile-rating">
+						<span aria-hidden="true">★</span> <strong>{ratingLabel}</strong>
+					</span>
+				{/if}
+				{#if availableNow}
+					<AvailabilityPill expiresAt={profile.availability.expiresAt ?? null} />
+				{:else}
+					<span class="away" data-testid="profile-availability-away">Away right now</span>
+				{/if}
+				{#if showOnlineInStats}
+					<span data-testid="profile-online-status"><strong>{onlineLabel}</strong></span>
+				{/if}
+				{#if responseLabel}
+					<span data-testid="profile-response-time">{responseLabel}</span>
+				{/if}
+				{#if profile.area}
+					<span class="profile-location">
+						<BrandIcon name="location" size={17} />
+						{profile.area.name}
+					</span>
 				{/if}
 			</p>
-		</section>
-	{/if}
+			{#if !readOnly && (showMessage || callHref)}
+				<div class="inline-contact" use:observeVisibility={(visible) => (contactVisible = visible)}>
+					{@render contact(false)}
+				</div>
+			{/if}
+		</header>
 
-	{#if reviewItems.length || (actions && !previewMode) || reviewCursor}
-		{@const canWriteReview = reviewEligibility === null || reviewEligibility.eligible}
-		<section class="section" aria-labelledby="reviews-heading-{sectionKey}">
-			<svelte:element this={sectionHeading} id="reviews-heading-{sectionKey}" class="title">
-				Reviews
+		{#if actions && !previewMode && shareUrl}
+			<ProfileSafetyActions {shareUrl} shareTitle={profile.displayName} {reportHref} {blockHref} />
+		{/if}
+
+		<section class="section" aria-labelledby="about-heading-{sectionKey}">
+			<svelte:element this={sectionHeading} id="about-heading-{sectionKey}" class="title">
+				About
 			</svelte:element>
-			{#if reviewProgress}
-				<p class="review-progress" data-testid="profile-reviews-progress">{reviewProgress}</p>
-			{/if}
-			{#if reviewItems.length === 0}
-				<p class="muted">No reviews yet.</p>
-			{/if}
-			{#if actions && !previewMode}
-				{#if canWriteReview}
-					{#if reviewEligibility === null}
-						<p class="muted">Reviews come from seekers who've messaged this therapist.</p>
-					{/if}
-					<div class="review-cta">
-						<Button href={reviewHref} variant="secondary">Write a review</Button>
-					</div>
-				{:else if reviewEligibility?.reason}
-					<p class="muted" data-testid="profile-review-ineligible">{reviewEligibility.reason}</p>
-				{/if}
-			{/if}
-			<ul class="reviews" data-testid="profile-reviews">
-				{#each reviewItems as review (review.id)}
-					<li class="review-item" data-testid="profile-review-item">
-						<div class="review-meta">
-							<span class="review-name" data-testid="profile-review-name">
-								{review.reviewerName}
-							</span>
-							<span class="stars" aria-label="{review.rating} out of 5 stars">
-								{'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}
-							</span>
-						</div>
-						<p class="review-body">{review.body}</p>
-						<p class="review-foot">
-							<span class="review-date" data-testid="profile-review-date">{review.dateLabel}</span>
-							{#if review.isEdited}
-								<span class="review-edited" data-testid="profile-review-edited">edited</span>
-							{/if}
-						</p>
-						{#if review.providerReply}
-							<div class="review-reply" data-testid="profile-review-reply">
-								<p class="review-reply-label">Provider reply</p>
-								<p>{review.providerReply.body}</p>
-							</div>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-			{#if reviewCursor && !previewMode}
-				<Button
-					type="button"
-					variant="secondary"
-					disabled={loadingMoreReviews}
-					testId="profile-reviews-load-more"
-					onclick={() => void loadMoreReviews()}
-				>
-					{loadingMoreReviews ? 'Loading…' : 'Load more reviews'}
-				</Button>
-			{/if}
+			<p data-testid="profile-intro">{profile.intro}</p>
 		</section>
-	{/if}
 
+		{#if profile.services.length}
+			<section class="section" aria-labelledby="services-heading-{sectionKey}">
+				<svelte:element this={sectionHeading} id="services-heading-{sectionKey}" class="title">
+					Services
+				</svelte:element>
+				<ul class="services" data-testid="profile-services">
+					{#each profile.services as service (service.id)}
+						<li>
+							{#snippet serviceDetails()}
+								<span class="service-details">
+									<strong>{service.name}</strong>
+									{#if service.description}
+										<span class="service-description">{service.description}</span>
+									{/if}
+								</span>
+								<span class="service-price">
+									{formatRand(service.priceCents)} · {service.durationMinutes} min
+								</span>
+							{/snippet}
+							{#if !previewMode && showMessage && actions}
+								<div class="service-row">
+									{@render serviceDetails()}
+									<a
+										class="service-question text-link"
+										href={buildServiceMessageHref(profile.id, service.name)}
+										data-message-draft-key={messageDraftKey}
+									>
+										Ask about this →
+									</a>
+								</div>
+							{:else}
+								<div class="service-row">{@render serviceDetails()}</div>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+
+		{#if profile.tags.length}
+			<section class="section" aria-labelledby="tags-heading-{sectionKey}">
+				<svelte:element this={sectionHeading} id="tags-heading-{sectionKey}" class="title">
+					Specialties
+				</svelte:element>
+				<div class="tags" data-testid="profile-tags">
+					{#each profile.tags as tag (tag.id)}
+						<span class="tag label">{tag.name}</span>
+					{/each}
+				</div>
+			</section>
+		{/if}
+
+		{#if profile.languages.length}
+			<section class="section" aria-labelledby="languages-heading-{sectionKey}">
+				<svelte:element this={sectionHeading} id="languages-heading-{sectionKey}" class="title">
+					Languages
+				</svelte:element>
+				<p data-testid="profile-languages">{profile.languages.map((l) => l.name).join(', ')}</p>
+			</section>
+		{/if}
+
+		{#if profile.phone}
+			<section class="section" aria-labelledby="contact-heading-{sectionKey}">
+				<svelte:element this={sectionHeading} id="contact-heading-{sectionKey}" class="title">
+					Contact
+				</svelte:element>
+				{#if phoneContactCopy}
+					<p class="contact-copy" data-testid="profile-phone-contact-copy">{phoneContactCopy}</p>
+				{/if}
+				<p class="phone-line" data-testid="profile-phone">
+					Phone:
+					{#if previewMode || phoneAsTextOnly}
+						<strong class="phone-number">{formatPhoneForDisplay(profile.phone)}</strong>
+					{:else}
+						<a class="phone-link" href={callHref ?? `tel:${profile.phone}`}>
+							<strong>{formatPhoneForDisplay(profile.phone)}</strong>
+						</a>
+					{/if}
+				</p>
+			</section>
+		{/if}
+
+		{#if reviewItems.length || (actions && !previewMode) || reviewCursor}
+			{@const canWriteReview = reviewEligibility?.eligible ?? false}
+			<section class="section" aria-labelledby="reviews-heading-{sectionKey}">
+				<svelte:element this={sectionHeading} id="reviews-heading-{sectionKey}" class="title">
+					Reviews
+				</svelte:element>
+				{#if reviewProgress}
+					<p class="review-progress" data-testid="profile-reviews-progress">{reviewProgress}</p>
+				{/if}
+				{#if reviewItems.length === 0}
+					<p class="muted">No reviews yet.</p>
+				{/if}
+				{#if actions && !previewMode}
+					{#if canWriteReview}
+						<div class="review-cta">
+							<Button href={reviewHref} variant="secondary">Write a review</Button>
+						</div>
+					{:else if reviewEligibility?.reason?.includes('already')}
+						<p class="muted" data-testid="profile-review-ineligible">{reviewEligibility.reason}</p>
+					{:else}
+						<p class="muted" data-testid="profile-review-ineligible">
+							Reviews open 24 hours after you've messaged {profile.displayName}. {#if showMessage}<a
+									class="text-link"
+									href={messageHref}
+								>
+									Message {profile.displayName}
+								</a>{/if}
+						</p>
+					{/if}
+				{/if}
+				<ul class="reviews" data-testid="profile-reviews">
+					{#each reviewItems as review (review.id)}
+						<li class="review-item" data-testid="profile-review-item">
+							<div class="review-meta">
+								<span class="review-name" data-testid="profile-review-name">
+									{review.reviewerName}
+								</span>
+								<span class="stars" aria-label="{review.rating} out of 5 stars">
+									{'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}
+								</span>
+							</div>
+							<p class="review-body">{review.body}</p>
+							<p class="review-foot">
+								<span class="review-date" data-testid="profile-review-date">
+									{review.dateLabel}
+								</span>
+								{#if review.isEdited}
+									<span class="review-edited" data-testid="profile-review-edited">edited</span>
+								{/if}
+							</p>
+							{#if review.providerReply}
+								<div class="review-reply" data-testid="profile-review-reply">
+									<p class="review-reply-label">Provider reply</p>
+									<p>{review.providerReply.body}</p>
+								</div>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+				{#if reviewCursor && !previewMode}
+					<Button
+						type="button"
+						variant="secondary"
+						disabled={loadingMoreReviews}
+						testId="profile-reviews-load-more"
+						onclick={() => void loadMoreReviews()}
+					>
+						{loadingMoreReviews ? 'Loading…' : 'Load more reviews'}
+					</Button>
+				{/if}
+			</section>
+		{/if}
+	</div>
+	{#if !readOnly && !previewMode && (showMessage || callHref)}
+		<aside class="desktop-contact" aria-label="Contact {profile.displayName}">
+			<h2 class="title">Book a conversation</h2>
+			{#if availableNow}
+				<AvailabilityPill expiresAt={profile.availability.expiresAt ?? null} />
+			{:else}
+				<p class="muted">Away right now</p>
+			{/if}
+			{#if startingPrice !== null}<p class="contact-price">From {formatRand(startingPrice)}</p>{/if}
+			{#if responseLabel}<p class="muted">{responseLabel}</p>{/if}
+			{@render contact(false)}
+		</aside>
+	{/if}
 	{#if stickyContactEnabled && !readOnly && !previewMode && (showMessage || callHref)}
 		{@render contact(true)}
 	{/if}
@@ -477,11 +485,60 @@
 		docked={!contactVisible}
 		{messageDraftKey}
 		{availableNow}
-		{priceFromCents}
+		photoUrl={profile.photos[0]?.url ?? null}
 	/>
 {/snippet}
 
 <style>
+	.desktop-contact {
+		display: none;
+	}
+	@media (min-width: 960px) {
+		.profile-view:not([data-preview]) {
+			display: grid;
+			grid-template-columns: minmax(0, 2fr) minmax(17rem, 1fr);
+			gap: var(--space-lg);
+			align-items: start;
+		}
+		.profile-view:not([data-preview]) .gallery {
+			grid-column: 1 / -1;
+			padding: 0;
+		}
+		.profile-view:not([data-preview]) .gallery .hero {
+			aspect-ratio: 16 / 7;
+			object-position: center 25%;
+		}
+		.profile-view.hasDesktopContact .inline-contact {
+			display: none;
+		}
+		.profile-view:not(.hasDesktopContact) .profile-content {
+			grid-column: 1 / -1;
+		}
+		.desktop-contact {
+			position: sticky;
+			top: var(--space-lg);
+			display: grid;
+			gap: var(--space-md);
+			padding: var(--space-lg);
+			background: var(--color-paper);
+			border-radius: var(--radius-lg);
+			box-shadow: var(--shadow-ambient-rest);
+		}
+		.desktop-contact :global(.sticky-cta) {
+			flex-direction: column;
+		}
+		.desktop-contact :global(.sticky-cta .btn) {
+			width: 100%;
+		}
+		.contact-price {
+			margin: 0;
+			font-weight: 700;
+		}
+		.profile-content {
+			min-width: 0;
+		}
+	}
+
 	.profile-view[data-preview='true'] {
 		background: var(--color-paper);
 		border-radius: var(--radius-lg);
@@ -637,26 +694,17 @@
 		min-height: 44px;
 		color: var(--color-ink);
 	}
-	.service-row--link {
-		grid-template-columns: 1fr auto auto;
-		margin: 0 calc(-1 * var(--space-sm));
-		padding: var(--space-sm);
-		border-radius: var(--radius-md);
-		text-decoration: none;
-	}
-	.service-row--link:hover {
-		background: var(--color-blush);
-	}
-	.service-row--link:focus-visible {
-		outline: 2px solid var(--color-peach-deep);
-		outline-offset: 2px;
+	.service-question {
+		grid-column: 1 / -1;
+		justify-self: end;
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		white-space: nowrap;
 	}
 	.service-details {
 		display: grid;
 		gap: 2px;
-	}
-	.service-chevron {
-		color: var(--color-stone);
 	}
 	.service-description {
 		color: var(--color-stone);

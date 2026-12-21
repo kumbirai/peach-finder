@@ -20,17 +20,19 @@
 
 	let {
 		cards,
-		totalCount,
+		totalCount: _totalCount,
 		continuationPage,
 		relaxedLabels,
 		alternatives,
+		fallbackCards,
+		serviceSuggestions,
 		enteredQuery,
 		q,
 		available,
 		appliedIntents,
 		relaxation,
 		proximityLabel,
-		localRadiusKm,
+		localRadiusKm: _localRadiusKm,
 		clearQueryHref,
 		clearEverythingHref,
 		relaxationHref,
@@ -56,6 +58,8 @@
 		continuationPage: boolean;
 		relaxedLabels: string[];
 		alternatives: { withoutLabel: string; cards: SearchCard[] } | null;
+		fallbackCards: SearchCard[];
+		serviceSuggestions: string[];
 		enteredQuery: string | null;
 		q: string;
 		available: boolean;
@@ -97,9 +101,9 @@
 	const showSearchAnotherArea = $derived(
 		Boolean(
 			proximityLabel &&
-				searchAnotherAreaHref &&
-				localMatchCount != null &&
-				(cards.length === 0 || localMatchCount < 3)
+			searchAnotherAreaHref &&
+			localMatchCount != null &&
+			(cards.length === 0 || localMatchCount < 3)
 		)
 	);
 	const showPagination = $derived(
@@ -130,6 +134,23 @@
 		relaxationActionLabel={relaxation?.actionLabel ?? null}
 		{relaxationHref}
 	/>
+	{#if serviceSuggestions.length > 0 && q}
+		<p class="suggestion-links">
+			Try a service: {#each serviceSuggestions as term, index (term)}<a
+					href="/?q={encodeURIComponent(term)}"
+				>
+					{term}
+				</a>{index < serviceSuggestions.length - 1 ? ', ' : ''}{/each}
+		</p>
+	{/if}
+	{#if fallbackCards.length > 0}
+		<section class="alternatives" aria-labelledby="available-fallback-heading">
+			<h2 class="section-label" id="available-fallback-heading">Available now near you</h2>
+			<div class="grid">
+				{#each fallbackCards as card (card.providerProfileId)}<ProviderCard {card} />{/each}
+			</div>
+		</section>
+	{/if}
 	{#if alternatives}
 		<section class="alternatives" aria-labelledby="alternatives-heading">
 			<h2 class="section-label" id="alternatives-heading">
@@ -233,6 +254,14 @@
 		font-size: 1.125rem;
 		color: var(--color-ink);
 		margin: 0;
+	}
+	.suggestion-links {
+		margin: 0;
+		color: var(--color-stone);
+	}
+	.suggestion-links a {
+		color: var(--color-ink);
+		font-weight: 600;
 	}
 	.alternatives {
 		display: grid;

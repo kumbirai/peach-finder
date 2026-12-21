@@ -23,8 +23,8 @@
 		{:else}
 			<h1 class="headline">Secure card capture</h1>
 			<p class="body">
-				This page simulates our payment partner&apos;s hosted checkout. Card details are entered here,
-				not on Peach Finder — SAQ-A compliant.
+				This page simulates our payment partner&apos;s hosted checkout. Card details are entered
+				here, not on Peach Finder — SAQ-A compliant.
 			</p>
 			<p class="label partner-note">
 				Payment partner checkout · Reference {data.reference.slice(-8)}

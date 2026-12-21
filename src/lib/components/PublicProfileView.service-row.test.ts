@@ -3,12 +3,11 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 describe('PublicProfileView service rows', () => {
-	it('uses visible service text as the link accessible name', () => {
+	it('makes the message action explicit instead of linking the entire service row', () => {
 		const path = fileURLToPath(new URL('./PublicProfileView.svelte', import.meta.url));
 		const source = readFileSync(path, 'utf8');
-		expect(source).toMatch(
-			/class="service-row service-row--link"[^>]*>\s*<span class="service-row__content">/
-		);
-		expect(source).not.toMatch(/class="service-row service-row--link"[^>]*aria-label=/);
+		expect(source).toContain('class="service-question text-link"');
+		expect(source).toContain('Ask about this →');
+		expect(source).not.toContain('class="service-row service-row--link"');
 	});
 });

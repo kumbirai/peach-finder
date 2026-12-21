@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
+import { openThreadWithProvider } from './messaging-ui';
 import {
 	SEED_DUAL_ROLE_EMAIL,
 	SEED_DUAL_ROLE_PASSWORD,
@@ -129,13 +130,7 @@ test.describe('US-PRIV-03 data that expires on schedule', () => {
 
 		await registerAndVerifySeeker(page, request, email, password, 'Retention Delete Seeker');
 
-		const composeRes = await page.request.post('/api/messaging/threads', {
-			data: {
-				providerProfileId: SEED_DUAL_ROLE_PROFILE_ID,
-				body: messageBody
-			}
-		});
-		expect(composeRes.ok()).toBe(true);
+		await openThreadWithProvider(page, SEED_DUAL_ROLE_PROFILE_ID, messageBody);
 
 		await page.goto('/profile?deleteConfirm=1');
 		const deleteRes = await page.request.delete('/api/identity/account', {

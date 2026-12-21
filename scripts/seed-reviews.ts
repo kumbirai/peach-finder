@@ -1,9 +1,16 @@
 import type { Database } from '../src/lib/server/db';
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, or, sql } from 'drizzle-orm';
 import { seedCore, SEED_CORE_PRIMARY_PROFILE_ID } from './seed-core';
 import { seedSafe02BlockHistoryFixture } from './seed-blocking';
 import { users } from '../src/lib/server/modules/identity-and-access/infra/schema';
-import { threads } from '../src/lib/server/modules/direct-messaging/infra/schema';
+import {
+	blockCache,
+	messages,
+	threads
+} from '../src/lib/server/modules/direct-messaging/infra/schema';
+import { blockedPair } from '../src/lib/server/modules/discovery-search/infra/schema';
+import { blocks } from '../src/lib/server/modules/trust-and-safety/infra/schema';
+import { notifBlockCache } from '../src/lib/server/modules/user-notifications/infra/schema';
 import { reviews } from '../src/lib/server/modules/provider-reviews/infra/schema';
 import { recomputeRatingAggregate } from '../src/lib/server/modules/provider-reviews/infra/rating-aggregate';
 import { asId } from '../src/lib/server/shared/ids';
@@ -27,6 +34,27 @@ import {
 } from './seed-reviews-constants';
 
 const HOUR_MS = 60 * 60 * 1000;
+
+async function clearBlocksForReviewFixtures(db: Database): Promise<void> {
+	const partyIds = [
+		SEED_REV_PROVIDER_OWNER_ID,
+		SEED_REV_INELIGIBLE_SEEKER_ID,
+		SEED_REV_ELIGIBLE_SEEKER_ID,
+		SEED_REV_EXISTING_SEEKER_ID
+	];
+	for (const userId of partyIds) {
+		await db
+			.delete(notifBlockCache)
+			.where(or(eq(notifBlockCache.blockerId, userId), eq(notifBlockCache.blockedId, userId)));
+		await db
+			.delete(blockCache)
+			.where(or(eq(blockCache.blockerId, userId), eq(blockCache.blockedId, userId)));
+		await db
+			.delete(blockedPair)
+			.where(or(eq(blockedPair.blockerId, userId), eq(blockedPair.blockedId, userId)));
+		await db.delete(blocks).where(or(eq(blocks.blockerId, userId), eq(blocks.blockedId, userId)));
+	}
+}
 
 export async function seedReviews(db: Database): Promise<void> {
 	await seedCore(db);
@@ -91,6 +119,15 @@ export async function seedReviews(db: Database): Promise<void> {
 
 	await db.delete(reviews).where(eq(reviews.providerProfileId, SEED_REV_PROVIDER_PROFILE_ID));
 
+	const revProfileThreads = await db
+		.select({ id: threads.id })
+		.from(threads)
+		.where(eq(threads.providerProfileId, SEED_REV_PROVIDER_PROFILE_ID));
+	const revThreadIds = revProfileThreads.map((row) => row.id);
+	if (revThreadIds.length > 0) {
+		await db.delete(messages).where(inArray(messages.threadId, revThreadIds));
+	}
+
 	await db.delete(threads).where(eq(threads.providerProfileId, SEED_REV_PROVIDER_PROFILE_ID));
 
 	await db.insert(threads).values([
@@ -141,6 +178,7 @@ export async function seedReviews(db: Database): Promise<void> {
 	`);
 
 	await seedSafe02BlockHistoryFixture(db);
+	await clearBlocksForReviewFixtures(db);
 
 	await db.transaction(async (tx) => {
 		await recomputeRatingAggregate(

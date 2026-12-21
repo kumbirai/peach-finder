@@ -48,7 +48,6 @@
 </svelte:head>
 
 <main class="page">
-	<a class="back-link" href="/provider/dashboard">Back to dashboard</a>
 	<header class="page-header">
 		<h1 class="headline">Preview as seeker</h1>
 		<p class="body intro">
@@ -121,7 +120,6 @@
 			<PublicProfileView
 				profile={audience === 'anonymous' ? data.anonymousPreview : data.seekerPreview}
 				previewMode
-				primaryHeading={true}
 				sectionIdSuffix="-preview-mobile"
 			/>
 		</div>
@@ -245,17 +243,6 @@
 		flex-wrap: wrap;
 		gap: var(--space-sm);
 		margin: 0;
-	}
-	.visually-hidden {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
-		border: 0;
 	}
 	@media (min-width: 900px) {
 		.audience-switch {

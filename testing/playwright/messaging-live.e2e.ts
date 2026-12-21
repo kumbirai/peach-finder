@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import {
@@ -7,85 +7,15 @@ import {
 	SEED_DUAL_ROLE_PASSWORD,
 	SEED_DUAL_ROLE_PROFILE_ID
 } from '../../scripts/seed-core';
-
-function isProfilePage(url: URL): boolean {
-	return url.pathname === '/profile';
-}
-
-async function expectProfilePage(
-	page: import('@playwright/test').Page,
-	timeout = 15_000
-): Promise<void> {
-	await expect(page).toHaveURL(isProfilePage, { timeout });
-}
-
-async function fetchDevVerificationToken(
-	request: import('@playwright/test').APIRequestContext,
-	email: string
-): Promise<string> {
-	for (let attempt = 0; attempt < 20; attempt++) {
-		const tokenRes = await request.post('/api/dev/verification-token', { data: { email } });
-		if (tokenRes.ok()) {
-			const { data } = (await tokenRes.json()) as { data: { token: string } };
-			return data.token;
-		}
-		await new Promise((resolve) => setTimeout(resolve, 250));
-	}
-	throw new Error(`Dev verification token unavailable for ${email}`);
-}
-
-async function registerAndVerifySeeker(
-	page: import('@playwright/test').Page,
-	request: import('@playwright/test').APIRequestContext,
-	email: string,
-	password: string,
-	name: string
-) {
-	await page.goto('/sign-in?flow=sign-up&returnTo=/profile');
-	await page.locator('form[data-form-ready="true"]').waitFor();
-	await page.getByLabel('Your name').fill(name);
-	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password').fill(password);
-	await page.locator('input[name="acceptedTerms"]').check();
-	await page.getByRole('button', { name: 'Create account' }).click();
-	await expectProfilePage(page);
-	await page.waitForLoadState('domcontentloaded');
-
-	const token = await fetchDevVerificationToken(request, email);
-	await page.goto(`/verify-email?token=${token}&returnTo=/profile`, {
-		waitUntil: 'domcontentloaded'
-	});
-	await page.getByRole('button', { name: 'Verify email' }).click();
-	await expectProfilePage(page);
-}
+import {
+	attemptPostMessageInThread,
+	openThreadWithProvider,
+	sendMessageInThread
+} from './messaging-ui';
+import { registerAndVerifySeeker, signInSeeker } from './seeker-session';
 
 async function signIn(page: import('@playwright/test').Page, email: string, password: string) {
-	await page.goto('/sign-in?flow=sign-in&returnTo=/profile');
-	await page.locator('form[data-form-ready="true"]').waitFor();
-	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password').fill(password);
-	await page.getByRole('button', { name: 'Sign in' }).click();
-	await expectProfilePage(page);
-}
-
-async function openThreadWithProvider(
-	seekerPage: import('@playwright/test').Page,
-	providerProfileId: string,
-	firstMessage: string
-): Promise<string> {
-	await seekerPage.goto(`/provider/${providerProfileId}`);
-	await seekerPage
-		.getByRole('group', { name: 'Contact actions' })
-		.getByRole('link', { name: /^Message / })
-		.click();
-	await seekerPage.locator('form.composer[data-composer-ready="true"]').waitFor();
-	const message = seekerPage.getByLabel('Your message');
-	await message.fill(firstMessage);
-	await expect(message).toHaveValue(firstMessage);
-	await seekerPage.getByRole('button', { name: 'Send message' }).click();
-	await expect(seekerPage).toHaveURL(/\/messages\/[0-9a-f-]{36}/, { timeout: 15_000 });
-	await seekerPage.locator('[data-thread-ready="true"]').waitFor();
-	return seekerPage.url().split('/messages/')[1]!;
+	await signInSeeker(page, email, password, '/profile');
 }
 
 test.describe('US-MSG-02 live conversation', () => {
@@ -196,14 +126,13 @@ test.describe('US-MSG-02 live conversation', () => {
 			/delayed|checking for new ones/i
 		);
 
-		await seekerPage.getByLabel('Write a message').fill('Polling fallback check');
-		await seekerPage.getByRole('button', { name: 'Send' }).click();
+		await sendMessageInThread(seekerPage, 'Polling fallback check');
 
 		await expect(
 			providerPage
 				.getByTestId('message-bubble-inbound')
 				.filter({ hasText: 'Polling fallback check' })
-		).toBeVisible({ timeout: 10_000 });
+		).toBeVisible({ timeout: 20_000 });
 
 		await providerContext.close();
 		await seekerContext.close();
@@ -342,11 +271,9 @@ test.describe('US-MSG-04 inbox at a glance', () => {
 		);
 		await seekerPage.goto('/');
 
-		const sendRes = await providerPage.request.post(
-			`/api/messaging/threads/${olderThreadId}/messages`,
-			{ data: { body: 'Unread provider reply for seeker' } }
-		);
-		expect(sendRes.ok()).toBeTruthy();
+		await providerPage.goto(`/messages/${olderThreadId}`);
+		await providerPage.locator('[data-thread-ready="true"]').waitFor();
+		await sendMessageInThread(providerPage, 'Unread provider reply for seeker');
 
 		await openThreadWithProvider(seekerPage, SEED_CORE_PRIMARY_PROFILE_ID, 'Newer thread second');
 
@@ -467,10 +394,9 @@ test.describe('US-MSG-06 safety is two taps away', () => {
 		await panel.getByRole('button', { name: 'Confirm block' }).click();
 		await expect(panel).toContainText(/Blocked/);
 
-		const blockedSend = await page.request.post(`/api/messaging/threads/${threadId}/messages`, {
-			data: { body: 'Should be rejected after block' }
-		});
-		expect(blockedSend.status()).toBe(404);
+		expect(
+			await attemptPostMessageInThread(page.request, threadId, 'Should be rejected after block')
+		).toBe(404);
 	});
 
 	test('TC-MSG-06c: provider can reach report and block from thread header', async ({

@@ -1,3 +1,4 @@
+import { liveUiE2eBlockedReason } from '../../../src/lib/playwright-env';
 import { isProductionUrl, productionTargetReason } from './production-guard';
 
 export function stripSlash(url: string): string {
@@ -30,6 +31,7 @@ export function matchesGlob(value: string, glob: string): boolean {
 export function requiredEnvMessage(): string | null {
 	const production = productionTargetReason();
 	if (production) return `Refusing to seed production (${production})`;
-	if (process.env.E2E_LIVE === '0') return 'Refusing to seed when E2E_LIVE=0';
+	const liveUi = liveUiE2eBlockedReason();
+	if (liveUi) return liveUi;
 	return null;
 }

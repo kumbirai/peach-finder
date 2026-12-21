@@ -40,8 +40,10 @@
 	</h2>
 	{#if query}
 		<p class="body hint">
-			Try a service or area Peach Finder recognises, such as <strong>deep tissue in Rosebank</strong>
-			or pick filters below.
+			Try a service or area Peach Finder recognises, such as <strong>
+				deep tissue in Rosebank
+			</strong>
+			or adjust the filters above.
 		</p>
 	{/if}
 

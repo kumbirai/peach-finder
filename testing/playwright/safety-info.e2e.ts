@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { SEED_CORE_PRIMARY_PROFILE_ID } from '../../scripts/seed-core';
 import { SAFETY_FOOTER_LABEL, SAFETY_PAGE_PATH } from '../../src/lib/trust-badges';

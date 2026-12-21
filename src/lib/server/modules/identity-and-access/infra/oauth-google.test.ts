@@ -1,11 +1,7 @@
 import type { Cookies } from '@sveltejs/kit';
 import { describe, expect, it, vi } from 'vitest';
 import { PRODUCTION_APP_ORIGIN } from '../../../../seo/site';
-import {
-	oauthCookieSecure,
-	oauthStateCookieName,
-	setOAuthFlowCookies
-} from './oauth-flow';
+import { oauthCookieSecure, oauthStateCookieName, setOAuthFlowCookies } from './oauth-flow';
 import {
 	GOOGLE_OAUTH_CALLBACK_PATH,
 	googleOAuthAuthorizedOrigins,

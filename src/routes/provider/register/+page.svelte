@@ -16,11 +16,13 @@
 		areaId: string;
 	};
 
+	type ServiceArea = { id: string; name: string; parentName?: string };
+
 	let {
 		data,
 		form
 	}: {
-		data: { areas: Array<{ id: string; name: string }> };
+		data: { areas: ServiceArea[] };
 		form?: {
 			message?: string;
 			issues?: Array<{ path: string; message: string }>;
@@ -40,6 +42,10 @@
 	let email = $state('');
 	let phone = $state('');
 	let areaId = $state('');
+	let areaQuery = $state<string | null>(null);
+	let areaInput = $state<HTMLInputElement>();
+	let areasOpen = $state(false);
+	let activeIndex = $state(-1);
 	let password = $state('');
 	let acceptedTerms = $state(false);
 	let code = $state('');
@@ -49,6 +55,21 @@
 	let submitting = $state(false);
 
 	const otpId = $derived(resentOtpId || form?.otpId || '');
+	const selectedArea = $derived(data.areas.find((area) => area.id === areaId));
+	const areaTerms = $derived(
+		(areaQuery ?? '')
+			.toLowerCase()
+			.split(/[\s,]+/)
+			.filter(Boolean)
+	);
+	const matchingAreas = $derived(
+		data.areas.filter((area) =>
+			areaTerms.every((term) => areaLabel(area).toLowerCase().includes(term))
+		)
+	);
+	const activeArea = $derived(matchingAreas[activeIndex]);
+	const activeOptionId = $derived(activeArea ? `area-option-${activeArea.id}` : undefined);
+	const areaError = $derived(issueMessageFor(form?.issues, 'areaId'));
 
 	onMount(() => {
 		formReady = true;
@@ -69,7 +90,57 @@
 		email = returned.email;
 		phone = returned.phone;
 		areaId = returned.areaId;
+		areaQuery = null;
 	});
+
+	$effect(() => {
+		areaInput?.setCustomValidity(
+			selectedArea || !areaQuery ? '' : 'Select a matching service area from the list.'
+		);
+	});
+
+	function areaLabel(area: ServiceArea) {
+		return area.parentName ? `${area.name}, ${area.parentName}` : area.name;
+	}
+
+	function closeAreas() {
+		areasOpen = false;
+		activeIndex = -1;
+	}
+
+	function chooseArea(area: ServiceArea) {
+		areaId = area.id;
+		areaQuery = null;
+		closeAreas();
+	}
+
+	function handleAreaKey(event: KeyboardEvent) {
+		if (event.key === 'Escape' && areasOpen) {
+			event.preventDefault();
+			closeAreas();
+		}
+		if (event.key === 'Enter' && areasOpen && activeArea) {
+			event.preventDefault();
+			chooseArea(activeArea);
+		}
+		if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+
+		event.preventDefault();
+		areasOpen = true;
+		const lastIndex = matchingAreas.length - 1;
+		if (lastIndex < 0) return;
+		if (event.key === 'ArrowDown') {
+			activeIndex = activeIndex >= lastIndex ? 0 : activeIndex + 1;
+		} else {
+			activeIndex = activeIndex <= 0 ? lastIndex : activeIndex - 1;
+		}
+		const optionId = activeOptionId;
+		if (optionId) {
+			void tick().then(() =>
+				document.getElementById(optionId)?.scrollIntoView({ block: 'nearest' })
+			);
+		}
+	}
 
 	async function resendOtp() {
 		resendMessage = '';
@@ -146,28 +217,87 @@
 			/>
 			<div class="field">
 				<label class="label" for="areaId">General service area</label>
-				<select
-					id="areaId"
-					name="areaId"
-					class="select"
-					class:select--invalid={Boolean(issueMessageFor(form?.issues, 'areaId'))}
-					aria-invalid={issueMessageFor(form?.issues, 'areaId') ? 'true' : undefined}
-					aria-describedby={issueMessageFor(form?.issues, 'areaId') ? 'areaId-error' : undefined}
-					bind:value={areaId}
-					required
-				>
-					<option value="">Choose an area</option>
-					{#each data.areas as area (area.id)}
-						<option value={area.id}>{area.name}</option>
-					{/each}
-				</select>
-				<p class="body field-hint">
+				{#if formReady}
+					<input type="hidden" name="areaId" value={selectedArea?.id ?? ''} />
+					<div class="area-picker">
+						<input
+							id="areaId"
+							class="area-control"
+							class:area-control--invalid={Boolean(areaError)}
+							type="text"
+							role="combobox"
+							autocomplete="off"
+							placeholder="Search for a suburb or city"
+							aria-autocomplete="list"
+							aria-expanded={areasOpen && matchingAreas.length > 0}
+							aria-controls={areasOpen && matchingAreas.length ? 'area-options' : undefined}
+							aria-activedescendant={areasOpen ? activeOptionId : undefined}
+							aria-invalid={areaError ? 'true' : undefined}
+							aria-describedby={areaError ? 'areaId-error areaId-hint' : 'areaId-hint'}
+							bind:this={areaInput}
+							value={areaQuery ?? (selectedArea ? areaLabel(selectedArea) : '')}
+							onfocus={() => (areasOpen = true)}
+							onclick={() => (areasOpen = true)}
+							onblur={closeAreas}
+							oninput={(event) => {
+								areaQuery = event.currentTarget.value;
+								areaId = '';
+								activeIndex = -1;
+								areasOpen = true;
+							}}
+							onkeydown={handleAreaKey}
+							required
+						/>
+						{#if areasOpen && matchingAreas.length}
+							<ul id="area-options" class="area-options" role="listbox" aria-label="Service areas">
+								{#each matchingAreas as area, index (area.id)}
+									<li role="presentation">
+										<button
+											id="area-option-{area.id}"
+											class="area-option"
+											class:area-option--active={index === activeIndex}
+											type="button"
+											role="option"
+											tabindex="-1"
+											aria-selected={index === activeIndex ||
+												(activeIndex === -1 && area.id === areaId)}
+											onmousedown={(event) => event.preventDefault()}
+											onclick={() => chooseArea(area)}
+										>
+											{areaLabel(area)}
+										</button>
+									</li>
+								{/each}
+							</ul>
+						{:else if areasOpen}
+							<p class="area-options no-areas label" role="status">No matching service areas.</p>
+						{/if}
+					</div>
+				{:else}
+					<select
+						id="areaId"
+						name="areaId"
+						class="area-control"
+						class:area-control--invalid={Boolean(areaError)}
+						aria-invalid={areaError ? 'true' : undefined}
+						aria-describedby={areaError ? 'areaId-error areaId-hint' : 'areaId-hint'}
+						required
+					>
+						<option value="">Choose an area</option>
+						{#each data.areas as area (area.id)}
+							<option value={area.id} selected={area.id === values.areaId}>
+								{areaLabel(area)}
+							</option>
+						{/each}
+					</select>
+				{/if}
+				<p id="areaId-hint" class="body field-hint">
 					Only your general suburb or area is ever shown publicly. Your exact address is never
 					collected or stored — share precise directions yourself in messages when you choose.
 				</p>
-				{#if issueMessageFor(form?.issues, 'areaId')}
+				{#if areaError}
 					<p class="field-error label" id="areaId-error" role="alert">
-						{issueMessageFor(form?.issues, 'areaId')}
+						{areaError}
 					</p>
 				{/if}
 			</div>
@@ -275,21 +405,59 @@
 		display: grid;
 		gap: var(--space-xs);
 	}
-	.select {
-		min-height: 44px;
-		border-radius: 14px;
-		border: 1px solid var(--color-divider);
+	.area-picker {
+		position: relative;
+	}
+	.area-control {
+		box-sizing: border-box;
+		width: 100%;
+		min-height: 48px;
+		border-radius: var(--radius-md);
+		border: 1px solid var(--color-stone);
 		padding: 0 var(--space-md);
 		font: inherit;
 		background: var(--color-paper);
 		color: var(--color-ink);
 	}
-	.select:focus-visible {
+	.area-control:focus-visible {
 		outline: 2px solid var(--color-peach-deep);
 		outline-offset: 2px;
 	}
-	.select--invalid {
+	.area-control--invalid {
 		border-color: var(--color-peach-deep);
+	}
+	.area-options {
+		position: absolute;
+		z-index: 2;
+		inset: calc(100% + var(--space-xs)) 0 auto;
+		max-height: 15rem;
+		overflow-y: auto;
+		list-style: none;
+		margin: 0;
+		padding: var(--space-xs);
+		border: 1px solid var(--color-divider);
+		border-radius: 14px;
+		background: var(--color-paper);
+	}
+	.area-option {
+		width: 100%;
+		min-height: 44px;
+		padding: var(--space-sm) var(--space-md);
+		border: 0;
+		border-radius: 8px;
+		font: inherit;
+		text-align: left;
+		color: var(--color-ink);
+		background: transparent;
+		cursor: pointer;
+	}
+	.area-option:hover,
+	.area-option--active,
+	.area-option[aria-selected='true'] {
+		background: var(--color-blush);
+	}
+	.no-areas {
+		padding: var(--space-md);
 	}
 	.field-error {
 		color: var(--color-peach-deep);
@@ -326,7 +494,7 @@
 		margin: 0;
 	}
 	.field-hint {
-		margin: calc(-1 * var(--space-sm)) 0 0;
+		margin: 0;
 		color: var(--color-stone);
 		font-size: var(--font-label-size);
 	}

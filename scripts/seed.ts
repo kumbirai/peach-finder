@@ -13,6 +13,9 @@ if (process.env.SEED_PACK === 'seed-availability') {
 } else if (process.env.SEED_PACK === 'seed-core' || process.env.SEED_CORE === '1') {
 	await seedCore(db);
 	console.info('seed-core complete');
+} else if (process.env.SEED_PACK === 'demo') {
+	await seedCore(db, { demo: true });
+	console.info('demo seed complete');
 } else if (process.env.SEED_PACK === 'seed-blocking') {
 	const { seedBlocking } = await import('./seed-blocking');
 	await seedBlocking(db);

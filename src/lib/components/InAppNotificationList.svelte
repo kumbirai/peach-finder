@@ -13,6 +13,7 @@
 		createdAt: string;
 	};
 
+	let expanded = $state(false);
 	let {
 		notifications
 	}: {
@@ -30,7 +31,7 @@
 		</Card>
 	{:else}
 		<ul class="notification-list" data-testid="in-app-notifications-list">
-			{#each notifications as notification (notification.id)}
+			{#each expanded ? notifications : notifications.slice(0, 5) as notification (notification.id)}
 				<li>
 					<Card href={notification.openHref} reload>
 						<article
@@ -52,10 +53,26 @@
 				</li>
 			{/each}
 		</ul>
+		{#if notifications.length > 5 && !expanded}
+			<button class="show-all" type="button" onclick={() => (expanded = true)}>
+				View all {notifications.length} notifications
+			</button>
+		{/if}
 	{/if}
 </section>
 
 <style>
+	.show-all {
+		align-self: start;
+		min-height: 44px;
+		border: 0;
+		background: none;
+		color: var(--color-ink);
+		font: inherit;
+		font-weight: 600;
+		text-decoration: underline;
+		cursor: pointer;
+	}
 	.in-app-notifications {
 		display: flex;
 		flex-direction: column;

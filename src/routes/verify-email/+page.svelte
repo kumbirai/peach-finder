@@ -20,7 +20,7 @@
 <svelte:window bind:innerWidth={viewportWidth} />
 
 <svelte:head>
-	<title>Verify your email · Peach Finder</title>
+	<title>Verify your email — Peach Finder</title>
 </svelte:head>
 
 <main class="page">

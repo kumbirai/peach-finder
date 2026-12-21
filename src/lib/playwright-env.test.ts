@@ -1,11 +1,14 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { execSync } from 'node:child_process';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
 	buildDatabasePrepCommand,
 	buildWebServerCommand,
 	e2eWebServerEnv,
+	isLiveUiE2eEnabled,
+	liveUiE2eBlockedReason,
 	loadDotEnv,
 	resolveE2eBaseUrl,
 	resolveE2ePort
@@ -68,6 +71,19 @@ describe('playwright-env', () => {
 		expect(resolveE2eBaseUrl(5173, 'http://localhost:3000')).toBe('http://localhost:3000');
 	});
 
+	it('refuses Playwright when E2E_LIVE=0', () => {
+		expect(isLiveUiE2eEnabled({ E2E_LIVE: '1' })).toBe(true);
+		expect(isLiveUiE2eEnabled({})).toBe(true);
+		expect(isLiveUiE2eEnabled({ E2E_LIVE: '0' })).toBe(false);
+		expect(liveUiE2eBlockedReason({ E2E_LIVE: '0' })).toMatch(/live UI/i);
+	});
+
+	it('pins E2E_LIVE=1 and PUBLIC_APP_ORIGIN on the Playwright webServer env', () => {
+		const env = e2eWebServerEnv('http://127.0.0.1:4177', { E2E_LIVE: '0' });
+		expect(env.E2E_LIVE).toBe('1');
+		expect(env.PUBLIC_APP_ORIGIN).toBe('http://127.0.0.1:4177');
+	});
+
 	it('pins PUBLIC_APP_ORIGIN to the Playwright base URL even when .env points at 5173', () => {
 		const env = e2eWebServerEnv('http://127.0.0.1:4177', {
 			PUBLIC_APP_ORIGIN: 'http://127.0.0.1:5173',
@@ -80,6 +96,123 @@ describe('playwright-env', () => {
 		expect(env.SMTP_HOST).toBe('127.0.0.1');
 		expect(env.SMTP_PORT).toBe('1025');
 		expect(env.MAILHOG_URL).toBe('http://127.0.0.1:8025');
+	});
+
+	it('registers seekers through the sign-up form, not sign-in?/register POST shortcuts', () => {
+		const session = readFileSync(
+			join(process.cwd(), 'testing/playwright/seeker-session.ts'),
+			'utf8'
+		);
+		expect(session).toContain("getByRole('button', { name: 'Create account' })");
+		expect(session).not.toMatch(/post\(['`]\/sign-in\?\/register/);
+	});
+
+	it('forbids admin API login shortcuts outside contract-negative specs', () => {
+		let matches: string;
+		try {
+			matches = execSync(
+				`rg -n "post\\(['\\"]/admin/api/identity/login" ${join(
+					process.cwd(),
+					'testing/playwright'
+				)} --glob '*.ts' --glob '!admin-console.e2e.ts'`,
+				{ encoding: 'utf8' }
+			);
+		} catch (error) {
+			const status = (error as { status?: number }).status;
+			expect(status).toBe(1);
+			return;
+		}
+		expect(matches.trim()).toBe('');
+	});
+
+	it('forbids availability POST shortcuts in Playwright e2e specs', () => {
+		let matches: string;
+		try {
+			matches = execSync(
+				`rg -n "post\\(['\\"]/api/availability/status" ${join(
+					process.cwd(),
+					'testing/playwright'
+				)} --glob '*.e2e.ts'`,
+				{ encoding: 'utf8' }
+			);
+		} catch (error) {
+			const status = (error as { status?: number }).status;
+			expect(status).toBe(1);
+			return;
+		}
+		expect(matches.trim()).toBe('');
+	});
+
+	it('forbids messaging thread POST shortcuts in Playwright e2e specs', () => {
+		let matches: string;
+		try {
+			matches = execSync(
+				`rg -n "post\\(['\\"]/api/messaging/threads" ${join(
+					process.cwd(),
+					'testing/playwright'
+				)} --glob '*.e2e.ts'`,
+				{ encoding: 'utf8' }
+			);
+		} catch (error) {
+			const status = (error as { status?: number }).status;
+			expect(status).toBe(1);
+			return;
+		}
+		expect(matches.trim()).toBe('');
+	});
+
+	it('forbids profile photo API upload shortcuts in Playwright e2e specs', () => {
+		let matches: string;
+		try {
+			matches = execSync(
+				`rg -n "post\\(['\\"]/api/media/uploads|post\\(['\\"]/api/provider/profile/photos" ${join(
+					process.cwd(),
+					'testing/playwright'
+				)} --glob '*.e2e.ts'`,
+				{ encoding: 'utf8' }
+			);
+		} catch (error) {
+			const status = (error as { status?: number }).status;
+			expect(status).toBe(1);
+			return;
+		}
+		expect(matches.trim()).toBe('');
+	});
+
+	it('seeds providers through onboarding PhotoUploader, not bare media API', () => {
+		const listing = readFileSync(
+			join(process.cwd(), 'testing/playwright/seeding/modules/provider-listing.ts'),
+			'utf8'
+		);
+		expect(listing).toContain('registerAndPublishProviderViaUi');
+		const session = readFileSync(
+			join(process.cwd(), 'testing/playwright/provider-session.ts'),
+			'utf8'
+		);
+		expect(session).toContain('uploadProfilePhotosViaUi');
+		expect(session).toContain('setInputFiles');
+		expect(session).toContain('This photo is already in your gallery.');
+	});
+
+	it('keeps Playwright specs on live UI fixtures and forbids route stubs', () => {
+		const e2e = readFileSync(join(process.cwd(), 'testing/playwright/e2e-fixtures.ts'), 'utf8');
+		expect(e2e).toContain('attachLiveRouteGuard');
+		const setup = readFileSync(join(process.cwd(), 'testing/playwright/global-setup.ts'), 'utf8');
+		expect(setup).toContain('assertPostgresReady');
+		expect(setup).not.toContain('/api/discovery/search');
+		expect(setup).not.toContain('assertLiveAppHtml');
+		const stack = readFileSync(
+			join(process.cwd(), 'testing/playwright/live-stack-assert.ts'),
+			'utf8'
+		);
+		expect(stack).toContain('assertLiveAppHtml');
+		const guard = readFileSync(
+			join(process.cwd(), 'testing/playwright/live-route-guard.ts'),
+			'utf8'
+		);
+		expect(guard).toContain('route.fulfill');
+		const routes = readFileSync(join(process.cwd(), 'testing/playwright/package.json'), 'utf8');
+		expect(routes).toContain('--project=chromium');
 	});
 
 	it('keeps the Playwright live-listing helper bound to seed profile + search', () => {

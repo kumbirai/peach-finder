@@ -3,7 +3,11 @@ export type SearchCard = {
 	displayName: string;
 	photoUrl: string | null;
 	introExtract: string;
-	availability: { state: 'available' | 'not_available'; setAt: string | null };
+	availability: {
+		state: 'available' | 'not_available';
+		setAt: string | null;
+		expiresAt?: string | null;
+	};
 	rating: { average: number; count: number } | { state: 'new' };
 	badges: { identityVerified: boolean; activeThisWeek: boolean };
 	isFeatured: boolean;

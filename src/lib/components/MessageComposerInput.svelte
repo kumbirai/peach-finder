@@ -4,7 +4,8 @@
 		label,
 		value = $bindable(''),
 		disabled = false,
-		rows = 2
+		rows = 2,
+		error = null
 	}: {
 		id: string;
 		label: string;
@@ -12,6 +13,7 @@
 		disabled?: boolean;
 		/** Starting height in lines; the field still grows with the draft. */
 		rows?: number;
+		error?: string | null;
 	} = $props();
 
 	function fitDraft(node: HTMLTextAreaElement, _value: string) {
@@ -27,8 +29,17 @@
 
 <div class="field">
 	<label class="label" for={id}>{label}</label>
-	<textarea {id} name="body" {rows} maxlength="4000" {disabled} bind:value use:fitDraft={value}
-	></textarea>
+	<textarea
+		{id}
+		name="body"
+		{rows}
+		maxlength="4000"
+		{disabled}
+		bind:value
+		use:fitDraft={value}
+		aria-invalid={error ? 'true' : undefined}
+		aria-describedby={error ? `${id}-error` : undefined}></textarea>
+	{#if error}<p id="{id}-error" class="field-error label" role="alert">{error}</p>{/if}
 </div>
 
 <style>
@@ -36,6 +47,10 @@
 		display: grid;
 		min-width: 0;
 		gap: var(--space-xs);
+	}
+	.field-error {
+		margin: 0;
+		color: var(--color-error);
 	}
 	textarea {
 		width: 100%;

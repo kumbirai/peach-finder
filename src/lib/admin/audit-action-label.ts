@@ -10,6 +10,7 @@ const LABELS: Record<string, string> = {
 	'report.act': 'Act on report',
 	'report.dismiss': 'Dismiss report',
 	'admin.export_user_data': 'Export user data',
+	'session.revoke_others': 'Signed out other sessions',
 	'platform-configuration.lexicon_change': 'Change lexicon',
 	'platform-configuration.config_change': 'Change setting'
 };
@@ -27,4 +28,13 @@ export function auditActionLabel(action: string): string {
 		.filter(Boolean)
 		.map((part) => part.charAt(0).toUpperCase() + part.slice(1))
 		.join(' ');
+}
+
+const REASONS: Record<string, string> = {
+	password_change: 'Password changed'
+};
+
+export function auditReasonLabel(reason: string | null): string {
+	if (!reason) return '—';
+	return REASONS[reason] ?? reason;
 }

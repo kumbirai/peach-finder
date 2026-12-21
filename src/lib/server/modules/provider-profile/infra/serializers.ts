@@ -24,7 +24,11 @@ export type PublicProfile = {
 	rating: { average: number; count: number } | { state: 'new' };
 	responseTime: string | null;
 	onlineStatus: string | null;
-	availability: { state: 'available' | 'not_available'; setAt: string | null };
+	availability: {
+		state: 'available' | 'not_available';
+		setAt: string | null;
+		expiresAt?: string | null;
+	};
 	phone?: string;
 	phoneVisibleTo?: 'all_visitors' | 'signed_in_seekers';
 	reviews: PublicReviewDto[];
@@ -93,7 +97,14 @@ export function toPublicProfile(
 		availability: {
 			state: availabilityState,
 			setAt:
-				availabilityState === 'available' ? (view.availabilitySetAt?.toISOString() ?? null) : null
+				availabilityState === 'available' ? (view.availabilitySetAt?.toISOString() ?? null) : null,
+			...(availabilityState === 'available' && view.availabilitySetAt
+				? {
+						expiresAt: new Date(
+							view.availabilitySetAt.getTime() + availabilityExpiryMinutes * 60_000
+						).toISOString()
+					}
+				: {})
 		},
 		...(includePhone
 			? {

@@ -3,6 +3,7 @@ import {
 	displayNameInitials,
 	formatOnlineStatus,
 	formatPhoneContactExplanation,
+	formatPhoneForDisplay,
 	formatRatingLabel,
 	formatResponseTime,
 	formatReviewDate,
@@ -10,6 +11,12 @@ import {
 } from './profile-display';
 
 describe('profile-display', () => {
+	it('formats South African numbers for reading without changing the dial value', () => {
+		expect(formatPhoneForDisplay('+27821234001')).toBe('+27 82 123 4001');
+		expect(formatPhoneForDisplay('082 123 4001')).toBe('+27 82 123 4001');
+		expect(formatPhoneForDisplay('+441234567890')).toBe('+441234567890');
+	});
+
 	it('formats phone contact explanations by audience', () => {
 		expect(formatPhoneContactExplanation('Amara', 'all_visitors')).toContain(
 			'people browsing Peach Finder'

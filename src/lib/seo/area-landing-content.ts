@@ -95,7 +95,8 @@ function sharedAreaFaqs(name: string, siteName: string): AreaLandingFaq[] {
 				'Look for verification and trust badges on the profile, read reviews when present, and check that pricing and services match what you expect. Peach Finder lists incall independent therapists only. For full safety guidance, read the Safety page on this site.'
 		},
 		{
-			question: 'How is Peach Finder different from a booking app like Fresha for independent therapists?',
+			question:
+				'How is Peach Finder different from a booking app like Fresha for independent therapists?',
 			answer:
 				'Fresha and similar apps focus on salon and spa calendar booking. Peach Finder is built for independent massage therapists: availability-now signals, rich profiles, and in-app messaging — you arrange the session directly, without Peach Finder holding a calendar.'
 		}

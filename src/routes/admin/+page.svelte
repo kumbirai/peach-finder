@@ -17,6 +17,7 @@
 		Queue depth, sign-ups and live listings at a glance. Open a queue before it backs up.
 	</p>
 	<p class="updated">Updated {formatAdminDateTime(data.updatedAt)}</p>
+	<p><a class="text-link" href="/admin/search">Review unmatched searches →</a></p>
 
 	<div class="kpi-row" aria-label="Platform operations summary">
 		<a class="kpi-tile kpi-tile--link" href="/admin/identity" data-testid="kpi-identity-queue">

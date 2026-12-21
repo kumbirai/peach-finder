@@ -1,7 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { assertPrimaryListingLive, assertSearchContainsProfile } from './live-backend-assert';
 import { registerAndPublishProvider as registerProviderViaSession } from './provider-session';
+import { setAvailabilityViaToggle } from './availability-ui';
 
 function homepageProviderCard(page: import('@playwright/test').Page, profileId: string) {
 	return page.locator('article').filter({
@@ -28,8 +29,7 @@ test.describe('US-AVAIL-03 availability lifecycle', () => {
 	test('TC-AVAIL-03b: warning notification and still-available renewal', async ({ page }) => {
 		const { profileId, displayName } = await registerAndPublishProvider(page);
 
-		const setRes = await page.request.post('/api/availability/status');
-		expect(setRes.ok(), await setRes.text()).toBeTruthy();
+		await setAvailabilityViaToggle(page, true);
 
 		const statusRes = await page.request.get('/api/availability/status/me');
 		expect(statusRes.ok()).toBeTruthy();
@@ -83,8 +83,7 @@ test.describe('US-AVAIL-03 availability lifecycle', () => {
 	}) => {
 		const { profileId, displayName } = await registerAndPublishProvider(page);
 
-		const setRes = await page.request.post('/api/availability/status');
-		expect(setRes.ok(), await setRes.text()).toBeTruthy();
+		await setAvailabilityViaToggle(page, true);
 
 		const statusBody = (await (await page.request.get('/api/availability/status/me')).json()) as {
 			data: { availability: { expiresAt: string } };
@@ -104,7 +103,7 @@ test.describe('US-AVAIL-03 availability lifecycle', () => {
 		const anonBeforePage = await anonBefore.newPage();
 		await assertSearchContainsProfile(anonBeforePage.request, profileId, searchQuery);
 		await anonBeforePage.goto(`/${searchQuery}`);
-		await expect(anonBeforePage.getByText(displayName).first()).toBeVisible({ timeout: 15_000 });
+		await expect(homepageProviderCard(anonBeforePage, profileId)).toBeVisible({ timeout: 15_000 });
 		await expect(
 			homepageProviderCard(anonBeforePage, profileId).getByText(/Available now/)
 		).toBeVisible({
@@ -137,7 +136,7 @@ test.describe('US-AVAIL-03 availability lifecycle', () => {
 		const anonAfterPage = await anonAfter.newPage();
 		await assertSearchContainsProfile(anonAfterPage.request, profileId, searchQuery);
 		await anonAfterPage.goto(`/${searchQuery}`);
-		await expect(anonAfterPage.getByText(displayName).first()).toBeVisible({ timeout: 15_000 });
+		await expect(homepageProviderCard(anonAfterPage, profileId)).toBeVisible({ timeout: 15_000 });
 		await expect(
 			homepageProviderCard(anonAfterPage, profileId).getByText(/Available now/)
 		).toHaveCount(0);

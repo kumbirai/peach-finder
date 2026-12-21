@@ -111,4 +111,9 @@ describe('toSearchCard', () => {
 		);
 		expect(card.availability).toEqual({ state: 'not_available', setAt: null });
 	});
+
+	it('includes the end time for an active availability window', () => {
+		const card = toSearchCard(baseRow, anonymousAuth('127.0.0.1'), EXPIRY_MINUTES, NOW);
+		expect(card.availability.expiresAt).toBe('2026-09-04T22:00:00.000Z');
+	});
 });

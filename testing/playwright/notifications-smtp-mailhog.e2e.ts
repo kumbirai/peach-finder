@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import { mailhogIsReachable, waitForMailhogMessage } from './mailhog';
 import { registerAndVerifySeeker } from './seeker-session';

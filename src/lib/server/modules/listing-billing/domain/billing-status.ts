@@ -66,7 +66,9 @@ export function buildProviderBillingStatusView(input: {
 			trialStartedAt: input.trialStartedAt,
 			trialEndsAt: input.trialEndsAt,
 			graceEndsAt: input.graceEndsAt,
-			headline: input.cancelAtPeriodEnd ? 'Listing stays live until period end' : 'Paid listing renewal',
+			headline: input.cancelAtPeriodEnd
+				? 'Listing stays live until period end'
+				: 'Paid listing renewal',
 			endDateLabel,
 			endDatePrefix: input.cancelAtPeriodEnd ? 'Listing stays live until' : 'Current period ends',
 			whatHappensNext: input.cancelAtPeriodEnd

@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { profilePhotoFixture, type ProfilePhotoFixture } from '../../fixtures/profile-photo';
-import { registerAndPublishProvider } from '../../provider-session';
+import { registerAndPublishProviderViaUi } from '../../provider-session';
 import { assertSearchContainsProfile } from '../../live-backend-assert';
 import type { SeedContext, SeededPersona } from '../types';
 
@@ -10,12 +10,14 @@ export async function seedProvider(
 	ctx: SeedContext,
 	photos: readonly ProfilePhotoFixture[]
 ): Promise<SeededPersona> {
-	await registerAndPublishProvider(ctx.page, ctx.page.request, {
+	const resolvedPhotos = await Promise.all(photos.map(profilePhotoFixture));
+	await registerAndPublishProviderViaUi(ctx.page, ctx.page.request, {
 		name: ctx.spec.displayName,
 		email: ctx.email,
 		phone: ctx.phone,
 		password: ctx.spec.password,
-		photos: await Promise.all(photos.map(profilePhotoFixture))
+		photos: resolvedPhotos,
+		proveDuplicateOrdinance: ctx.spec.key === 'ui-provider-available'
 	});
 
 	await ctx.page.goto('/provider/dashboard');
@@ -63,7 +65,8 @@ export async function seedProvider(
 		userId: meBody.data.userId,
 		completedJourneys: [
 			'provider-register',
-			'onboarding-publish',
+			'onboarding-photos-ui',
+			'onboarding-publish-ui',
 			'availability-on',
 			'search-visible'
 		],

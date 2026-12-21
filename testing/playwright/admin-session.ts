@@ -32,3 +32,23 @@ export async function signInAdminViaLoginForm(
 	await page.locator('input[name="totpCode"]').fill(code);
 	await arrived;
 }
+
+/** Records an unpublish moderation action through the admin console form (not the moderation API). */
+export async function unpublishProviderViaModerationPanel(
+	page: Page,
+	input: { providerProfileId: string; reason: string }
+): Promise<void> {
+	const { providerProfileId, reason } = input;
+	await page.goto('/admin/moderation');
+	await waitForAppReady(page);
+	await expect(page.getByTestId('admin-moderation-panel')).toBeVisible();
+	await page.getByLabel('Action').selectOption('unpublish');
+	await page.getByLabel('Provider profile ID').fill(providerProfileId);
+	await page.getByRole('button', { name: 'Look up this ID' }).click();
+	await expect(page.getByTestId('moderation-target-preview')).toBeVisible({ timeout: 15_000 });
+	await page.getByLabel('Reason').fill(reason);
+	await page.getByRole('button', { name: 'Record action' }).click();
+	await expect(page.getByTestId('moderation-confirm')).toBeVisible();
+	await page.getByRole('button', { name: /Confirm Unpublish/i }).click();
+	await expect(page.getByTestId('moderation-confirm')).toHaveCount(0, { timeout: 15_000 });
+}

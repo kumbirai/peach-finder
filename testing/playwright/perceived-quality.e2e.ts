@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import { SEED_CORE_PHONE_OFF_PROFILE_ID } from '../../scripts/seed-core';
 import {
 	coreJsPayloadBudgetBytes,

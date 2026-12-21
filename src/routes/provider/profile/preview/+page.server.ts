@@ -49,6 +49,17 @@ export async function load({ locals }) {
 }
 
 export const actions: Actions = {
+	renewAvailability: async ({ locals }) => {
+		const db = getDb();
+		const result = await setAvailabilityForOwner(
+			db,
+			locals.auth.userId!,
+			crypto.randomUUID(),
+			new Date()
+		);
+		if (!result.ok) return fail(400, { message: 'Could not renew your availability.' });
+		return { availability: result.value };
+	},
 	toggleAvailability: async ({ locals }) => {
 		const db = getDb();
 		const now = new Date();

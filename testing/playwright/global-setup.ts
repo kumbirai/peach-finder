@@ -1,28 +1,48 @@
-import { resolveE2eBaseUrl, resolveE2ePort } from '../../src/lib/playwright-env';
+import { execSync } from 'node:child_process';
+import path from 'node:path';
+import { liveUiE2eBlockedReason, loadDotEnv } from '../../src/lib/playwright-env';
+import { productionTargetReason } from './seeding/production-guard';
 
+function blockedReason(): string | null {
+	return liveUiE2eBlockedReason() ?? productionTargetReason();
+}
+
+function assertPostgresReady(repoRoot: string): void {
+	const env = loadDotEnv(path.join(repoRoot, '.env'));
+	const host = env.PGHOST ?? '127.0.0.1';
+	const port = env.PGPORT ?? '5432';
+	const user = env.PGUSER ?? 'postgres';
+	const database = env.PGDATABASE ?? 'peach_finder';
+	const password = env.PGPASSWORD ?? 'secret';
+	try {
+		execSync(`pg_isready -h ${host} -p ${port} -U ${user} -d ${database}`, {
+			env: { ...process.env, PGPASSWORD: password },
+			stdio: 'pipe'
+		});
+	} catch {
+		throw new Error(
+			`Playwright requires live Postgres at ${host}:${port}/${database}. Run docker compose up -d from the repo root.`
+		);
+	}
+}
+
+async function assertMinioReady(): Promise<void> {
+	const minioHealth = await fetch('http://127.0.0.1:9000/minio/health/live', {
+		signal: AbortSignal.timeout(8_000)
+	});
+	if (!minioHealth.ok) {
+		throw new Error(
+			'Playwright requires MinIO at http://127.0.0.1:9000. Run docker compose up -d.'
+		);
+	}
+}
+
+/** Runs before webServer starts — infra only; HTTP checks live in `00-live-stack-smoke.e2e.ts`. */
 export default async function globalSetup(): Promise<void> {
-	const baseURL = resolveE2eBaseUrl(resolveE2ePort());
-	const headers = { 'content-type': 'application/json' };
-	const helpers = await fetch(new URL('/api/dev/otp-code', baseURL), {
-		method: 'POST',
-		headers,
-		body: '{}',
-		signal: AbortSignal.timeout(10_000)
-	});
+	const blocked = blockedReason();
+	if (blocked) throw new Error(blocked);
 
-	if (helpers.status !== 422) {
-		throw new Error(`Playwright requires dev helpers at ${baseURL} (received ${helpers.status}).`);
-	}
-
-	const search = await fetch(new URL('/api/discovery/search', baseURL), {
-		signal: AbortSignal.timeout(10_000)
-	});
-	if (!search.ok) {
-		throw new Error(`Playwright fixture check failed at ${baseURL} (received ${search.status}).`);
-	}
-
-	const body: { data?: unknown } = await search.json();
-	if (!Array.isArray(body.data) || body.data.length === 0) {
-		throw new Error(`Playwright found no discovery fixtures at ${baseURL}.`);
-	}
+	const repoRoot = path.resolve(__dirname, '../..');
+	assertPostgresReady(repoRoot);
+	await assertMinioReady();
 }

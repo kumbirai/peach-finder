@@ -20,10 +20,7 @@
 	} from '$lib/manual-filters';
 	import { DEVICE_AREA_HINTS, requestCurrentAreaSlug } from '$lib/discovery/device-area';
 	import { buildResultsSummary } from '$lib/discovery/results-summary';
-	import {
-		continuationForFingerprint,
-		type DiscoveryContinuation
-	} from '$lib/discovery/continuation-history';
+	import { continuationForFingerprint } from '$lib/discovery/continuation-history';
 	import {
 		buildDiscoveryContinuation,
 		fetchDiscoverySearchPage,
@@ -60,6 +57,8 @@
 			continuationPage: boolean;
 			relaxedLabels: string[];
 			alternatives: { withoutLabel: string; cards: SearchCard[] } | null;
+			fallbackCards: SearchCard[];
+			serviceSuggestions: string[];
 			enteredQuery: string | null;
 			appliedIntents: AppliedIntent[];
 			q: string;
@@ -114,7 +113,11 @@
 		if (!browser) return;
 		const state = pageSearchState;
 		const intents = data.appliedIntents;
-		if (isSaveableSearchState(state) && stateFingerprint(state) !== automaticSearchFingerprint) {
+		if (
+			data.totalCount > 0 &&
+			isSaveableSearchState(state) &&
+			stateFingerprint(state) !== automaticSearchFingerprint
+		) {
 			const label = data.proximityLabel
 				? buildRecentSearchLabel(state, intents).replaceAll('Near me', data.proximityLabel)
 				: buildRecentSearchLabel(state, intents);
@@ -408,7 +411,13 @@
 
 <main class="page">
 	<section class="discover-intro" class:discover-intro--browse={isHomepageBrowse}>
-		<h1 class="display">Find a massage therapist, right now.</h1>
+		<h1 class="display">
+			<span class="desktop-headline">Find a massage therapist, right now.</span><span
+				class="mobile-headline"
+			>
+				Find a therapist now.
+			</span>
+		</h1>
 		{#if isHomepageBrowse}
 			<p class="intro-copy">
 				Explore nearby therapists, see who’s available and message them directly.
@@ -486,6 +495,8 @@
 		continuationPage={data.continuationPage}
 		relaxedLabels={data.relaxedLabels}
 		alternatives={data.alternatives}
+		fallbackCards={data.fallbackCards}
+		serviceSuggestions={data.serviceSuggestions}
 		enteredQuery={data.enteredQuery}
 		q={data.q}
 		available={data.available}
@@ -501,11 +512,9 @@
 		{relaxationHref}
 		{visibleAppliedIntents}
 		{resultsSummary}
-		editSearchHref={
-			data.q.trim() || data.enteredQuery
-				? `${hrefForState(pageSearchState)}#discovery-search`
-				: null
-		}
+		editSearchHref={data.q.trim() || data.enteredQuery
+			? `${hrefForState(pageSearchState)}#discovery-search`
+			: null}
 		{isHomepageBrowse}
 		{searching}
 		{loadingMore}
@@ -575,6 +584,10 @@
 		min-width: 0;
 	}
 	@media (max-width: 767px) {
+		.search-options {
+			grid-template-columns: minmax(0, 1fr) auto;
+			align-items: start;
+		}
 		.filters-desktop {
 			display: none;
 		}
@@ -625,11 +638,24 @@
 			display: none;
 		}
 		.intro-copy {
-			font-size: 0.9375rem;
+			display: none;
 		}
 		.discover-intro .display {
-			font-size: clamp(1.75rem, 7vw, 2.5rem);
+			font-size: 1.5rem;
+			max-width: none;
+			white-space: nowrap;
 			margin: 0;
+		}
+	}
+	.mobile-headline {
+		display: none;
+	}
+	@media (max-width: 767px) {
+		.desktop-headline {
+			display: none;
+		}
+		.mobile-headline {
+			display: inline;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import BrandIcon from '$lib/components/BrandIcon.svelte';
 	import { page } from '$app/state';
+	import { enhance } from '$app/forms';
 	import { viewportBand } from '$lib/journey-metrics';
 	import { onMount, untrack } from 'svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
@@ -147,23 +148,41 @@
 		</ul>
 	{/if}
 
-	<QuickStartPrompts
-		composerText={body}
-		onSelect={(nextText) => {
-			body = nextText;
-		}}
-	/>
+	{#if !data.thread?.messages.length}
+		<QuickStartPrompts
+			composerText={body}
+			onSelect={(nextText) => {
+				body = nextText;
+			}}
+		/>
+	{/if}
 
 	<form
 		class="composer"
 		method="POST"
 		action="?/send"
 		onsubmit={handleSubmit}
+		use:enhance={() => {
+			status = 'sending';
+			return async ({ update }) => {
+				try {
+					await update();
+				} finally {
+					status = 'idle';
+				}
+			};
+		}}
 		data-composer-ready={composerReady ? 'true' : undefined}
 	>
 		<input type="hidden" name="viewport" value={viewportBand(viewportWidth)} />
-		<MessageComposerInput id="message-body" label="Your message" rows={5} bind:value={body} />
-		<Button type="submit" variant="primary" disabled={status === 'sending'}>
+		<MessageComposerInput
+			id="message-body"
+			label="Your message"
+			rows={5}
+			bind:value={body}
+			error={status === 'error' ? statusMessage : null}
+		/>
+		<Button type="submit" variant="primary" disabled={status === 'sending' || !body.trim()}>
 			{status === 'sending' ? 'Sending…' : 'Send message'}
 		</Button>
 	</form>
@@ -172,7 +191,7 @@
 		<p class="status label" role="status">
 			Verify your email to deliver this message. We will send it automatically once you confirm.
 		</p>
-	{:else if statusMessage}
+	{:else if statusMessage && status !== 'error'}
 		<p class="status label" role="status">{statusMessage}</p>
 	{/if}
 </main>

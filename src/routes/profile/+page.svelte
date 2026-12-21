@@ -25,6 +25,7 @@
 				identityBadgeNotice: { suppressed: boolean; message: string | null };
 			} | null;
 			blockedPeople: Array<{ blockedId: string; displayName: string; blockedAt: string }>;
+			reviews: Array<{ id: string; providerName: string; rating: number; body: string }>;
 			notificationPreferences: {
 				categories: Array<{
 					id: string;
@@ -175,14 +176,11 @@
 						label="Display name"
 						bind:value={displayNameDraft}
 					/>
-					<div class="form-actions">
-						<Button type="submit" variant="secondary" disabled={!displayNameDirty}>
-							Save name
-						</Button>
-					</div>
-				</form>
-				<form class="sign-out" method="POST" action="?/logout" use:enhance>
-					<Button type="submit" variant="secondary">Sign out</Button>
+					{#if displayNameDirty}
+						<div class="form-actions">
+							<Button type="submit" variant="secondary">Save name</Button>
+						</div>
+					{/if}
 				</form>
 			</Card>
 		</section>
@@ -238,11 +236,33 @@
 			<BlockedPeopleList blocks={data.blockedPeople} />
 		</section>
 
-		<InAppNotificationList notifications={data.unreadInAppNotifications} />
-
 		{#if data.notificationPreferences}
 			<NotificationPreferences preferences={data.notificationPreferences} />
 		{/if}
+
+		<InAppNotificationList notifications={data.unreadInAppNotifications} />
+
+		{#if data.reviews.length > 0}
+			<section class="section" aria-labelledby="written-reviews-heading">
+				<h2 id="written-reviews-heading" class="title">Reviews you wrote</h2>
+				<ul class="written-reviews">
+					{#each data.reviews as review (review.id)}
+						<li>
+							<Card>
+								<p class="label">{review.providerName} · {review.rating} stars</p>
+								<p class="body">{review.body}</p>
+							</Card>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+
+		<section class="section" aria-label="Sign out">
+			<form class="sign-out" method="POST" action="?/logout" use:enhance>
+				<Button type="submit" variant="secondary">Sign out</Button>
+			</form>
+		</section>
 
 		<section class="section danger-zone" aria-labelledby="delete-heading">
 			<h2 id="delete-heading" class="title">Delete account</h2>
@@ -291,6 +311,13 @@
 </main>
 
 <style>
+	.written-reviews {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		display: grid;
+		gap: var(--space-md);
+	}
 	.page {
 		max-width: 45rem;
 		margin: 0 auto;

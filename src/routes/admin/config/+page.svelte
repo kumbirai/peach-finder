@@ -776,8 +776,10 @@
 
 	.config-card__label {
 		margin: 0;
-		font-size: 1rem;
-		font-weight: 700;
+		font-family: var(--font-label-family);
+		font-size: var(--font-label-size);
+		font-weight: var(--font-label-weight);
+		letter-spacing: var(--font-label-letter-spacing);
 	}
 
 	.config-card--changed {
@@ -785,6 +787,7 @@
 	}
 
 	.config-card__key {
+		font-family: var(--font-label-family);
 		margin: var(--space-xs) 0 0;
 		padding: var(--space-xs) var(--space-sm);
 		min-height: 44px;

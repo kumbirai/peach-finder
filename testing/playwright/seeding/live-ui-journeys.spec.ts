@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../e2e-fixtures';
 import { signInSeeker } from '../seeker-session';
 import { requirePersona } from './manifest';
 import { isProductionBaseUrl, requiredEnvMessage } from './seed.config';

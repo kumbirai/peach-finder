@@ -90,7 +90,29 @@ const ZA_AREAS: Array<{
 	{ slug: 'pretoria', name: 'Pretoria', lat: -25.7479, lng: 28.2293 },
 	{ slug: 'cape-town', name: 'Cape Town', lat: -33.9249, lng: 18.4241 },
 	{ slug: 'sea-point', name: 'Sea Point', lat: -33.9169, lng: 18.3876, parent: 'cape-town' },
-	{ slug: 'durban', name: 'Durban', lat: -29.8587, lng: 31.0218 }
+	{ slug: 'durban', name: 'Durban', lat: -29.8587, lng: 31.0218 },
+	// Approximate place centres from GeoNames.
+	{ slug: 'bryanston', name: 'Bryanston', lat: -26.0521, lng: 28.0281, parent: 'johannesburg' },
+	{ slug: 'midrand', name: 'Midrand', lat: -25.976, lng: 28.118, parent: 'johannesburg' },
+	{ slug: 'randburg', name: 'Randburg', lat: -26.0941, lng: 28.0012, parent: 'johannesburg' },
+	{ slug: 'roodepoort', name: 'Roodepoort', lat: -26.1625, lng: 27.8725, parent: 'johannesburg' },
+	{ slug: 'soweto', name: 'Soweto', lat: -26.2678, lng: 27.8585, parent: 'johannesburg' },
+	{ slug: 'centurion', name: 'Centurion', lat: -25.8589, lng: 28.1858, parent: 'pretoria' },
+	{ slug: 'soshanguve', name: 'Soshanguve', lat: -25.4729, lng: 28.0992, parent: 'pretoria' },
+	{ slug: 'camps-bay', name: 'Camps Bay', lat: -33.9517, lng: 18.3844, parent: 'cape-town' },
+	{ slug: 'claremont', name: 'Claremont', lat: -33.9667, lng: 18.4667, parent: 'cape-town' },
+	{ slug: 'kalk-bay', name: 'Kalk Bay', lat: -34.1262, lng: 18.45, parent: 'cape-town' },
+	{ slug: 'somerset-west', name: 'Somerset West', lat: -34.084, lng: 18.8211, parent: 'cape-town' },
+	{ slug: 'umhlanga', name: 'uMhlanga', lat: -29.7167, lng: 31.0667, parent: 'durban' },
+	{ slug: 'westville', name: 'Westville', lat: -29.8308, lng: 30.9286, parent: 'durban' },
+	{ slug: 'bloemfontein', name: 'Bloemfontein', lat: -29.1211, lng: 26.214 },
+	{ slug: 'gqeberha', name: 'Gqeberha', lat: -33.9611, lng: 25.6149 },
+	{ slug: 'kimberley', name: 'Kimberley', lat: -28.7323, lng: 24.7623 },
+	{ slug: 'mbombela', name: 'Mbombela', lat: -25.4751, lng: 30.9693 },
+	{ slug: 'pietermaritzburg', name: 'Pietermaritzburg', lat: -29.6168, lng: 30.3928 },
+	{ slug: 'polokwane', name: 'Polokwane', lat: -23.9045, lng: 29.4689 },
+	{ slug: 'rustenburg', name: 'Rustenburg', lat: -25.6676, lng: 27.2421 },
+	{ slug: 'stellenbosch', name: 'Stellenbosch', lat: -33.9346, lng: 18.8668 }
 ];
 
 const LEXICON_SEED: Array<{ term: string; entryType: LexiconEntryType; mapsTo: unknown }> = [

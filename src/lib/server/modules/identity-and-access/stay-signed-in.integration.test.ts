@@ -55,9 +55,7 @@ describe('US-ACC-03 stay signed in integration', () => {
 			expect(second.ok).toBe(false);
 			if (second.ok) return;
 			expect(second.error.kind).toBe('not_found');
-			expect(await inspectPasswordResetToken(db, requested.value.resetToken, now)).toBe(
-				'used'
-			);
+			expect(await inspectPasswordResetToken(db, requested.value.resetToken, now)).toBe('used');
 
 			const login = await loginPassword(db, { email, password: 'newpassword123' });
 			expect(login.ok).toBe(true);

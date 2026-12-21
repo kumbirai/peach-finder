@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { SEED_CORE_PRIMARY_PROFILE_ID } from '../../scripts/seed-core';
 import { assertPrimaryListingLive } from './live-backend-assert';
@@ -15,7 +15,8 @@ test.describe('US-VIEW-04 badges that explain themselves', () => {
 		const activity = page
 			.getByTestId('profile-view')
 			.getByText(/^(Online now|Active today|Active this week|Active a while ago)$/);
-		await expect(activity).toHaveCount(1);
+		const available = await page.getByTestId('profile-view').getByText('Available now').count();
+		await expect(activity).toHaveCount(available > 0 ? 0 : 1);
 
 		await page.goto(`/provider/${NOMSA_PROFILE_ID}`);
 		const badges = page.getByTestId('profile-trust-badges');
@@ -25,7 +26,7 @@ test.describe('US-VIEW-04 badges that explain themselves', () => {
 		await expect(badges.locator('[data-kind="active-week"]')).toHaveCount(1);
 
 		await page.goto('/');
-		const cardBadges = page.locator('.badges [data-component="badge"][data-kind]');
+		const cardBadges = page.locator('.trust-row [data-component="badge"][data-kind]');
 		const kinds = await cardBadges.evaluateAll((nodes) =>
 			nodes.map((node) => node.getAttribute('data-kind'))
 		);

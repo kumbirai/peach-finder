@@ -14,6 +14,7 @@
 	const isProvider = $derived(page.data.capabilities?.isProvider === true);
 	const seekerUnread = $derived(page.data.unreadCounts?.seekerMessages ?? 0);
 	const providerUnread = $derived(page.data.unreadCounts?.providerInbox ?? 0);
+	const messagesUnread = $derived(isProvider ? providerUnread : seekerUnread);
 	const accountLabel = $derived(signedIn ? 'Account' : 'Sign in');
 	const accountHref = $derived(signedIn ? '/profile' : '/sign-in');
 
@@ -33,7 +34,9 @@
 	}
 
 	const messagesUnreadText = $derived(
-		seekerUnread > 0 ? ` (${unreadInboxPhrase(seekerUnread, 'seeker')})` : ''
+		messagesUnread > 0
+			? ` (${unreadInboxPhrase(messagesUnread, isProvider ? 'practice' : 'seeker')})`
+			: ''
 	);
 	const dashboardUnreadText = $derived(
 		providerUnread > 0 ? ` (${unreadInboxPhrase(providerUnread, 'practice')})` : ''
@@ -47,12 +50,16 @@
 				<BrandIcon name="back" size={22} />
 			</a>
 		{/if}
-		<a class="wordmark" href="/" aria-label="Peach Finder home"><BrandMark width={146} alt="Peach Finder" /></a>
+		<a class="wordmark" href="/" aria-label="Peach Finder home">
+			<BrandMark width={146} alt="Peach Finder" />
+		</a>
 	</header>
 {/if}
 
 <nav class="desktop-nav" aria-label="Primary">
-	<a class="wordmark" href="/" aria-label="Peach Finder home"><BrandMark width={164} alt="Peach Finder" /></a>
+	<a class="wordmark" href="/" aria-label="Peach Finder home">
+		<BrandMark width={164} alt="Peach Finder" />
+	</a>
 	<a
 		class="top-link"
 		class:active={isCurrent('search')}
@@ -69,7 +76,7 @@
 	>
 		<span>Messages</span>
 		{#if messagesUnreadText}<span class="visually-hidden">{messagesUnreadText}</span>{/if}
-		<UnreadBadge count={seekerUnread} decorative />
+		<UnreadBadge count={messagesUnread} decorative />
 	</a>
 	{#if isProvider}
 		<a
@@ -117,7 +124,7 @@
 		>
 			<span class="tab-icon-wrap">
 				<BrandIcon name="message" size={22} />
-				<UnreadBadge count={seekerUnread} variant="icon" decorative />
+				<UnreadBadge count={messagesUnread} variant="icon" decorative />
 			</span>
 			<span>Messages</span>
 			{#if messagesUnreadText}<span class="visually-hidden">{messagesUnreadText}</span>{/if}
@@ -145,7 +152,7 @@
 				href="/provider/register"
 			>
 				<span class="tab-icon-wrap"><BrandIcon name="practice" size={22} /></span>
-				<span>List your practice</span>
+				<span>For therapists</span>
 			</a>
 		{/if}
 		<a

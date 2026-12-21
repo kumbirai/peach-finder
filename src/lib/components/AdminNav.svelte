@@ -35,6 +35,11 @@
 			label: 'Platform config',
 			match: (path) => path.startsWith('/admin/config')
 		},
+		{
+			href: '/admin/search',
+			label: 'Search demand',
+			match: (path) => path.startsWith('/admin/search')
+		},
 		{ href: '/admin/audit', label: 'Audit log', match: (path) => path.startsWith('/admin/audit') }
 	];
 

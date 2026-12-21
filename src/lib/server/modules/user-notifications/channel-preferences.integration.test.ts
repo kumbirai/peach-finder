@@ -168,23 +168,24 @@ describe('US-NOTIF-02 channel preferences integration', () => {
 	it.skipIf(!process.env.PUBLIC_VAPID_KEY || !process.env.VAPID_SECRET_KEY)(
 		'idempotently applies the same opt-out twice',
 		async () => {
-		await withTestDatabase(async (db) => {
-			await seedPlatform(db);
-			await loadConfigCache(db);
-			await seedCore(db);
+			await withTestDatabase(async (db) => {
+				await seedPlatform(db);
+				await loadConfigCache(db);
+				await seedCore(db);
 
-			const update = { category: 'new_message', channel: 'push', enabled: false as const };
-			const first = await updateNotificationPreferences(db, PROVIDER_OWNER_ID, [update]);
-			const second = await updateNotificationPreferences(db, PROVIDER_OWNER_ID, [update]);
-			expect(first.ok).toBe(true);
-			expect(second.ok).toBe(true);
-			if (!first.ok || !second.ok) throw new Error('expected successful updates');
+				const update = { category: 'new_message', channel: 'push', enabled: false as const };
+				const first = await updateNotificationPreferences(db, PROVIDER_OWNER_ID, [update]);
+				const second = await updateNotificationPreferences(db, PROVIDER_OWNER_ID, [update]);
+				expect(first.ok).toBe(true);
+				expect(second.ok).toBe(true);
+				if (!first.ok || !second.ok) throw new Error('expected successful updates');
 
-			const push = first.value.categories
-				.find((category) => category.id === 'new_message')
-				?.channels.find((channel) => channel.id === 'push');
-			expect(push?.enabled).toBe(false);
-			expect(second.value).toEqual(first.value);
-		});
-	});
+				const push = first.value.categories
+					.find((category) => category.id === 'new_message')
+					?.channels.find((channel) => channel.id === 'push');
+				expect(push?.enabled).toBe(false);
+				expect(second.value).toEqual(first.value);
+			});
+		}
+	);
 });

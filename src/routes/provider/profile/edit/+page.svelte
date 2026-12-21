@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { beforeNavigate } from '$app/navigation';
 	import Button from '$lib/components/Button.svelte';
 	import { formatRand } from '$lib/format-rand';
 	import Card from '$lib/components/Card.svelte';
@@ -53,15 +54,30 @@
 			: (form?.message ?? null)
 	);
 	let introValue = $state(untrack(() => data.profile.intro ?? ''));
+	let savedIntro = $state(untrack(() => data.profile.intro ?? ''));
 	let formReady = $state(false);
+	const introDirty = $derived(introValue !== savedIntro);
 
 	onMount(() => {
 		formReady = true;
+		const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+			if (!introDirty) return;
+			event.preventDefault();
+		};
+		window.addEventListener('beforeunload', warnBeforeUnload);
+		return () => window.removeEventListener('beforeunload', warnBeforeUnload);
+	});
+
+	beforeNavigate((navigation) => {
+		if (introDirty && !window.confirm('Leave without saving your introduction?')) {
+			navigation.cancel();
+		}
 	});
 
 	$effect(() => {
 		if (form?.intro !== undefined) {
 			introValue = form.intro;
+			if (form.saved) savedIntro = form.intro;
 		}
 	});
 </script>
@@ -71,7 +87,6 @@
 </svelte:head>
 
 <main class="page" data-form-ready={formReady ? 'true' : undefined}>
-	<a class="back-link" href="/provider/dashboard">Back to dashboard</a>
 	<h1 class="headline">Edit your profile</h1>
 	<p class="body intro">
 		{published
@@ -161,7 +176,7 @@
 							{/if}
 						</div>
 						<a class="text-link detail-edit" href="/provider/onboarding?step=services&edit=1">
-							Edit services and prices
+							Edit
 						</a>
 					</dd>
 				</div>
@@ -224,6 +239,13 @@
 		gap: var(--space-md);
 		margin: 0;
 		color: var(--color-ink);
+	}
+	@media (max-width: 40rem) {
+		.detail-value {
+			align-items: flex-start;
+			flex-direction: column;
+			gap: var(--space-xs);
+		}
 	}
 	.detail-copy {
 		min-width: 0;

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { matchesGlob } from './seed.config';
+import { matchesGlob, requiredEnvMessage } from './seed.config';
+
+describe('live UI seeding guard', () => {
+	it('refuses E2E_LIVE=0', () => {
+		const prev = process.env.E2E_LIVE;
+		process.env.E2E_LIVE = '0';
+		expect(requiredEnvMessage()).toMatch(/live UI/i);
+		process.env.E2E_LIVE = prev;
+	});
+});
 
 describe('SEED_ONLY glob', () => {
 	it('matches persona keys with * and exact names', () => {

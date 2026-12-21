@@ -1,8 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import {
-	SEED_ADMIN_EMAIL,
-	SEED_ADMIN_PASSWORD,
 	SEED_CORE_PRIMARY_PROFILE_ID,
 	SEED_DUAL_ROLE_EMAIL,
 	SEED_DUAL_ROLE_PASSWORD
@@ -16,18 +14,7 @@ import {
 	SEED_REPORT_OLD_OPEN_ID,
 	SEED_REPORT_THREAD_ID
 } from '../../scripts/seed-reports-constants';
-
-async function signInAdmin(request: import('@playwright/test').APIRequestContext) {
-	const login = await request.post('/admin/api/identity/login', {
-		data: { email: SEED_ADMIN_EMAIL, password: SEED_ADMIN_PASSWORD }
-	});
-	expect(login.ok()).toBeTruthy();
-	const loginBody = (await login.json()) as { data: { devTotpCode?: string } };
-	const totp = await request.post('/admin/api/identity/login/totp', {
-		data: { totpCode: loginBody.data.devTotpCode }
-	});
-	expect(totp.ok(), await totp.text()).toBeTruthy();
-}
+import { signInAdminViaLoginForm } from './admin-session';
 
 async function signInSeeker(page: import('@playwright/test').Page) {
 	await page.goto('/sign-in?flow=sign-in&returnTo=%2Fprofile');
@@ -73,12 +60,9 @@ test.describe.configure({ mode: 'serial' });
 
 test.describe('US-ADMIN-03 work the reports queue to human resolution', () => {
 	test('TC-ADMIN-03a: queue shows reporter, party, thread content, and history', async ({
-		page,
-		request
+		page
 	}) => {
-		await signInAdmin(request);
-		const storage = await request.storageState();
-		await page.context().addCookies(storage.cookies);
+		await signInAdminViaLoginForm(page);
 
 		await page.goto('/admin/reports');
 		await waitForAppReady(page);
@@ -105,25 +89,31 @@ test.describe('US-ADMIN-03 work the reports queue to human resolution', () => {
 	});
 
 	test('TC-ADMIN-03c: unrelated thread messages are unreachable without a filed report', async ({
-		request
+		page
 	}) => {
-		await signInAdmin(request);
-		const unrelated = await request.get(`/admin/api/trust/reports/${SEED_REPORT_OLD_OPEN_ID}`);
+		await signInAdminViaLoginForm(page);
+		const unrelated = await page.request.get(`/admin/api/trust/reports/${SEED_REPORT_OLD_OPEN_ID}`);
 		expect(unrelated.ok()).toBeTruthy();
 		const body = (await unrelated.json()) as { data: { targetType: string } };
 		expect(body.data.targetType).not.toBe('thread');
 
-		const blocked = await request.get(`/api/messaging/threads/${SEED_REPORT_THREAD_ID}/messages`);
+		const blocked = await page.request.get(
+			`/api/messaging/threads/${SEED_REPORT_THREAD_ID}/messages`
+		);
 		expect(blocked.status()).toBeGreaterThanOrEqual(400);
 	});
 
 	test('admin dismiss and act paths notify reporters; profile unchanged until act', async ({
-		request,
-		browser
+		browser,
+		request
 	}) => {
 		test.setTimeout(120_000);
+		const reseedReports = await request.post('/api/dev/reseed-reports');
+		expect(reseedReports.ok(), await reseedReports.text()).toBeTruthy();
 		await restorePrimaryListing(browser);
 
+		const adminContext = await browser.newContext();
+		const adminPage = await adminContext.newPage();
 		const seekerContext = await browser.newContext();
 		const seekerPage = await seekerContext.newPage();
 		try {
@@ -132,7 +122,8 @@ test.describe('US-ADMIN-03 work the reports queue to human resolution', () => {
 
 			const beforePrimary = await readProfileSnapshot(seekerRequest, SEED_CORE_PRIMARY_PROFILE_ID);
 
-			await signInAdmin(request);
+			await signInAdminViaLoginForm(adminPage);
+			const request = adminPage.request;
 			const dismiss = await request.post(
 				`/admin/api/trust/reports/${SEED_REPORT_NEW_OPEN_ID}/dismiss`,
 				{ data: { note: 'Reviewed — no policy violation.' } }
@@ -159,18 +150,19 @@ test.describe('US-ADMIN-03 work the reports queue to human resolution', () => {
 			);
 			expect(hidden.status()).toBeGreaterThanOrEqual(400);
 		} finally {
+			await adminContext.close();
 			await seekerContext.close();
 			await restorePrimaryListing(browser);
 		}
 	});
 
 	test('dismissing a report that is no longer open is refused, not reported as success', async ({
-		request,
+		page,
 		baseURL
 	}) => {
-		await signInAdmin(request);
+		await signInAdminViaLoginForm(page);
 		const dismissClosed = () =>
-			request.post('/admin/reports?/dismiss', {
+			page.request.post('/admin/reports?/dismiss', {
 				headers: {
 					Accept: 'application/json',
 					'x-sveltekit-action': 'true',
@@ -186,13 +178,8 @@ test.describe('US-ADMIN-03 work the reports queue to human resolution', () => {
 		expect(body.data).toContain('That report is no longer open.');
 	});
 
-	test('reports queue page has no critical or serious axe violations', async ({
-		page,
-		request
-	}) => {
-		await signInAdmin(request);
-		const storage = await request.storageState();
-		await page.context().addCookies(storage.cookies);
+	test('reports queue page has no critical or serious axe violations', async ({ page }) => {
+		await signInAdminViaLoginForm(page);
 		await page.goto('/admin/reports');
 		await assertPrimaryListingLive(page.request);
 		const results = await new AxeBuilder({ page })

@@ -1,4 +1,4 @@
-import { boolean, integer, numeric, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, integer, numeric, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { pgSchema } from 'drizzle-orm/pg-core';
 
 export const discoverySearchSchema = pgSchema('discovery_search');
@@ -45,4 +45,17 @@ export const suggestTerm = discoverySearchSchema.table(
 		isActive: boolean('is_active').notNull().default(true)
 	},
 	(table) => [{ pk: { columns: [table.term, table.kind] } }]
+);
+
+export const unmatchedQueryDaily = discoverySearchSchema.table(
+	'unmatched_query_daily',
+	{
+		day: date('day', { mode: 'string' }).notNull(),
+		query: text('query').notNull(),
+		searches: integer('searches').notNull().default(1),
+		lastSeenAt: timestamp('last_seen_at', { withTimezone: true, mode: 'date' })
+			.notNull()
+			.defaultNow()
+	},
+	(table) => [{ pk: { columns: [table.day, table.query] } }]
 );

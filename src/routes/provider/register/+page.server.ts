@@ -24,10 +24,15 @@ export const _requiredRole: Role = 'anonymous';
 export async function load() {
 	const db = getDb();
 	const areas = await listAreas(db);
+	const namesById = new Map(areas.map((area) => [area.id, area.name]));
 	return {
 		areas: areas
 			.filter((a) => a.isActive)
-			.map((a) => ({ id: a.id, name: a.name }))
+			.map((a) => ({
+				id: a.id,
+				name: a.name,
+				parentName: a.parentAreaId ? namesById.get(a.parentAreaId) : undefined
+			}))
 			.sort((a, b) => a.name.localeCompare(b.name))
 	};
 }

@@ -61,7 +61,7 @@ function chartAnnotationFixtureDates(now: Date): {
 	];
 
 	return {
-		rollupAt: atUtcHour(addUtcDays(rangeEnd, -2), 10),
+		rollupAt: atUtcHour(addUtcDays(rangeEnd, -1), 0),
 		availabilityAt: availabilityDayOffsets.map(({ dayOffset, hour }) =>
 			atUtcHour(addUtcDays(rangeStart, dayOffset), hour)
 		),
@@ -119,17 +119,20 @@ export const POST: RequestHandler = async ({ url }) => {
 			DELETE FROM provider_analytics.hourly_rollup
 			WHERE provider_profile_id = ${profileId}::uuid
 		`);
-		await db.execute(sql`
-			INSERT INTO provider_analytics.hourly_rollup (
-				provider_profile_id, hour_bucket, profile_views, search_appearances, contact_requests
-			) VALUES (
-				${profileId}::uuid, ${fixture.rollupAt.toISOString()}::timestamptz, 42, 86, 6
-			)
-			ON CONFLICT (provider_profile_id, hour_bucket) DO UPDATE
-			SET profile_views = EXCLUDED.profile_views,
-			    search_appearances = EXCLUDED.search_appearances,
-			    contact_requests = EXCLUDED.contact_requests
-		`);
+		for (const [index, views] of [25, 23, 20, 18, 14, 15, 12].entries()) {
+			const hour = new Date(fixture.rollupAt.getTime() - index * 24 * 60 * 60 * 1000);
+			await db.execute(sql`
+				INSERT INTO provider_analytics.hourly_rollup (
+					provider_profile_id, hour_bucket, profile_views, search_appearances, contact_requests
+				) VALUES (
+					${profileId}::uuid, ${hour.toISOString()}::timestamptz, ${views}, ${views * 2}, ${Math.max(5, Math.round(views / 3))}
+				)
+				ON CONFLICT (provider_profile_id, hour_bucket) DO UPDATE
+				SET profile_views = EXCLUDED.profile_views,
+				    search_appearances = EXCLUDED.search_appearances,
+				    contact_requests = EXCLUDED.contact_requests
+			`);
+		}
 
 		await db.execute(sql`
 			DELETE FROM provider_availability.availability_history

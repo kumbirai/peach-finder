@@ -408,7 +408,29 @@ export const SEED_ADMIN_PASSWORD = 'adminpass123';
 /** One known backup code so a lost authenticator can be proven in QA. Consuming it marks that code used. */
 export const SEED_ADMIN_BACKUP_CODE = 'c0ffee1234';
 
-export async function seedCore(db: Database): Promise<void> {
+export async function seedCore(db: Database, options: { demo?: boolean } = {}): Promise<void> {
+	const providers = options.demo
+		? PROVIDERS.filter(
+				(provider, index) =>
+					PROVIDERS.findIndex((candidate) => candidate.fixture === provider.fixture) === index
+			)
+		: PROVIDERS;
+	if (options.demo) {
+		const existing = await db.select({ id: providerProfiles.id }).from(providerProfiles);
+		const demoIds = new Set(providers.map((provider) => provider.profileId));
+		if (existing.some((profile) => !demoIds.has(profile.id))) {
+			throw new Error('Demo seed needs a fresh database without test provider profiles.');
+		}
+		const demoUserIds = new Set([
+			...providers.map((provider) => provider.userId),
+			...VIEW_05_REVIEWERS.map((reviewer) => reviewer.id),
+			SEED_ADMIN_USER_ID
+		]);
+		const existingUsers = await db.select({ id: users.id }).from(users);
+		if (existingUsers.some((user) => !demoUserIds.has(user.id))) {
+			throw new Error('Demo seed needs a fresh database without test accounts.');
+		}
+	}
 	for (const lang of LANGUAGE_SEED) {
 		await db.insert(languages).values(lang).onConflictDoNothing();
 	}
@@ -456,22 +478,24 @@ export async function seedCore(db: Database): Promise<void> {
 		now: new Date()
 	});
 
-	await db
-		.insert(users)
-		.values({
-			id: REVIEWER_ID,
-			displayName: 'Seeker Sample',
-			email: 'seeker@example.com',
-			emailVerifiedAt: new Date(),
-			status: 'active'
-		})
-		.onConflictDoNothing();
+	if (!options.demo) {
+		await db
+			.insert(users)
+			.values({
+				id: REVIEWER_ID,
+				displayName: 'Seeker Sample',
+				email: 'seeker@example.com',
+				emailVerifiedAt: new Date(),
+				status: 'active'
+			})
+			.onConflictDoNothing();
+	}
 
 	const publishedAt = new Date('2026-08-01T10:00:00Z');
 	const trialEndsAt = SEED_TRIAL_ENDS_AT;
 
 	const seededAt = Date.now();
-	for (const p of PROVIDERS) {
+	for (const p of providers) {
 		const availabilitySetAt =
 			p.availabilityMinutesAgo == null
 				? null
@@ -599,7 +623,7 @@ export async function seedCore(db: Database): Promise<void> {
 				.onConflictDoNothing();
 		}
 
-		if (p.rating) {
+		if (p.rating && !options.demo) {
 			await db
 				.insert(ratingAggregate)
 				.values({
@@ -671,7 +695,7 @@ export async function seedCore(db: Database): Promise<void> {
 			})
 			.onConflictDoNothing();
 
-		if (p.featured) {
+		if (p.featured && !options.demo) {
 			await db
 				.insert(featuringAddons)
 				.values({
@@ -712,12 +736,12 @@ export async function seedCore(db: Database): Promise<void> {
 				priceMaxCents: 65000,
 				availabilityState: p.available ? 'available' : 'not_available',
 				availabilitySetAt: availabilitySetAt,
-				ratingAverage: p.rating ? String(p.rating.average) : null,
-				ratingCount: p.rating?.count ?? 0,
+				ratingAverage: !options.demo && p.rating ? String(p.rating.average) : null,
+				ratingCount: !options.demo ? (p.rating?.count ?? 0) : 0,
 				badgeIdentityVerified: p.verified,
 				badgeActiveThisWeek: p.activeThisWeek,
-				isFeatured: p.featured,
-				featuredSince: p.featured ? publishedAt : null,
+				isFeatured: p.featured && !options.demo,
+				featuredSince: p.featured && !options.demo ? publishedAt : null,
 				lastActivityAt: availabilitySetAt ?? publishedAt,
 				photoPrimaryUrl,
 				publishedAt,
@@ -743,9 +767,20 @@ export async function seedCore(db: Database): Promise<void> {
 	const amara = PROVIDERS[0]!;
 	const thandi = PROVIDERS[1]!;
 	await seedView05Reviews(db, amara.profileId);
-
-	await seedAmaraProfileExtras(db, amara);
-	await seedView02PresenceFixtures(db, thandi);
+	if (options.demo) {
+		await db.transaction(async (tx) => {
+			const profileId = asId<'ProviderProfileId'>(amara.profileId);
+			const now = new Date();
+			const rating = await recomputeRatingAggregate(tx, profileId, 'seed-demo-rating', now);
+			await tx
+				.update(searchProjection)
+				.set({ ratingAverage: rating.average, ratingCount: rating.count, updatedAt: now })
+				.where(eq(searchProjection.providerProfileId, profileId));
+		});
+	} else {
+		await seedAmaraProfileExtras(db, amara);
+		await seedView02PresenceFixtures(db, thandi);
+	}
 
 	const suggestRows = [
 		{ term: 'deep tissue', kind: 'service' },
@@ -761,7 +796,9 @@ export async function seedCore(db: Database): Promise<void> {
 		await db.insert(suggestTerm).values(row).onConflictDoNothing();
 	}
 
-	await seedDualRoleUser(db, areaBySlug, publishedAt, new Date(seededAt - 55 * 60_000));
+	if (!options.demo) {
+		await seedDualRoleUser(db, areaBySlug, publishedAt, new Date(seededAt - 55 * 60_000));
+	}
 }
 
 async function seedView05Reviews(db: Database, providerProfileId: string): Promise<void> {

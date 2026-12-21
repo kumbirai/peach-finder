@@ -1,9 +1,46 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import { submitProviderRegistrationForm } from './provider-session';
 
 test.describe('US-PONB-01 register as a provider', () => {
+	test('filters service areas and submits only a selected area', async ({ page }) => {
+		await page.goto('/provider/register');
+		await page.locator('form[action="?/register"][data-form-ready="true"]').waitFor();
+		const area = page.getByRole('combobox', { name: 'General service area' });
+		const areaId = page.locator('input[name="areaId"]');
+
+		await area.fill('joha midr');
+		await expect(page.getByRole('option')).toHaveText('Midrand, Johannesburg');
+		await area.press('ArrowDown');
+		await area.press('Enter');
+		await expect(area).toHaveValue('Midrand, Johannesburg');
+		await expect(areaId).not.toHaveValue('');
+
+		await area.fill('missing suburb');
+		await expect(page.getByText('No matching service areas.')).toBeVisible();
+		await expect(areaId).toHaveValue('');
+		await expect(area).toHaveJSProperty(
+			'validationMessage',
+			'Select a matching service area from the list.'
+		);
+
+		await area.fill('umhl');
+		await page.getByRole('option', { name: 'uMhlanga, Durban' }).click();
+		await expect(area).toHaveValue('uMhlanga, Durban');
+		await expect(areaId).not.toHaveValue('');
+
+		await page.getByLabel('Your name').fill('Area Picker Provider');
+		await page.getByLabel('Email').fill('area-picker@example.com');
+		await page.getByLabel('Mobile number').fill('not a phone number');
+		await page.getByLabel('Password').fill('password123');
+		await page.locator('input[name="acceptedTerms"]').check();
+		await page.getByRole('button', { name: 'Continue' }).click();
+		await expect(page.locator('#phone')).toHaveAttribute('aria-invalid', 'true');
+		await expect(area).toHaveValue('uMhlanga, Durban');
+		await expect(areaId).not.toHaveValue('');
+	});
+
 	test('TC-PONB-01a: registration creates draft profile and opens onboarding checklist', async ({
 		page,
 		request

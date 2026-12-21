@@ -1,45 +1,23 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import { SEED_CORE_PRIMARY_PROFILE_ID } from '../../scripts/seed-core';
 import { assertPrimaryListingLive } from './live-backend-assert';
+import { registerAndVerifySeeker } from './seeker-session';
+import { fileProfileReportViaUi } from './trust-ui';
+import type { ReportReasonValue } from '../../src/lib/safety/report-flow';
 
-const REASONS = [
+const REASONS: ReportReasonValue[] = [
 	'safety_concern',
 	'fake_profile_photos',
 	'harassment',
 	'spam_scam',
 	'other'
-] as const;
-
-async function registerAndVerifySeeker(
-	page: import('@playwright/test').Page,
-	email: string
-): Promise<void> {
-	await page.goto('/sign-in?flow=sign-up&returnTo=/profile');
-	await page.locator('form[data-form-ready="true"]').waitFor();
-	await page.getByLabel('Your name').fill('Burst Report Seeker');
-	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password').fill('password123');
-	await page.locator('input[name="acceptedTerms"]').check();
-	await page.getByRole('button', { name: 'Create account' }).click();
-	await expect(page).toHaveURL((url) => url.pathname === '/profile', { timeout: 15_000 });
-
-	let tokenRes = await page.request.post('/api/dev/verification-token', { data: { email } });
-	if (!tokenRes.ok()) {
-		await page.waitForTimeout(500);
-		tokenRes = await page.request.post('/api/dev/verification-token', { data: { email } });
-	}
-	expect(tokenRes.ok()).toBeTruthy();
-	const { data } = (await tokenRes.json()) as { data: { token: string } };
-	await page.goto(`/verify-email?token=${data.token}&returnTo=/profile`);
-	await page.getByRole('button', { name: 'Verify email' }).click();
-	await expect(page).toHaveURL((url) => url.pathname === '/profile', { timeout: 15_000 });
-}
+];
 
 test.describe('LLD §2.7 rapid reports do not auto-hide', () => {
 	test('a burst of profile reports leaves the listing live until admin act', async ({ page }) => {
 		test.setTimeout(90_000);
 		const email = `burst-report-${Date.now()}@example.com`;
-		await registerAndVerifySeeker(page, email);
+		await registerAndVerifySeeker(page, page.request, email, 'password123', 'Burst Report Seeker');
 
 		const before = await page.request.get(`/api/provider/profile/${SEED_CORE_PRIMARY_PROFILE_ID}`);
 		expect(before.ok()).toBeTruthy();
@@ -47,19 +25,13 @@ test.describe('LLD §2.7 rapid reports do not auto-hide', () => {
 			data: { displayName: string; badges: { identityVerified: boolean } };
 		};
 
-		await page.goto(`/provider/${SEED_CORE_PRIMARY_PROFILE_ID}/report`);
-		await expect(page.getByTestId('report-reason-form')).toBeVisible();
-
 		for (const reason of REASONS) {
-			const filed = await page.request.post('/api/trust/reports', {
-				data: {
-					targetType: 'profile',
-					targetId: SEED_CORE_PRIMARY_PROFILE_ID,
-					reason,
-					freeText: reason === 'other' ? 'Burst coverage gap' : undefined
-				}
-			});
-			expect(filed.status(), await filed.text()).toBe(201);
+			await fileProfileReportViaUi(
+				page,
+				SEED_CORE_PRIMARY_PROFILE_ID,
+				reason,
+				reason === 'other' ? 'Burst coverage gap' : undefined
+			);
 		}
 
 		const after = await page.request.get(`/api/provider/profile/${SEED_CORE_PRIMARY_PROFILE_ID}`);

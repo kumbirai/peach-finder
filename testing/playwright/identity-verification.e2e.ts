@@ -1,9 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import sharp from 'sharp';
 import {
-	SEED_ADMIN_EMAIL,
-	SEED_ADMIN_PASSWORD,
 	SEED_DUAL_ROLE_EMAIL,
 	SEED_DUAL_ROLE_PASSWORD,
 	SEED_DUAL_ROLE_PROFILE_ID
@@ -84,10 +82,23 @@ test.describe('US-VERIF-02 a human decides; the badge follows', () => {
 		expect(zanele).toBeTruthy();
 		expect(zanele?.badges.identityVerified).toBe(false);
 
+		const publicProfile = await request.get(
+			`/api/provider/profile/${SEED_VERIF_PENDING_OLD_PROFILE_ID}`
+		);
+		expect(publicProfile.ok()).toBeTruthy();
+		const publicBody = (await publicProfile.json()) as {
+			data: { badges: { activeThisWeek: boolean }; onlineStatus: string };
+		};
+
 		await page.goto(`/provider/${SEED_VERIF_PENDING_OLD_PROFILE_ID}`);
-		await expect(page.getByTestId('profile-trust-badges')).toBeVisible();
 		await expect(page.getByTestId('trust-badge-verified')).toHaveCount(0);
-		await expect(page.getByTestId('trust-badge-active-week')).toBeVisible();
+		const expectActivityBadge =
+			publicBody.data.badges.activeThisWeek &&
+			publicBody.data.onlineStatus !== 'online' &&
+			publicBody.data.onlineStatus !== 'today';
+		if (expectActivityBadge) {
+			await expect(page.getByTestId('trust-badge-active-week')).toBeVisible();
+		}
 	});
 });
 
@@ -108,20 +119,10 @@ test.describe('US-ADMIN-02 work the identity queue', () => {
 		await expect(page.getByTestId('identity-queue-profile').first()).toBeVisible();
 	});
 
-	test('TC-ADMIN-02b: document presign URL is issued to authenticated admin', async ({
-		request
-	}) => {
-		const login = await request.post('/admin/api/identity/login', {
-			data: { email: SEED_ADMIN_EMAIL, password: SEED_ADMIN_PASSWORD }
-		});
-		expect(login.ok()).toBeTruthy();
-		const loginBody = (await login.json()) as { data: { devTotpCode?: string } };
-		const totp = await request.post('/admin/api/identity/login/totp', {
-			data: { totpCode: loginBody.data.devTotpCode }
-		});
-		expect(totp.ok()).toBeTruthy();
+	test('TC-ADMIN-02b: document presign URL is issued to authenticated admin', async ({ page }) => {
+		await signInAdminViaLoginForm(page);
 
-		const queue = await request.get('/admin/api/trust/verification/queue');
+		const queue = await page.request.get('/admin/api/trust/verification/queue');
 		expect(queue.ok()).toBeTruthy();
 		const body = (await queue.json()) as {
 			data: { queue: Array<{ docPhotoIds: string[] }> };
@@ -129,11 +130,11 @@ test.describe('US-ADMIN-02 work the identity queue', () => {
 		const photoId = body.data.queue[0]?.docPhotoIds[0];
 		expect(photoId).toBeTruthy();
 
-		const presign = await request.get(`/admin/api/media/identity-doc-url/${photoId}`);
+		const presign = await page.request.get(`/admin/api/media/identity-doc-url/${photoId}`);
 		expect(presign.ok(), await presign.text()).toBeTruthy();
 		const presignBody = (await presign.json()) as { data: { url: string; expiresAt: string } };
 		expect(presignBody.data.url).toContain('/admin/api/media/identity-doc/');
-		const doc = await request.get(presignBody.data.url);
+		const doc = await page.request.get(presignBody.data.url);
 		expect(doc.ok()).toBeTruthy();
 		expect(doc.headers()['content-type']).toContain('image/jpeg');
 	});

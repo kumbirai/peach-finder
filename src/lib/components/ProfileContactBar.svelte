@@ -2,7 +2,6 @@
 	import BrandIcon from '$lib/components/BrandIcon.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import { messageButtonLabel } from '$lib/contact-actions';
-	import { formatRand } from '$lib/format-rand';
 
 	let {
 		messageHref,
@@ -15,7 +14,7 @@
 		docked = true,
 		floating = false,
 		availableNow = false,
-		priceFromCents = null
+		photoUrl = null
 	}: {
 		messageHref: string;
 		messageDraftKey?: string | undefined;
@@ -27,7 +26,7 @@
 		docked?: boolean;
 		floating?: boolean;
 		availableNow?: boolean;
-		priceFromCents?: number | null;
+		photoUrl?: string | null;
 	} = $props();
 
 	let focused = $state(false);
@@ -64,17 +63,15 @@
 	aria-label="Contact actions"
 	data-testid={floating ? 'profile-sticky-cta' : 'profile-inline-cta'}
 >
-	{#if floating && (availableNow || priceFromCents != null)}
-		<p class="summary">
-			{#if availableNow}
-				<span class="summary__status">
-					<BrandIcon name="available" size={17} />Available now
-				</span>
-			{/if}
-			{#if priceFromCents != null}
-				<span class="summary__price">From {formatRand(priceFromCents)}</span>
-			{/if}
-		</p>
+	{#if floating}
+		<div class="summary">
+			{#if photoUrl}<img class="summary__photo" src={photoUrl} alt="" />{/if}
+			<span class="summary__identity">
+				<strong>{displayName}</strong>{#if availableNow}<span class="summary__status">
+						<BrandIcon name="available" size={14} /> Available now
+					</span>{/if}
+			</span>
+		</div>
 	{/if}
 	{#if callHref}
 		<Button
@@ -144,12 +141,24 @@
 		.floating .summary {
 			display: flex;
 			flex-basis: 100%;
-			gap: var(--space-md);
+			align-items: center;
+			gap: var(--space-sm);
 			margin: 0;
 			color: var(--color-stone);
 			font-family: var(--font-label-family);
 			font-size: var(--font-label-size);
 			font-weight: 600;
+		}
+		.summary__photo {
+			width: 32px;
+			height: 32px;
+			border-radius: 50%;
+			object-fit: cover;
+			object-position: center 25%;
+		}
+		.summary__identity {
+			display: grid;
+			line-height: 1.15;
 		}
 		.summary__status {
 			display: inline-flex;

@@ -17,6 +17,8 @@ describe('US-ADMIN-05 account lookup integration', () => {
 
 			const byName = await searchAccounts(db, 'Amara');
 			expect(byName.some((row) => row.displayName === 'Amara T.')).toBe(true);
+			const amara = byName.find((row) => row.displayName === 'Amara T.');
+			expect(await searchAccounts(db, amara!.userId)).toEqual([amara]);
 
 			const byPhone = await searchAccounts(db, SEED_CORE_PHONE_ON_NUMBER);
 			expect(byPhone.some((row) => row.displayName === 'Amara T.')).toBe(true);

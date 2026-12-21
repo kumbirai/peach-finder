@@ -7,7 +7,7 @@
 </script>
 
 <svelte:head>
-	<title>Block {data.displayName} · Peach Finder</title>
+	<title>Block {data.displayName} — Peach Finder</title>
 </svelte:head>
 
 <main>

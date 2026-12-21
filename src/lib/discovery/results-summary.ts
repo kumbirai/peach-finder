@@ -28,15 +28,10 @@ export function buildResultsSummary(input: ResultsSummaryInput): string {
 		showingFartherFallback = false
 	} = input;
 
-	const place =
-		proximityLabel?.replace(/^Near\s+/i, '') ??
-		(areaName ? areaName : null);
+	const place = proximityLabel?.replace(/^Near\s+/i, '') ?? (areaName ? areaName : null);
 
 	if (proximityLabel && place) {
-		const local =
-			localMatchCount != null
-				? localMatchCount
-				: totalCount;
+		const local = localMatchCount != null ? localMatchCount : totalCount;
 		if (local === 0 && showingFartherFallback) {
 			return `No matching therapists within ${localRadiusKm} km near ${place}. Showing therapists farther away.`;
 		}

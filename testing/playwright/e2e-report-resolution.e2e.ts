@@ -1,4 +1,5 @@
-import { expect, test, type BrowserContextOptions } from '@playwright/test';
+import type { BrowserContextOptions } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import {
 	SEED_CORE_PRIMARY_PROFILE_ID,
@@ -8,8 +9,10 @@ import {
 import { reportReasonLabels } from '../../src/lib/safety/report-flow';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import { restorePrimaryListing } from './restore-primary-listing';
-
-const AMARA_OWNER_USER_ID = '01900000-0000-7000-8000-000000000001';
+import { openThreadWithProvider } from './messaging-ui';
+import { dispatchNotifications } from './notifications-dev';
+import { registerAndVerifySeeker } from './seeker-session';
+import { fileProfileReportViaUi, unblockEveryoneOnProfile } from './trust-ui';
 
 function isProfilePage(url: URL): boolean {
 	return url.pathname === '/profile';
@@ -34,30 +37,6 @@ async function signInSeeker(
 	await expectProfilePage(page);
 }
 
-async function openThreadWithProvider(
-	page: import('@playwright/test').Page,
-	providerProfileId: string,
-	firstMessage: string
-): Promise<string> {
-	const composeRes = await page.request.post('/api/messaging/threads', {
-		data: {
-			providerProfileId,
-			body: firstMessage
-		}
-	});
-	expect(composeRes.ok()).toBeTruthy();
-	const body = (await composeRes.json()) as {
-		data: { status: string; threadId?: string };
-	};
-	expect(body.data.status).toBe('sent');
-	const threadId = body.data.threadId;
-	expect(threadId).toMatch(/^[0-9a-f-]{36}$/);
-	await page.goto(`/messages/${threadId}`);
-	await expect(page).toHaveURL(/\/messages\/[0-9a-f-]{36}/);
-	await expect(page.getByTestId('thread-safety-toggle')).toBeVisible();
-	return threadId!;
-}
-
 async function readProfileSnapshot(page: import('@playwright/test').Page, profileId: string) {
 	const res = await page.request.get(`/api/provider/profile/${profileId}`);
 	expect(res.ok()).toBeTruthy();
@@ -79,8 +58,8 @@ test.describe('US-SAFE-01 report from profiles and conversations', () => {
 		const context = await browser.newContext();
 		const page = await context.newPage();
 		await signInSeeker(page);
-		// Prior serial suites (block/unblock, reviews) may leave a block on the golden provider.
-		await page.request.delete(`/api/trust/blocks/${AMARA_OWNER_USER_ID}`);
+		// Prior serial suites (block/unblock, reviews) may leave blocks on golden accounts.
+		await unblockEveryoneOnProfile(page);
 		seekerStorageState = await context.storageState();
 		await context.close();
 	});
@@ -170,25 +149,19 @@ test.describe('US-SAFE-01 report from profiles and conversations', () => {
 		browser
 	}) => {
 		test.setTimeout(60_000);
-		const context = await browser.newContext({ storageState: seekerStorageState });
+		const context = await browser.newContext();
 		const page = await context.newPage();
+		const email = `safe-01c-${Date.now()}@example.com`;
+		await registerAndVerifySeeker(page, page.request, email, 'password123', 'Safe 01c Seeker');
 
 		const before = await readProfileSnapshot(page, SEED_CORE_PRIMARY_PROFILE_ID);
 
-		const reportRes = await page.request.post('/api/trust/reports', {
-			data: {
-				targetType: 'profile',
-				targetId: SEED_CORE_PRIMARY_PROFILE_ID,
-				reason: 'spam_scam'
-			}
-		});
-		expect(reportRes.status()).toBe(201);
+		await fileProfileReportViaUi(page, SEED_CORE_PRIMARY_PROFILE_ID, 'spam_scam');
 
 		await expect
 			.poll(
 				async () => {
-					const dispatchRes = await page.request.post('/api/dev/notification-dispatch');
-					if (!dispatchRes.ok()) return false;
+					await dispatchNotifications(page.request);
 					const notifRes = await page.request.get('/api/notifications/in-app');
 					if (!notifRes.ok()) return false;
 					const notifBody = (await notifRes.json()) as {

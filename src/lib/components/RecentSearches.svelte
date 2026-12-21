@@ -56,7 +56,7 @@
 						aria-label={`Remove ${entry.label} from recent searches`}
 						onclick={() => onRemove?.(entry.id)}
 					>
-						Remove
+						<span aria-hidden="true">×</span>
 					</button>
 				</li>
 			{/each}
@@ -143,16 +143,15 @@
 	}
 	.recent-search-clear {
 		border: none;
-		border-left: 1px solid var(--color-divider);
 		background: transparent;
 		color: var(--color-stone);
 		font-family: var(--font-label-family);
 		font-size: var(--font-label-size);
 		font-weight: var(--font-label-weight);
 		letter-spacing: var(--font-label-letter-spacing);
-		text-transform: uppercase;
 		min-height: 44px;
 		min-width: 44px;
+		font-size: 1.25rem;
 		padding: 0 var(--space-sm);
 		cursor: pointer;
 	}

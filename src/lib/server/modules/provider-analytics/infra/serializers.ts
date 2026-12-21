@@ -81,8 +81,8 @@ export function buildComparison(currentCount: number, priorCount: number): Metri
 	if (priorCount < PRIVACY_FLOOR) {
 		return {
 			priorTotal: formatCount(priorCount),
-			changeLabel: currentCount > priorCount ? 'Up from prior period' : 'Down from prior period',
-			direction: currentCount > priorCount ? 'up' : 'down'
+			changeLabel: 'Up from fewer than 5 in the prior period',
+			direction: 'up'
 		};
 	}
 	const pct = Math.round(((currentCount - priorCount) / priorCount) * 100);

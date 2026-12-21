@@ -49,16 +49,8 @@ function formatShortDate(instant: Date): string {
 	return `${instant.getUTCDate()} ${MONTHS_SHORT[instant.getUTCMonth()]}`;
 }
 
-function rangePeriodLabel(rangeDays: DashboardRangeDays): string {
-	if (rangeDays === 7) return 'this week';
-	if (rangeDays === 30) return 'the last 30 days';
-	return 'the last 90 days';
-}
-
 export function availabilitySummaryLabel(count: number, rangeDays: DashboardRangeDays): string {
-	const times = count === 1 ? 'once' : count === 2 ? 'twice' : `${count} times`;
-	const period = rangePeriodLabel(rangeDays);
-	return `Went available ${times} ${period === 'this week' ? period : `in ${period}`}`;
+	return `Availability updated on ${count} of the last ${rangeDays} days`;
 }
 
 export function featuringSummaryLabel(activatedAt: Date): string {
@@ -66,7 +58,7 @@ export function featuringSummaryLabel(activatedAt: Date): string {
 }
 
 export function wentAvailableMarkerLabel(countOnDay: number): string {
-	return countOnDay > 1 ? `Went available (${countOnDay}×)` : 'Went available';
+	return countOnDay > 1 ? `Availability refreshed ${countOnDay} times` : 'Availability set';
 }
 
 export function buildChartAnnotations(
@@ -84,9 +76,12 @@ export function buildChartAnnotations(
 		(event) => event.occurredAt >= rangeStart && event.occurredAt < rangeEnd
 	);
 	if (availabilityInRange.length > 0) {
+		const daysWithUpdates = new Set(
+			availabilityInRange.map((event) => toUtcDayKey(event.occurredAt))
+		).size;
 		summaries.push({
 			type: 'went_available',
-			label: availabilitySummaryLabel(availabilityInRange.length, rangeDays)
+			label: availabilitySummaryLabel(daysWithUpdates, rangeDays)
 		});
 	}
 

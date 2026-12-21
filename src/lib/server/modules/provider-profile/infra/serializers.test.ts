@@ -34,6 +34,28 @@ const baseView = {
 };
 
 describe('toPublicProfile', () => {
+	it('exposes an end time only while availability is active', () => {
+		const view = {
+			...baseView,
+			availabilitySetAt: new Date('2026-09-04T20:00:00.000Z')
+		};
+		const active = toPublicProfile(
+			view,
+			anonymousAuth('127.0.0.1'),
+			AVAILABILITY_EXPIRY_MINUTES,
+			new Date('2026-09-04T21:00:00.000Z')
+		);
+		expect(active.availability.expiresAt).toBe('2026-09-05T00:00:00.000Z');
+		const expired = toPublicProfile(
+			view,
+			anonymousAuth('127.0.0.1'),
+			AVAILABILITY_EXPIRY_MINUTES,
+			new Date('2026-09-05T00:00:00.000Z')
+		);
+		expect(expired.availability.state).toBe('not_available');
+		expect(expired.availability.expiresAt).toBeUndefined();
+	});
+
 	it('omits phone for anonymous viewers when phone_visible is off', () => {
 		const dto = toPublicProfile(baseView, anonymousAuth('127.0.0.1'), AVAILABILITY_EXPIRY_MINUTES);
 		expect(dto.phone).toBeUndefined();

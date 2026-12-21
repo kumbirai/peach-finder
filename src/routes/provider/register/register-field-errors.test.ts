@@ -10,6 +10,7 @@ describe('provider registration field errors (PF-06)', () => {
 		);
 		expect(source).toContain('issueMessageFor(form?.issues');
 		expect(source).toContain('focusFirstFieldIssue');
-		expect(source).toContain('aria-invalid={issueMessageFor(form?.issues, \'areaId\')');
+		expect(source).toContain("issueMessageFor(form?.issues, 'areaId')");
+		expect(source).toContain("aria-invalid={areaError ? 'true' : undefined}");
 	});
 });

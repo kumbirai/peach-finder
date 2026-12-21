@@ -1,42 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
-import sharp from 'sharp';
-import { randomBytes } from 'node:crypto';
 import { assertPrimaryListingLive } from './live-backend-assert';
-import { registerVerifiedProvider } from './provider-session';
-
-async function uploadTestPhoto(page: import('@playwright/test').Page) {
-	const width = 480;
-	const height = 480;
-	const buffer = await sharp(randomBytes(width * height * 3), {
-		raw: { width, height, channels: 3 }
-	})
-		.png()
-		.toBuffer();
-	expect(buffer.length).toBeGreaterThan(512 * 1024);
-
-	const uploadRes = await page.request.post('/api/media/uploads', {
-		headers: { Origin: new URL(page.url()).origin },
-		multipart: {
-			file: { name: 'profile.png', mimeType: 'image/png', buffer },
-			scope: 'profile_photo'
-		}
-	});
-	if (!uploadRes.ok()) {
-		throw new Error(`upload failed: ${uploadRes.status()} ${await uploadRes.text()}`);
-	}
-	const uploadBody = (await uploadRes.json()) as { data: { photoId: string } };
-
-	const attachRes = await page.request.post('/api/provider/profile/photos', {
-		data: { photoId: uploadBody.data.photoId },
-		headers: { 'Content-Type': 'application/json' }
-	});
-	expect(attachRes.ok()).toBeTruthy();
-
-	await page.goto('/provider/onboarding?step=photos');
-	await expect(page.getByTestId('gallery-thumb')).toHaveCount(1, { timeout: 20_000 });
-	await expect(page.getByRole('link', { name: 'Continue' })).toBeVisible({ timeout: 10_000 });
-}
+import {
+	createLargeValidProfilePhoto,
+	registerVerifiedProvider,
+	rejectOversizeProfilePhotoViaUi,
+	uploadProfilePhotosViaUi,
+	uploadSingleSyntheticPhotoViaUi
+} from './provider-session';
 
 async function registerFreshProvider(
 	page: import('@playwright/test').Page,
@@ -63,33 +34,13 @@ test.describe('US-PONB-03 build the profile itself', () => {
 		request
 	}) => {
 		await registerFreshProvider(page, request);
-		await uploadTestPhoto(page);
-
-		const oversize = Buffer.alloc(10 * 1024 * 1024 + 1, 1);
-		const uploadRes = await page.request.post('/api/media/uploads', {
-			headers: { Origin: new URL(page.url()).origin },
-			multipart: {
-				file: {
-					name: 'big.jpg',
-					mimeType: 'image/jpeg',
-					buffer: oversize
-				},
-				scope: 'profile_photo'
-			}
-		});
-		expect(uploadRes.status()).toBe(422);
-		expect(await uploadRes.json()).toMatchObject({
-			error: {
-				fields: [
-					{ path: 'file', message: 'This image is too large. Photos must be 10 MB or smaller.' }
-				]
-			}
-		});
+		await uploadProfilePhotosViaUi(page, [await createLargeValidProfilePhoto()]);
+		await rejectOversizeProfilePhotoViaUi(page);
 	});
 
 	test('TC-PONB-03d: intro live counter respects 600 char cap', async ({ page, request }) => {
 		await registerFreshProvider(page, request);
-		await uploadTestPhoto(page);
+		await uploadSingleSyntheticPhotoViaUi(page);
 		await page.getByRole('link', { name: 'Continue' }).click();
 		await expect(page.getByRole('heading', { name: 'Write your introduction' })).toBeVisible({
 			timeout: 15_000
@@ -106,7 +57,7 @@ test.describe('US-PONB-03 build the profile itself', () => {
 	test('TC-PONB-03e/f: tag proposal and area-only location', async ({ page, request }) => {
 		await registerFreshProvider(page, request);
 
-		await uploadTestPhoto(page);
+		await uploadSingleSyntheticPhotoViaUi(page);
 		await page.getByRole('link', { name: 'Continue' }).click();
 		await expect(page.getByRole('heading', { name: 'Write your introduction' })).toBeVisible({
 			timeout: 15_000

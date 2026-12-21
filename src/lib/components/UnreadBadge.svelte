@@ -43,6 +43,11 @@
 		align-items: center;
 		gap: 6px;
 		flex-shrink: 0;
+		min-height: 18px;
+		padding: 0 6px;
+		border-radius: var(--radius-pill);
+		background: var(--color-peach-deep);
+		box-shadow: 0 0 0 2px var(--color-cream);
 	}
 	.unread-dot {
 		width: 8px;
@@ -51,14 +56,15 @@
 		background: var(--color-peach-deep);
 	}
 	.unread-count {
-		color: var(--color-peach-deep);
-		font-weight: 600;
+		color: var(--color-paper);
+		font-size: 0.6875rem;
+		font-weight: 700;
 		min-width: 1ch;
 	}
 	.unread-badge--icon {
 		position: absolute;
-		top: -6px;
-		left: calc(100% - 8px);
+		top: -5px;
+		right: -12px;
 		min-width: 18px;
 		height: 18px;
 		padding: 0 5px;

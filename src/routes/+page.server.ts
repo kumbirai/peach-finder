@@ -33,9 +33,7 @@ export async function load({ url, locals, setHeaders, cookies, parent }) {
 	const db = getDb();
 	const areaSlug = url.searchParams.get('area')?.trim();
 	const areaRedirect =
-		areaSlug &&
-		(await getActiveAreaBySlug(db, areaSlug)) &&
-		homeAreaDiscoveryRedirect(url);
+		areaSlug && (await getActiveAreaBySlug(db, areaSlug)) && homeAreaDiscoveryRedirect(url);
 	if (areaRedirect) redirect(301, areaRedirect);
 	const search = readDiscoverySearchParams(url);
 	const { lat: deviceLat, lng: deviceLng } = search;
@@ -54,10 +52,16 @@ export async function load({ url, locals, setHeaders, cookies, parent }) {
 		getActiveLexiconForSearch(db),
 		listActiveSearchAreas(db)
 	]);
-	const nlRedirect = canonicalizeNaturalLanguageDiscoveryUrl(url, search, lexicon, areas, (params) => {
-		const qs = params.toString();
-		return qs ? `/?${qs}` : '/';
-	});
+	const nlRedirect = canonicalizeNaturalLanguageDiscoveryUrl(
+		url,
+		search,
+		lexicon,
+		areas,
+		(params) => {
+			const qs = params.toString();
+			return qs ? `/?${qs}` : '/';
+		}
+	);
 	if (nlRedirect) redirect(302, nlRedirect);
 
 	const cursor = url.searchParams.get('cursor');

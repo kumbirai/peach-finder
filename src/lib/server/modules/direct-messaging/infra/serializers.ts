@@ -7,6 +7,7 @@ export type ThreadListItemDTO = {
 	threadId: string;
 	counterpartName: string;
 	lastMessagePreview: string;
+	lastMessageFromViewer: boolean;
 	lastActivityAt: string;
 	unreadCount: number;
 };
@@ -16,6 +17,7 @@ export function toThreadListItem(thread: ThreadSummary): ThreadListItemDTO {
 		threadId: thread.threadId,
 		counterpartName: thread.counterpartName,
 		lastMessagePreview: thread.lastMessagePreview,
+		lastMessageFromViewer: thread.lastMessageFromViewer,
 		lastActivityAt: thread.lastActivityAt.toISOString(),
 		unreadCount: thread.unreadCount
 	};

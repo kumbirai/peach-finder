@@ -17,7 +17,7 @@ import { getReviewEligibility } from '$lib/server/modules/provider-reviews';
 
 export const _requiredRole: Role = 'anonymous';
 
-export async function load({ params, locals, url, cookies }) {
+export async function load({ params, locals, cookies }) {
 	const db = getDb();
 	const parsed = parseProviderProfileId(params.id);
 	if (!parsed.ok) error(404, 'Profile not found');

@@ -1,9 +1,11 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import {
 	SEED_DUAL_ROLE_EMAIL,
 	SEED_DUAL_ROLE_PASSWORD,
 	SEED_DUAL_ROLE_PROFILE_ID
 } from '../../scripts/seed-core';
+import { setAvailabilityViaToggle } from './availability-ui';
 
 type ProjectedCard = {
 	providerProfileId: string;
@@ -48,15 +50,7 @@ test.describe('LLD §2.4 availability projection repair', () => {
 			timeout: 15_000
 		});
 
-		const toggle = page.getByTestId('availability-toggle');
-		await expect(toggle).toBeVisible();
-		if ((await toggle.getAttribute('data-available')) !== 'true') {
-			await toggle.click();
-			await expect(toggle).toHaveAttribute('data-available', 'true', { timeout: 15_000 });
-		}
-
-		const setRes = await page.request.post('/api/availability/status');
-		expect(setRes.ok(), await setRes.text()).toBeTruthy();
+		await setAvailabilityViaToggle(page, true);
 
 		expect(
 			(await findProjectedCard(page.request, SEED_DUAL_ROLE_PROFILE_ID))?.availability.state

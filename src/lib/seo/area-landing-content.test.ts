@@ -17,9 +17,7 @@ const SEED_SLUGS = [
 
 describe('area landing content', () => {
 	it('gives each seed metro a unique intro paragraph', () => {
-		const intros = SEED_SLUGS.map((slug) =>
-			resolveAreaLandingIntro(slug, slug.replace(/-/g, ' '))
-		);
+		const intros = SEED_SLUGS.map((slug) => resolveAreaLandingIntro(slug, slug.replace(/-/g, ' ')));
 		const unique = new Set(intros);
 		expect(unique.size).toBe(SEED_SLUGS.length);
 		expect(intros.every((p) => p.length > 80)).toBe(true);

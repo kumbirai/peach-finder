@@ -17,8 +17,16 @@ export function formatRecencyPhrase(setAt: string, now: Date = new Date()): stri
 	return `${diffDays} day${diffDays === 1 ? '' : 's'} ago`;
 }
 
-/** Full availability pill copy for cards and profiles. */
-export function availabilityPillLabel(setAt: string | null, now: Date = new Date()): string {
-	if (!setAt) return 'Available now';
-	return `Available now — updated ${formatRecencyPhrase(setAt, now)}`;
+/** Keep the public availability cue free of stale last-update timestamps. */
+export function availabilityPillLabel(expiresAt: string | null = null): string {
+	if (!expiresAt) return 'Available now';
+	const expiry = new Date(expiresAt);
+	if (!Number.isFinite(expiry.getTime())) return 'Available now';
+	const time = new Intl.DateTimeFormat('en-ZA', {
+		timeZone: 'Africa/Johannesburg',
+		hour: '2-digit',
+		minute: '2-digit',
+		hourCycle: 'h23'
+	}).format(expiry);
+	return `Available now · until ${time}`;
 }

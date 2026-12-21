@@ -224,7 +224,11 @@
 	}
 </script>
 
-<div class="search-bar-root" class:search-bar-root--compact={compact}>
+<div
+	class="search-bar-root"
+	class:search-bar-root--compact={compact}
+	class:search-bar-root--area={areaOnly}
+>
 	{#if compact && compactVisibleHint}
 		<p class="compact-hint label" id="{id}-compact-hint">{compactVisibleHint}</p>
 	{/if}
@@ -245,7 +249,10 @@
 				autocomplete="off"
 				role="combobox"
 				aria-autocomplete="list"
-				aria-describedby={[descriptionId, compact && compactVisibleHint ? `${id}-compact-hint` : null]
+				aria-describedby={[
+					descriptionId,
+					compact && compactVisibleHint ? `${id}-compact-hint` : null
+				]
 					.filter(Boolean)
 					.join(' ') || undefined}
 				aria-expanded={open}
@@ -256,8 +263,16 @@
 				onkeydown={onKeydown}
 				onblur={onBlur}
 			/>
+			{#if compact}
+				<button class="submit-button" type="submit" {disabled} aria-label={submitLabel}>
+					<span class="submit-label">{submitLabel}</span>
+					{#if !areaOnly}<span class="submit-icon" aria-hidden="true">
+							<BrandIcon name="search" size={20} />
+						</span>{/if}
+				</button>
+			{/if}
 		</div>
-		<button class="submit-button" type="submit" {disabled}>{submitLabel}</button>
+		{#if !compact}<button class="submit-button" type="submit" {disabled}>{submitLabel}</button>{/if}
 	</form>
 
 	{#if areaOnly}
@@ -318,27 +333,39 @@
 		margin: 0 0 var(--space-xs);
 		color: var(--color-stone);
 	}
+	.compact {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.compact .search-bar {
+		min-height: 54px;
+		padding-right: 4px;
+	}
+	.compact .submit-button {
+		flex: none;
+		min-height: 46px;
+		padding-inline: 1.25rem;
+		white-space: nowrap;
+	}
+	.submit-icon {
+		display: none;
+	}
 	@media (max-width: 767px) {
 		.search-bar-root--compact .compact-hint {
 			display: block;
 		}
-		.compact {
-			grid-template-columns: minmax(0, 1fr);
+		.search-bar-root--compact:not(.search-bar-root--area) .search-bar > :global(.search-icon) {
+			display: none;
 		}
-		.compact .submit-button {
-			grid-column: 1 / -1;
-			justify-self: stretch;
+		.search-bar-root--compact:not(.search-bar-root--area) .submit-label {
+			display: none;
 		}
-	}
-	.compact {
-		grid-template-columns: minmax(0, 1fr) auto;
-		gap: var(--space-xs);
-	}
-	.compact .submit-button {
-		align-self: center;
-		min-height: 48px;
-		padding-inline: 1.25rem;
-		white-space: nowrap;
+		.search-bar-root--compact:not(.search-bar-root--area) .submit-icon {
+			display: inline-flex;
+		}
+		.search-bar-root--compact:not(.search-bar-root--area) .submit-button {
+			width: 46px;
+			padding: 0;
+		}
 	}
 	.suggestion-status {
 		margin: var(--space-xs) 0 0;
@@ -355,9 +382,9 @@
 		min-height: 48px;
 		color: var(--color-stone);
 	}
-	.search-bar:focus-within {
-		border-color: var(--color-peach-deep);
-		box-shadow: 0 0 0 3px var(--color-focus-ring);
+	.search-bar:has(.search-input:focus-visible) {
+		outline: 2px solid var(--color-ink);
+		outline-offset: 2px;
 	}
 	.search-bar--open {
 		border-bottom-left-radius: var(--radius-md);
@@ -397,10 +424,8 @@
 		box-shadow: var(--shadow-ambient-rest);
 	}
 	.submit-button:focus-visible {
-		outline: none;
-		box-shadow:
-			var(--shadow-ambient-rest),
-			0 0 0 3px var(--color-focus-ring);
+		outline: 2px solid var(--color-ink);
+		outline-offset: 2px;
 	}
 	.submit-button:disabled {
 		opacity: 0.5;
@@ -455,6 +480,7 @@
 	}
 	.suggestion-term {
 		font-weight: 500;
+		text-transform: capitalize;
 	}
 	.suggestion-kind {
 		font-family: var(--font-label-family);
@@ -462,7 +488,7 @@
 		font-weight: var(--font-label-weight);
 		letter-spacing: var(--font-label-letter-spacing);
 		color: var(--color-stone);
-		text-transform: uppercase;
+		text-transform: none;
 	}
 	.visually-hidden {
 		position: absolute;

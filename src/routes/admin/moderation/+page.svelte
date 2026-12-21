@@ -39,6 +39,11 @@
 	} | null>(null);
 	let previewError = $state('');
 	let previewLoading = $state(false);
+	let accountQuery = $state('');
+	let accountResults = $state<Array<{ id: string; displayName: string; email: string | null }>>([]);
+	let accountSearchError = $state('');
+	let accountSearchLoading = $state(false);
+	let accountSearchRequest = 0;
 
 	$effect(() => {
 		if (form?.action) action = form.action as ModerationActionKind;
@@ -69,10 +74,45 @@
 				return 'Target ID';
 		}
 	});
+	const searchableTarget = $derived(
+		action === 'unpublish' || action === 'revoke_badge'
+			? 'provider_profile'
+			: action === 'suspend' || action === 'reinstate'
+				? 'user'
+				: null
+	);
+
+	async function searchTargets() {
+		const request = ++accountSearchRequest;
+		accountResults = [];
+		accountSearchError = '';
+		if (!searchableTarget || accountQuery.trim().length < 2) {
+			accountSearchError = 'Enter at least two characters of a name or email.';
+			return;
+		}
+		accountSearchLoading = true;
+		try {
+			const params = new URLSearchParams({ q: accountQuery.trim(), target: searchableTarget });
+			const response = await fetch(`/admin/api/trust/moderation/search?${params}`);
+			if (!response.ok) throw new Error('Search failed');
+			const body = (await response.json()) as { data: { results: typeof accountResults } };
+			if (request !== accountSearchRequest) return;
+			accountResults = body.data.results;
+			if (accountResults.length === 0) accountSearchError = 'No matching accounts found.';
+		} catch {
+			if (request === accountSearchRequest)
+				accountSearchError = 'Could not search accounts. Try again.';
+		} finally {
+			if (request === accountSearchRequest) accountSearchLoading = false;
+		}
+	}
 
 	let previewRequest = 0;
 
 	function invalidatePreview() {
+		accountSearchRequest += 1;
+		accountResults = [];
+		accountSearchError = '';
 		previewRequest += 1;
 		preview = null;
 		previewError = '';
@@ -219,6 +259,55 @@
 			<p class="field-error" role="alert">{fieldErrors.action}</p>
 		{/if}
 		<p class="note">{moderationConsequence(action)}</p>
+		{#if searchableTarget}
+			<div class="account-search">
+				<label class="field-label" for="moderation-account-search">
+					Find account by name or email
+				</label>
+				<div class="account-search__row">
+					<input
+						id="moderation-account-search"
+						class="field-input"
+						type="search"
+						bind:value={accountQuery}
+						maxlength="100"
+						onkeydown={(event) => {
+							if (event.key === 'Enter') {
+								event.preventDefault();
+								void searchTargets();
+							}
+						}}
+					/>
+					<button
+						type="button"
+						class="lookup"
+						disabled={accountSearchLoading}
+						onclick={searchTargets}
+					>
+						{accountSearchLoading ? 'Searching…' : 'Search accounts'}
+					</button>
+				</div>
+				{#if accountSearchError}<p class="field-error" role="status">{accountSearchError}</p>{/if}
+				{#if accountResults.length}
+					<ul class="account-search__results">
+						{#each accountResults as account (account.id)}
+							<li>
+								<button
+									type="button"
+									onclick={() => {
+										targetId = account.id;
+										invalidatePreview();
+										void loadPreview();
+									}}
+								>
+									{account.displayName}{account.email ? ` · ${account.email}` : ''}
+								</button>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
+		{/if}
 
 		<Input
 			id="moderation-target"
@@ -281,6 +370,48 @@
 </main>
 
 <style>
+	.account-search {
+		display: grid;
+		gap: var(--space-xs);
+	}
+	.account-search__row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-sm);
+	}
+	.account-search__row .field-input {
+		flex: 1 1 14rem;
+		min-width: 0;
+		min-height: 48px;
+		padding: 0 var(--space-md);
+		border: 1px solid var(--color-stone);
+		border-radius: var(--radius-md);
+		background: var(--color-paper);
+		color: var(--color-ink);
+		font: inherit;
+	}
+	.account-search__results {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		border: 1px solid var(--color-divider);
+		border-radius: var(--radius-md);
+		background: var(--color-paper);
+	}
+	.account-search__results button {
+		width: 100%;
+		min-height: 44px;
+		padding: var(--space-sm) var(--space-md);
+		border: 0;
+		background: transparent;
+		color: var(--color-ink);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.account-search__results button:hover {
+		background: var(--color-blush);
+	}
 	.admin-panel {
 		padding: 0 var(--space-lg) var(--space-xl);
 	}

@@ -16,14 +16,18 @@
 	let {
 		availability,
 		variant = 'hero',
+		renewalDue = false,
 		formAction = '?/toggleAvailability'
 	}: {
 		availability: Pick<AvailabilityUiState, 'state' | 'expiresAt' | 'expiresInSeconds'>;
 		variant?: 'hero' | 'compact';
+		renewalDue?: boolean;
 		formAction?: string;
 	} = $props();
 
 	let saving = $state(false);
+	let confirmation = $state(false);
+	let confirmationTimer: ReturnType<typeof setTimeout> | undefined;
 	let errorMessage = $state<string | null>(null);
 	let userOverride = $state<boolean | null>(null);
 	let nowMs = $state(Date.now());
@@ -34,7 +38,7 @@
 	);
 	const lapsed = $derived(expiresAtMs !== null && nowMs >= expiresAtMs);
 	const serverLive = $derived(availability.state !== 'not_available' && !lapsed);
-	const warned = $derived(availability.state === 'expiry_warned' && !lapsed);
+	const warned = $derived((renewalDue || availability.state === 'expiry_warned') && !lapsed);
 	const live = $derived(userOverride ?? serverLive);
 	const expiresAtLabel = $derived(
 		availability.expiresAt ? formatClockTime(availability.expiresAt) : null
@@ -72,11 +76,12 @@
 
 	onDestroy(() => {
 		if (tickTimer) clearInterval(tickTimer);
+		if (confirmationTimer) clearTimeout(confirmationTimer);
 	});
 
-	function statusHeadline(isLive: boolean, isWarned: boolean): string {
+	function statusHeadline(isLive: boolean, isWarned: boolean, expiryLabel: string | null): string {
 		if (!isLive) return "You're away";
-		if (isWarned) return 'Your availability expires soon';
+		if (isWarned && expiryLabel) return `Available until ${expiryLabel}`;
 		return "You're available now";
 	}
 
@@ -85,7 +90,7 @@
 			return 'Your profile stays listed. Go available to appear first for seekers looking right now.';
 		}
 		if (isWarned && expiryLabel) {
-			return `Ends at ${expiryLabel}. Tap Still available to stay visible to seekers.`;
+			return 'Still free to see clients? Extend your availability with one tap.';
 		}
 		if (expiryLabel) {
 			return `Shown first to nearby seekers until ${expiryLabel}. We'll remind you before it ends.`;
@@ -100,13 +105,14 @@
 	class:availability-control--compact={variant === 'compact'}
 	method="POST"
 	action={formAction}
-	use:enhance={({ cancel }) => {
+	use:enhance={({ cancel, submitter }) => {
 		if (saving) {
 			cancel();
 			return;
 		}
 
-		const next = !live;
+		const renewing = submitter?.getAttribute('formaction')?.endsWith('renewAvailability') ?? false;
+		const next = renewing ? live : !live;
 		saving = true;
 		errorMessage = null;
 		userOverride = next;
@@ -119,6 +125,13 @@
 				});
 				userOverride = settled.override;
 				errorMessage = settled.errorMessage;
+				if (renewing && !settled.errorMessage) {
+					confirmation = true;
+					if (confirmationTimer) clearTimeout(confirmationTimer);
+					confirmationTimer = setTimeout(() => {
+						confirmation = false;
+					}, 3000);
+				}
 			} finally {
 				saving = false;
 			}
@@ -128,7 +141,7 @@
 	<div class="copy">
 		<p class="status-headline" role="status" id="availability-status-label">
 			{#if live}<span class="live-dot" aria-hidden="true"></span>{/if}
-			{statusHeadline(live, warned)}
+			{statusHeadline(live, warned, expiresAtLabel)}
 		</p>
 		<p class="body status-copy" id="availability-status-copy">
 			{statusCopy(live, warned, expiresAtLabel)}
@@ -143,23 +156,38 @@
 			</p>
 		{/if}
 	</div>
-	<button
-		type="submit"
-		class="availability-action"
-		class:availability-action--go={!live}
-		aria-describedby="availability-status-copy"
-		aria-busy={saving}
-		disabled={saving}
-		data-available={live}
-		data-testid="availability-toggle"
-	>
-		{#if saving}
-			<span class="spinner" aria-hidden="true"></span>
-			{live ? 'Going available…' : 'Going away…'}
-		{:else}
-			{live ? 'End availability' : 'Go available now'}
-		{/if}
-	</button>
+	{#if warned && live}
+		<div class="renewal-actions">
+			<button
+				class="availability-action availability-action--go"
+				type="submit"
+				formaction="?/renewAvailability"
+				aria-busy={saving}
+				disabled={saving}
+				data-testid="still-available-button"
+			>
+				{saving ? 'Extending…' : 'Still available'}
+			</button>
+			<button class="end-link" type="submit" disabled={saving} data-testid="availability-toggle">
+				End now
+			</button>
+		</div>
+	{:else}
+		<button
+			type="submit"
+			class="availability-action"
+			class:availability-action--go={!live}
+			aria-describedby="availability-status-copy"
+			aria-busy={saving}
+			disabled={saving}
+			data-available={live}
+			data-testid="availability-toggle"
+		>
+			{#if saving}<span class="spinner" aria-hidden="true"></span>{/if}
+			{saving ? 'Updating…' : live ? 'End availability' : "I'm available now"}
+		</button>
+	{/if}
+	{#if confirmation}<p class="confirmation label" role="status">Availability extended ✓</p>{/if}
 	{#if errorMessage}
 		<p class="error label" role="alert">{errorMessage}</p>
 	{/if}
@@ -213,9 +241,28 @@
 		background: var(--color-pine);
 		animation: pulse var(--motion-pulse-availability) var(--motion-ease-out-expo) infinite;
 	}
+	.confirmation {
+		margin: 0;
+		color: var(--color-pine);
+		font-weight: 600;
+	}
 	.error {
 		margin: 0;
 		color: var(--color-error);
+	}
+	.renewal-actions {
+		display: grid;
+		gap: var(--space-xs);
+	}
+	.end-link {
+		justify-self: center;
+		border: 0;
+		background: none;
+		color: var(--color-ink);
+		text-decoration: underline;
+		min-height: 44px;
+		cursor: pointer;
+		font: inherit;
 	}
 	/* One-thumb control for the provider's primary action (H-03). */
 	.availability-action {

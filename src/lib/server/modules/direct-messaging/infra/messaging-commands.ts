@@ -1,4 +1,4 @@
-import { and, eq, isNull, asc, desc } from 'drizzle-orm';
+import { and, eq, isNull, asc, desc, sql } from 'drizzle-orm';
 import type { Database, Transaction } from '../../../db';
 import { publish } from '../../../shared/outbox';
 import {
@@ -11,7 +11,7 @@ import {
 import { Err, Ok, type Result, type UseCaseError } from '../../../shared/result';
 import { asInstant } from '../../../shared/clock';
 import type { DomainEvent } from '../../../shared/events';
-import { isEmailVerified, getDisplayIdentity } from '../../identity-and-access';
+import { isEmailVerified } from '../../identity-and-access';
 import {
 	getOwnedProfileIdDb,
 	getProfileOwnerDisplayName,
@@ -390,6 +390,7 @@ export type ThreadSummary = {
 	/** The provider's primary photo in a seeker's inbox; seekers have no photo (M-19). */
 	counterpartPhotoUrl: string | null;
 	lastMessagePreview: string;
+	lastMessageFromViewer: boolean;
 	lastActivityAt: Date;
 	unreadCount: number;
 };
@@ -397,9 +398,9 @@ export type ThreadSummary = {
 async function latestMessagePreview(
 	db: Database,
 	threadId: string
-): Promise<{ body: string; sentAt: Date } | null> {
+): Promise<{ body: string; senderId: string; sentAt: Date } | null> {
 	const rows = await db
-		.select({ body: messages.body, sentAt: messages.sentAt })
+		.select({ body: messages.body, senderId: messages.senderId, sentAt: messages.sentAt })
 		.from(messages)
 		.where(eq(messages.threadId, threadId))
 		.orderBy(desc(messages.sentAt))
@@ -433,6 +434,7 @@ export async function listSeekerThreads(db: Database, seekerId: UserId): Promise
 			counterpartName: name,
 			counterpartPhotoUrl: photoUrl,
 			lastMessagePreview: preview?.body ?? '',
+			lastMessageFromViewer: preview?.senderId === seekerId,
 			lastActivityAt: row.lastActivityAt,
 			unreadCount
 		});
@@ -443,33 +445,41 @@ export async function listSeekerThreads(db: Database, seekerId: UserId): Promise
 export async function listProviderInbox(db: Database, ownerId: UserId): Promise<ThreadSummary[]> {
 	const profileId = await getOwnedProfileIdDb(db, ownerId);
 	if (!profileId) return [];
-
-	const threadRows = await db
-		.select({
-			id: threads.id,
-			seekerId: threads.seekerId,
-			lastActivityAt: threads.lastActivityAt
-		})
-		.from(threads)
-		.where(eq(threads.providerProfileId, profileId))
-		.orderBy(desc(threads.lastActivityAt));
-
-	const summaries: ThreadSummary[] = [];
-	for (const row of threadRows) {
-		const preview = await latestMessagePreview(db, row.id);
-		const seeker = await getDisplayIdentity(db, row.seekerId as UserId);
-		const threadId = row.id as ThreadId;
-		const unreadCount = await countUnreadInThread(db, threadId, ownerId);
-		summaries.push({
-			threadId,
-			counterpartName: seeker.isDeleted ? 'Deleted account' : seeker.displayName,
-			counterpartPhotoUrl: null,
-			lastMessagePreview: preview?.body ?? '',
-			lastActivityAt: row.lastActivityAt,
-			unreadCount
-		});
-	}
-	return summaries;
+	const result = await db.execute<{
+		thread_id: string;
+		counterpart_name: string;
+		last_message_preview: string | null;
+		last_sender_id: string | null;
+		last_activity_at: Date | string;
+		unread_count: number;
+	}>(sql`
+		SELECT t.id AS thread_id,
+			CASE WHEN u.id IS NULL OR u.status = 'deleted' OR u.anonymized_at IS NOT NULL
+				THEN 'Deleted account' ELSE u.display_name END AS counterpart_name,
+			latest.body AS last_message_preview,
+			latest.sender_id AS last_sender_id,
+			t.last_activity_at,
+			(SELECT count(*)::int FROM direct_messaging.message unread
+				WHERE unread.thread_id = t.id AND unread.sender_id <> ${ownerId}::uuid
+				AND unread.read_at IS NULL) AS unread_count
+		FROM direct_messaging.thread t
+		LEFT JOIN identity_and_access."user" u ON u.id = t.seeker_id
+		LEFT JOIN LATERAL (
+			SELECT body, sender_id FROM direct_messaging.message m
+			WHERE m.thread_id = t.id ORDER BY m.sent_at DESC LIMIT 1
+		) latest ON TRUE
+		WHERE t.provider_profile_id = ${profileId}::uuid
+		ORDER BY t.last_activity_at DESC
+	`);
+	return result.map((row) => ({
+		threadId: row.thread_id as ThreadId,
+		counterpartName: row.counterpart_name,
+		counterpartPhotoUrl: null,
+		lastMessagePreview: row.last_message_preview ?? '',
+		lastMessageFromViewer: row.last_sender_id === ownerId,
+		lastActivityAt: new Date(row.last_activity_at),
+		unreadCount: row.unread_count
+	}));
 }
 
 export async function threadExistsForSeekerProvider(

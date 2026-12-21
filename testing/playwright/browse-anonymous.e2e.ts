@@ -1,8 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import { expectDiscoveryResultsSummary } from './discovery-results-summary';
 import AxeBuilder from '@axe-core/playwright';
 import { SEED_CORE_PRIMARY_PROFILE_ID } from '../../scripts/seed-core';
 import { assertPrimaryListingLive } from './live-backend-assert';
+import { attemptSendFromProfileComposer } from './messaging-ui';
+import { unblockEveryoneOnProfile } from './trust-ui';
 
 test.describe('US-ACC-01 anonymous browse', () => {
 	test('TC-PF-03: guest primary nav lists practice signup', async ({ page }) => {
@@ -129,15 +131,16 @@ test.describe('US-ACC-01 anonymous browse', () => {
 		try {
 			const after = await page.request.get('/api/trust/blocks');
 			expect(await after.json()).toMatchObject({ data: [{ blockedId: ownerId }] });
-			const send = await page.request.post('/api/messaging/threads', {
-				data: { providerProfileId: SEED_CORE_PRIMARY_PROFILE_ID, body: 'I cannot send this.' }
-			});
-			expect(send.status()).toBe(404);
+			await page.goto(`/messages/compose/${SEED_CORE_PRIMARY_PROFILE_ID}`);
+			expect(
+				await attemptSendFromProfileComposer(
+					page,
+					SEED_CORE_PRIMARY_PROFILE_ID,
+					'I cannot send this.'
+				)
+			).toBe(404);
 		} finally {
-			const undo = await page.request.delete(`/api/trust/blocks/${ownerId}`, {
-				headers: { Origin: new URL(page.url()).origin }
-			});
-			expect(undo.ok(), await undo.text()).toBe(true);
+			await unblockEveryoneOnProfile(page);
 		}
 		await page.goto(`/messages/compose/${SEED_CORE_PRIMARY_PROFILE_ID}`);
 		await expect(page.getByLabel('Your message')).toBeVisible();

@@ -75,22 +75,29 @@ describe('search-url', () => {
 		expect(cleared.searchParams.get('near')).toBe('0');
 		expect(cleared.searchParams.getAll('tag')).toEqual(['tag-1']);
 		expect(cleared.searchParams.get('area')).toBeNull();
-		expect(homepageSearchHref({ ...removeIntentFromState({
-			q: 'swedish',
-			verified: false,
-			available: false,
-			langs: [],
-			tags: [],
-			minRating: null,
-			minReviews: null,
-			priceMin: null,
-			priceMax: null,
-			near: false,
-			nearDisabled: false,
-			lat: null,
-			lng: null,
-			areaSlug: null
-		}, 'q') })).toBe('/?q=swedish');
+		expect(
+			homepageSearchHref({
+				...removeIntentFromState(
+					{
+						q: 'swedish',
+						verified: false,
+						available: false,
+						langs: [],
+						tags: [],
+						minRating: null,
+						minReviews: null,
+						priceMin: null,
+						priceMax: null,
+						near: false,
+						nearDisabled: false,
+						lat: null,
+						lng: null,
+						areaSlug: null
+					},
+					'q'
+				)
+			})
+		).toBe('/?q=swedish');
 	});
 
 	it('keeps a coarse area and omits device coordinates from shareable URLs', () => {

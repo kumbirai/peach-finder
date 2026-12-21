@@ -1,6 +1,13 @@
 export type PresenceBucket = 'online' | 'today' | 'this_week' | 'a_while_ago';
 export type ResponseTimeBucket = 'within_30_min' | 'within_a_few_hours' | 'within_a_day';
 
+export function formatPhoneForDisplay(phone: string): string {
+	const normalized = phone.replace(/[\s()-]/g, '');
+	const southAfrican = /^(?:\+27|0)(\d{2})(\d{3})(\d{4})$/.exec(normalized);
+	if (!southAfrican) return phone;
+	return `+27 ${southAfrican[1]} ${southAfrican[2]} ${southAfrican[3]}`;
+}
+
 export function formatPhoneContactExplanation(
 	providerFirstName: string,
 	audience: 'all_visitors' | 'signed_in_seekers'

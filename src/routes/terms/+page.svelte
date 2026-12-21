@@ -85,9 +85,9 @@
 		<h2 id="terms-contact-heading" class="title">Contact</h2>
 		<p class="body copy">
 			Questions about these terms:
-			<a class="text-link" href={CONTACT_PAGE_PATH} data-testid="terms-contact-link"
-				>use our contact form</a
-			>.
+			<a class="text-link" href={CONTACT_PAGE_PATH} data-testid="terms-contact-link">
+				use our contact form
+			</a>.
 		</p>
 	</section>
 </main>

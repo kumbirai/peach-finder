@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { assertPrimaryListingLive } from './live-backend-assert';
+import { selectRegistrationArea } from './provider-session';
 
 test.describe('US-PRIV-04 terms I actually agreed to', () => {
 	test('TC-PRIV-04a: privacy policy and ToS linked from footer, sign-up, and provider onboarding', async ({
@@ -117,22 +118,20 @@ test.describe('US-PRIV-04 terms I actually agreed to', () => {
 		await page.getByLabel('Your name').fill('Terms Gate Provider');
 		await page.getByLabel('Email').fill(email);
 		await page.getByLabel('Mobile number').fill(phone);
-		await page.locator('#areaId').selectOption({ index: 1 });
+		const areaId = await selectRegistrationArea(page);
 		await page.getByLabel('Password').fill('password123');
 		const termsCheckbox = page.locator('input[name="acceptedTerms"]');
 		await page.getByRole('button', { name: 'Continue' }).click();
 		await expect(termsCheckbox).toHaveJSProperty('validity.valid', false);
 		await expect(page.getByLabel('Verification code')).not.toBeVisible();
 
-		const areaId = await page.locator('#areaId option').nth(1).getAttribute('value');
-		expect(areaId).toBeTruthy();
 		const bypass = await page.request.post('/provider/register?/register', {
 			headers: { Origin: new URL(page.url()).origin },
 			form: {
 				displayName: 'Terms Gate Provider',
 				email,
 				phone,
-				areaId: areaId!,
+				areaId,
 				password: 'password123'
 			}
 		});

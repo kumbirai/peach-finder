@@ -147,8 +147,6 @@
 </svelte:head>
 
 <main class="page" data-testid="provider-billing-page">
-	<a class="back-link" href="/provider/dashboard">Back to dashboard</a>
-
 	<h1 class="headline">Listing billing</h1>
 	<p class="body intro">
 		Add a payment method, see prices before you buy, cancel renewal, and download itemized receipts
@@ -251,8 +249,12 @@
 					<p class="body payment-on-file" data-testid="billing-featuring-active">
 						<span class="payment-on-file__label">Featuring active</span>
 						{#if data.billing.featuring.currentPeriodEndsLabel}
-							Renews {data.billing.featuring.currentPeriodEndsLabel} unless cancelled.
+							Active until {data.billing.featuring.currentPeriodEndsLabel}. Renewal costs {data
+								.price?.featuring.amountLabel ?? 'the listed price'}/month unless cancelled.
 						{/if}
+						{#if !data.billing.paymentMethod.onFile}<span>
+								No payment method saved. You will not be charged automatically.
+							</span>{/if}
 					</p>
 				{/if}
 				<div class="action-row" data-testid="billing-featuring-actions">
@@ -278,10 +280,12 @@
 				{#if data.billing.featuring.canCancelRenewal}
 					<div class="action-row" data-testid="billing-cancel-featuring-renewal">
 						<form method="POST" action="?/cancelFeaturingRenewal" use:enhance class="inline-form">
-							<Button variant="secondary" type="submit">
-								Cancel featuring renewal at period end
-							</Button>
+							<Button variant="secondary" type="submit">Cancel featuring</Button>
 						</form>
+						<p class="body helper">
+							Stays active until {data.billing.featuring.currentPeriodEndsLabel ??
+								'the end of this period'}.
+						</p>
 					</div>
 				{:else if data.billing.featuring.active && data.billing.featuring.cancelAtPeriodEnd}
 					<p class="body" data-testid="billing-featuring-renewal-cancelled">

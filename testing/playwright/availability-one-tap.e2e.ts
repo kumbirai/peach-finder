@@ -1,7 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import { registerAndPublishProvider as registerProviderViaSession } from './provider-session';
+import { setAvailabilityViaToggle } from './availability-ui';
 
 function homepageProviderCard(page: import('@playwright/test').Page, profileId: string) {
 	return page.locator('article').filter({
@@ -29,14 +30,12 @@ test.describe('US-AVAIL-01 one tap available', () => {
 		page,
 		browser
 	}) => {
-		const { profileId, displayName } = await registerAndPublishProvider(page);
+		const { profileId } = await registerAndPublishProvider(page);
 
 		const toggle = page.getByTestId('availability-toggle');
 		await expect(toggle).toHaveAttribute('data-available', 'false');
 
-		const setRes = await page.request.post('/api/availability/status');
-		expect(setRes.ok(), await setRes.text()).toBeTruthy();
-		await page.reload();
+		await setAvailabilityViaToggle(page, true);
 		await expect(toggle).toHaveAttribute('data-available', 'true');
 
 		const statusRes = await page.request.get('/api/availability/status/me');
@@ -77,11 +76,10 @@ test.describe('US-AVAIL-01 one tap available', () => {
 	});
 
 	test('TC-AVAIL-01c: re-tap refreshes availability ordering', async ({ page, browser }) => {
-		const { profileId, displayName } = await registerAndPublishProvider(page);
+		const { profileId } = await registerAndPublishProvider(page);
 		const toggle = page.getByTestId('availability-toggle');
 
-		const firstPost = await page.request.post('/api/availability/status');
-		expect(firstPost.ok(), await firstPost.text()).toBeTruthy();
+		await setAvailabilityViaToggle(page, true);
 
 		const firstSet = (
 			(await (await page.request.get('/api/availability/status/me')).json()) as {
@@ -91,8 +89,10 @@ test.describe('US-AVAIL-01 one tap available', () => {
 
 		await page.waitForTimeout(1_100);
 
-		const renewPost = await page.request.post('/api/availability/status');
-		expect(renewPost.ok(), await renewPost.text()).toBeTruthy();
+		await setAvailabilityViaToggle(page, false);
+		await setAvailabilityViaToggle(page, true);
+		await page.reload();
+		await expect(toggle).toHaveAttribute('data-available', 'true', { timeout: 15_000 });
 		const secondSet = (
 			(await (await page.request.get('/api/availability/status/me')).json()) as {
 				data: { availability: { setAt: string } };
@@ -117,7 +117,7 @@ test.describe('US-AVAIL-01 one tap available', () => {
 		const firstCardLink = anonPage.locator('article.card a[href^="/provider/"]').first();
 		await expect(firstCardLink).toBeVisible({ timeout: 15_000 });
 		await expect(firstCardLink).toHaveAttribute('href', `/provider/${profileId}`);
-		await expect(anonPage.getByText(displayName).first()).toBeVisible();
+		await expect(homepageProviderCard(anonPage, profileId)).toBeVisible();
 		await anonContext.close();
 	});
 });
@@ -129,10 +129,17 @@ test.describe('US-AVAIL-02 one tap im done', () => {
 	}) => {
 		const { profileId, displayName } = await registerAndPublishProvider(page);
 
-		const setRes = await page.request.post('/api/availability/status');
-		expect(setRes.ok(), await setRes.text()).toBeTruthy();
-		await page.reload();
-		await page.waitForLoadState('networkidle');
+		await setAvailabilityViaToggle(page, true);
+		await expect
+			.poll(async () => {
+				const statusRes = await page.request.get('/api/availability/status/me');
+				if (!statusRes.ok()) return '';
+				const body = (await statusRes.json()) as {
+					data: { availability: { state: string } };
+				};
+				return body.data.availability.state;
+			})
+			.toBe('available');
 
 		const toggle = page.getByTestId('availability-toggle');
 		await expect(toggle).toHaveAttribute('data-available', 'true');
@@ -140,21 +147,26 @@ test.describe('US-AVAIL-02 one tap im done', () => {
 		const anonContext = await browser.newContext();
 		const anonPage = await anonContext.newPage();
 		await expect
-			.poll(async () => {
-				const search = await anonPage.request.get(
-					`/api/discovery/search?q=${encodeURIComponent(displayName)}&available=1`
-				);
-				if (!search.ok()) return false;
-				const body = (await search.json()) as { data: Array<{ providerProfileId: string }> };
-				return body.data.some((card) => card.providerProfileId === profileId);
-			})
+			.poll(
+				async () => {
+					const search = await anonPage.request.get(
+						`/api/discovery/search?q=${encodeURIComponent(displayName)}&available=1`
+					);
+					if (!search.ok()) return false;
+					const body = (await search.json()) as { data: Array<{ providerProfileId: string }> };
+					return body.data.some((card) => card.providerProfileId === profileId);
+				},
+				{ timeout: 45_000 }
+			)
 			.toBe(true);
 		await anonPage.goto(`/?q=${encodeURIComponent(displayName)}&available=1`);
 		await expect
 			.poll(
 				async () =>
-					homepageProviderCard(anonPage, profileId).getByText(/Available now/).isVisible(),
-				{ timeout: 30_000 }
+					homepageProviderCard(anonPage, profileId)
+						.getByText(/Available now/)
+						.isVisible(),
+				{ timeout: 45_000 }
 			)
 			.toBe(true);
 		await anonContext.close();
@@ -179,13 +191,21 @@ test.describe('US-AVAIL-02 one tap im done', () => {
 		};
 		expect(statusBody.data.availability.state).toBe('not_available');
 
+		await expect
+			.poll(async () => {
+				const search = await page.request.get(
+					`/api/discovery/search?q=${encodeURIComponent(displayName)}&available=1`
+				);
+				if (!search.ok()) return null;
+				const body = (await search.json()) as { data: Array<{ providerProfileId: string }> };
+				return body.data.some((card) => card.providerProfileId === profileId);
+			})
+			.toBe(false);
+
 		const anonAfter = await browser.newContext();
 		const anonAfterPage = await anonAfter.newPage();
-		await anonAfterPage.goto(`/?q=${encodeURIComponent(displayName)}`);
-		await expect(anonAfterPage.getByText(displayName).first()).toBeVisible({ timeout: 15_000 });
-		await expect(
-			homepageProviderCard(anonAfterPage, profileId).getByText(/Available now/)
-		).toHaveCount(0);
+		await anonAfterPage.goto(`/provider/${profileId}`);
+		await expect(anonAfterPage.getByText(/Available now/i)).toHaveCount(0);
 		await anonAfter.close();
 
 		await assertPrimaryListingLive(page.request);

@@ -1,4 +1,5 @@
-import { expect, test, type BrowserContextOptions } from '@playwright/test';
+import type { BrowserContextOptions } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import {
 	SEED_CORE_PRIMARY_PROFILE_ID,
@@ -12,6 +13,8 @@ import {
 	assertSearchDoesNotContainProfile
 } from './live-backend-assert';
 import { restorePrimaryListing } from './restore-primary-listing';
+import { attemptPostMessageInThread, sendMessageInThread } from './messaging-ui';
+import { confirmBlockOnProviderBlockPage, unblockEveryoneOnProfile } from './trust-ui';
 import {
 	SEED_SAFE02_AMARA_EMAIL,
 	SEED_SAFE02_AMARA_PASSWORD,
@@ -60,15 +63,7 @@ test.describe('US-SAFE-02 block instant silent messages both ways', () => {
 		const dualContext = await browser.newContext();
 		const dualPage = await dualContext.newPage();
 		await signIn(dualPage, SEED_DUAL_ROLE_EMAIL, SEED_DUAL_ROLE_PASSWORD);
-		const existingBlocks = await dualPage.request.get('/api/trust/blocks');
-		expect(existingBlocks.ok()).toBeTruthy();
-		const blockRows = (await existingBlocks.json()) as {
-			data: Array<{ blockedId: string }>;
-		};
-		for (const row of blockRows.data) {
-			const removed = await dualPage.request.delete(`/api/trust/blocks/${row.blockedId}`);
-			expect(removed.ok()).toBeTruthy();
-		}
+		await unblockEveryoneOnProfile(dualPage);
 		dualRoleStorage = await dualContext.storageState();
 		await dualContext.close();
 
@@ -79,34 +74,51 @@ test.describe('US-SAFE-02 block instant silent messages both ways', () => {
 		await amaraContext.close();
 	});
 
+	test.afterAll(async ({ browser }) => {
+		if (!dualRoleStorage) return;
+		const cleanup = await browser.newContext({ storageState: dualRoleStorage });
+		const page = await cleanup.newPage();
+		await unblockEveryoneOnProfile(page);
+		await cleanup.close();
+	});
+
 	test('TC-SAFE-02a: block stops messaging both ways immediately', async ({ browser }) => {
 		test.setTimeout(60_000);
 		const context = await browser.newContext({ storageState: dualRoleStorage });
 		const page = await context.newPage();
 
-		const blockRes = await page.request.post('/api/trust/blocks', {
-			data: { blockedId: AMARA_OWNER_ID }
-		});
-		expect(blockRes.ok()).toBeTruthy();
+		await page.goto(`/messages/${DUAL_AMARA_THREAD_ID}`);
+		await page.locator('[data-thread-ready="true"]').waitFor();
 
-		const seekerSend = await page.request.post(
-			`/api/messaging/threads/${DUAL_AMARA_THREAD_ID}/messages`,
-			{ data: { body: 'Seeker attempt after block' } }
-		);
-		expect(seekerSend.status()).toBe(404);
-		const seekerSendAgain = await page.request.post(
-			`/api/messaging/threads/${DUAL_AMARA_THREAD_ID}/messages`,
-			{ data: { body: 'Second seeker attempt after block' } }
-		);
-		expect(seekerSendAgain.status()).toBe(404);
+		await confirmBlockOnProviderBlockPage(page, SEED_CORE_PRIMARY_PROFILE_ID);
+
+		const threadResponse = await page.goto(`/messages/${DUAL_AMARA_THREAD_ID}`);
+		expect(threadResponse?.status(), 'blocked pairs do not load thread pages').toBe(404);
+
+		expect(
+			await attemptPostMessageInThread(
+				page.request,
+				DUAL_AMARA_THREAD_ID,
+				'Seeker attempt after block'
+			)
+		).toBe(404);
+		expect(
+			await attemptPostMessageInThread(
+				page.request,
+				DUAL_AMARA_THREAD_ID,
+				'Second seeker attempt after block'
+			)
+		).toBe(404);
 
 		const amaraContext = await browser.newContext({ storageState: amaraStorage });
 		const amaraPage = await amaraContext.newPage();
-		const providerSend = await amaraPage.request.post(
-			`/api/messaging/threads/${DUAL_AMARA_THREAD_ID}/messages`,
-			{ data: { body: 'Provider attempt after block' } }
-		);
-		expect(providerSend.status()).toBe(404);
+		expect(
+			await attemptPostMessageInThread(
+				amaraPage.request,
+				DUAL_AMARA_THREAD_ID,
+				'Provider attempt after block'
+			)
+		).toBe(404);
 
 		await amaraContext.close();
 		await context.close();
@@ -180,11 +192,9 @@ test.describe('US-SAFE-02 block instant silent messages both ways', () => {
 			.click();
 		await expect(page.getByTestId('blocked-people-empty')).toBeVisible({ timeout: 15_000 });
 
-		const restored = await page.request.post(
-			`/api/messaging/threads/${DUAL_AMARA_THREAD_ID}/messages`,
-			{ data: { body: 'Messaging restored after unblock' } }
-		);
-		expect(restored.ok()).toBeTruthy();
+		await page.goto(`/messages/${DUAL_AMARA_THREAD_ID}`);
+		await page.locator('[data-thread-ready="true"]').waitFor();
+		await sendMessageInThread(page, 'Messaging restored after unblock');
 
 		const amaraContext = await browser.newContext({ storageState: amaraStorage });
 		const amaraPage = await amaraContext.newPage();
@@ -198,7 +208,13 @@ test.describe('US-SAFE-02 block instant silent messages both ways', () => {
 test.describe('US-REV-06 blocking does not rewrite history', () => {
 	const SAFE02_THREAD_ID = '01900000-0000-7000-8000-00000000c311';
 
-	test('TC-REV-06a: existing reviews survive a block in both directions', async ({ browser }) => {
+	test('TC-REV-06a: existing reviews survive a block in both directions', async ({
+		browser,
+		request
+	}) => {
+		const reseed = await request.post('/api/dev/reseed-blocking');
+		expect(reseed.ok(), await reseed.text()).toBeTruthy();
+
 		const context = await browser.newContext();
 		const page = await context.newPage();
 		const profilePath = `/provider/${SEED_CORE_PRIMARY_PROFILE_ID}`;
@@ -224,16 +240,10 @@ test.describe('US-REV-06 blocking does not rewrite history', () => {
 		const beforeReview = beforeBody.data.find((review) => review.id === SEED_SAFE02_REVIEW_ID);
 		expect(beforeReview?.body).toBe(SEED_SAFE02_REVIEW_BODY);
 
-		const blockRes = await page.request.post('/api/trust/blocks', {
-			data: { blockedId: AMARA_OWNER_ID }
-		});
-		expect(blockRes.ok()).toBeTruthy();
-
-		const messageRes = await page.request.post(
-			`/api/messaging/threads/${SAFE02_THREAD_ID}/messages`,
-			{ data: { body: 'Blocked seeker attempt' } }
-		);
-		expect(messageRes.status()).toBe(404);
+		await confirmBlockOnProviderBlockPage(page, SEED_CORE_PRIMARY_PROFILE_ID);
+		expect(
+			await attemptPostMessageInThread(page.request, SAFE02_THREAD_ID, 'Blocked seeker attempt')
+		).toBe(404);
 
 		const afterRes = await page.request.get(
 			`/api/reviews/provider/${SEED_CORE_PRIMARY_PROFILE_ID}`
@@ -243,7 +253,7 @@ test.describe('US-REV-06 blocking does not rewrite history', () => {
 		const afterReview = afterBody.data.find((review) => review.id === SEED_SAFE02_REVIEW_ID);
 		expect(afterReview?.body).toBe(SEED_SAFE02_REVIEW_BODY);
 
-		await page.reload();
+		await page.goto(profilePath);
 		await expect(
 			page.getByTestId('profile-review-item').filter({ hasText: SEED_SAFE02_REVIEW_BODY })
 		).toBeVisible();
@@ -267,6 +277,7 @@ test.describe('US-REV-06 blocking does not rewrite history', () => {
 		);
 
 		await amaraContext.close();
+		await unblockEveryoneOnProfile(page);
 		await context.close();
 	});
 });

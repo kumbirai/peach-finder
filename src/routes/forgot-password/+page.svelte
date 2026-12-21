@@ -38,7 +38,7 @@
 </script>
 
 <svelte:head>
-	<title>Reset your password · Peach Finder</title>
+	<title>Reset your password — Peach Finder</title>
 </svelte:head>
 
 <main class="page">

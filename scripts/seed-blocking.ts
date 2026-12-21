@@ -11,6 +11,8 @@ import { blockedPair } from '../src/lib/server/modules/discovery-search/infra/sc
 import { notifBlockCache } from '../src/lib/server/modules/user-notifications/infra/schema';
 import { threads, messages } from '../src/lib/server/modules/direct-messaging/infra/schema';
 import { reviews } from '../src/lib/server/modules/provider-reviews/infra/schema';
+import { recomputeRatingAggregate } from '../src/lib/server/modules/provider-reviews/infra/rating-aggregate';
+import { asId } from '../src/lib/server/shared/ids';
 
 const AMARA_OWNER_ID = '01900000-0000-7000-8000-000000000001';
 
@@ -150,6 +152,14 @@ export async function seedBlocking(db: Database): Promise<void> {
 		.onConflictDoNothing();
 
 	await seedSafe02BlockHistoryFixture(db);
+	await db.transaction(async (tx) => {
+		await recomputeRatingAggregate(
+			tx,
+			asId<'ProviderProfileId'>(SEED_CORE_PRIMARY_PROFILE_ID),
+			'seed-blocking-safe02',
+			new Date()
+		);
+	});
 
 	// Prior E2E runs leave blocks on shared seed users. The pack's only block
 	// is the primary provider against the MSG-01 seeker.

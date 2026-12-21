@@ -10,6 +10,7 @@
 		counterpartName,
 		counterpartPhotoUrl = null,
 		lastMessagePreview,
+		lastMessageFromViewer = false,
 		lastActivityAt,
 		unreadCount
 	}: {
@@ -17,6 +18,7 @@
 		counterpartName: string;
 		counterpartPhotoUrl?: string | null;
 		lastMessagePreview: string;
+		lastMessageFromViewer?: boolean;
 		lastActivityAt: string;
 		unreadCount: number;
 	} = $props();
@@ -36,7 +38,7 @@
 					<time class="time label" datetime={lastActivityAt}>{activityLabel}</time>
 				</div>
 				<div class="row preview-row">
-					<p class="preview">{lastMessagePreview}</p>
+					<p class="preview">{lastMessageFromViewer ? 'You: ' : ''}{lastMessagePreview}</p>
 					{#if isUnread}
 						<UnreadBadge count={unreadCount} label={unreadMessagesBadgeLabel(unreadCount)} />
 					{/if}

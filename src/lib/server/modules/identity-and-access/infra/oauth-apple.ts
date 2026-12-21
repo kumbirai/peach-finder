@@ -39,9 +39,7 @@ export function applePrivateKeyPem(): string | undefined {
 }
 
 export function isAppleOAuthConfigured(): boolean {
-	return Boolean(
-		appleClientId() && appleTeamId() && appleKeyId() && applePrivateKeyPem()
-	);
+	return Boolean(appleClientId() && appleTeamId() && appleKeyId() && applePrivateKeyPem());
 }
 
 export function appleRedirectUri(origin: string = publicAppOrigin()): string {
@@ -140,7 +138,9 @@ export async function exchangeAppleCode(
 export function parseAppleIdToken(idToken: string): AppleIdTokenClaims {
 	const parts = idToken.split('.');
 	if (parts.length !== 3 || !parts[1]) throw new Error('apple id_token malformed');
-	const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as AppleIdTokenClaims;
+	const claims = JSON.parse(
+		Buffer.from(parts[1], 'base64url').toString('utf8')
+	) as AppleIdTokenClaims;
 	if (claims.iss !== 'https://appleid.apple.com') throw new Error('apple id_token issuer mismatch');
 	if (claims.aud !== appleClientId()) throw new Error('apple id_token audience mismatch');
 	if (claims.exp * 1000 < Date.now()) throw new Error('apple id_token expired');

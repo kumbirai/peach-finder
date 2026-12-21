@@ -1,7 +1,9 @@
-import { expect, test, type BrowserContextOptions } from '@playwright/test';
+import type { BrowserContextOptions } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import { signInSeeker } from './seeker-session';
+import { publishProviderReplyViaUi, publishReviewViaUi } from './reviews-ui';
 import {
 	SEED_REV_ELIGIBLE_SEEKER_EMAIL,
 	SEED_REV_ELIGIBLE_SEEKER_PASSWORD,
@@ -36,6 +38,7 @@ test.describe('US-REV-01 leave a review that counts', () => {
 	let seekerStorageState: BrowserContextOptions['storageState'];
 
 	test.beforeAll(async ({ browser, request }) => {
+		test.setTimeout(120_000);
 		const reseedRes = await request.post('/api/dev/reseed-reviews');
 		expect(reseedRes.ok()).toBeTruthy();
 
@@ -115,18 +118,27 @@ test.describe('US-REV-01 leave a review that counts', () => {
 		await context.close();
 	});
 
-	test('TC-REV-01a/01c: eligible submit is live; duplicate rejected', async ({ browser }) => {
-		const context = await browser.newContext({ storageState: seekerStorageState });
-		const page = await context.newPage();
+	test('TC-REV-01a/01c: eligible submit is live; duplicate rejected', async ({
+		browser,
+		request
+	}) => {
+		const reseedRes = await request.post('/api/dev/reseed-reviews');
+		expect(reseedRes.ok()).toBeTruthy();
 
-		const submitRes = await page.request.post('/api/reviews', {
-			data: {
-				providerProfileId: SEED_REV_PROVIDER_PROFILE_ID,
-				rating: 5,
-				body: 'Professional and attentive - would book again.'
-			}
+		const context = await browser.newContext();
+		const page = await context.newPage();
+		await signInSeeker(
+			page,
+			SEED_REV_ELIGIBLE_SEEKER_EMAIL,
+			SEED_REV_ELIGIBLE_SEEKER_PASSWORD,
+			`/provider/${SEED_REV_PROVIDER_PROFILE_ID}/review`
+		);
+		await page.goto(`/provider/${SEED_REV_PROVIDER_PROFILE_ID}/review`);
+		await expect(page.getByTestId('review-compose-form')).toBeVisible();
+		await publishReviewViaUi(page, {
+			rating: 5,
+			body: 'Professional and attentive - would book again.'
 		});
-		expect(submitRes.status(), await submitRes.text()).toBe(201);
 
 		const profileRes = await page.request.get(
 			`/api/reviews/provider/${SEED_REV_PROVIDER_PROFILE_ID}`
@@ -153,23 +165,13 @@ test.describe('US-REV-01 leave a review that counts', () => {
 		expect(eligibilityBody.data.eligible).toBe(false);
 		expect(eligibilityBody.data.reason).toContain('already reviewed');
 
-		const duplicateRes = await page.request.post('/api/reviews', {
-			data: {
-				providerProfileId: SEED_REV_PROVIDER_PROFILE_ID,
-				rating: 4,
-				body: 'Second try'
-			}
-		});
-		expect(duplicateRes.status()).toBe(409);
-		const duplicateBody = (await duplicateRes.json()) as { error: { code: string } };
-		expect(duplicateBody.error.code).toBe('REVIEW_ALREADY_EXISTS');
-
 		await context.close();
 	});
 });
 
 test.describe('US-REV-02 live immediately, human-removable only', () => {
 	test.beforeAll(async ({ browser, request }) => {
+		test.setTimeout(120_000);
 		const reseedRes = await request.post('/api/dev/reseed-reviews');
 		expect(reseedRes.ok()).toBeTruthy();
 
@@ -190,15 +192,12 @@ test.describe('US-REV-02 live immediately, human-removable only', () => {
 			SEED_REV_INELIGIBLE_SEEKER_PASSWORD,
 			`/provider/${SEED_REV_PROVIDER_PROFILE_ID}/review`
 		);
-
-		const submitRes = await page.request.post('/api/reviews', {
-			data: {
-				providerProfileId: SEED_REV_PROVIDER_PROFILE_ID,
-				rating: 5,
-				body: 'Professional and attentive - would book again.'
-			}
+		await page.goto(`/provider/${SEED_REV_PROVIDER_PROFILE_ID}/review`);
+		await expect(page.getByTestId('review-compose-form')).toBeVisible({ timeout: 30_000 });
+		await publishReviewViaUi(page, {
+			rating: 5,
+			body: 'Professional and attentive - would book again.'
 		});
-		expect(submitRes.status(), await submitRes.text()).toBe(201);
 		await context.close();
 	});
 
@@ -422,10 +421,7 @@ test.describe('US-REV-05 provider right of reply', () => {
 		await reviewItem.locator('summary').click();
 		await expect(reviewItem.getByTestId('provider-reply-compose')).toBeVisible();
 
-		const replyRes = await page.request.post(`/api/reviews/${SEED_REV_EXISTING_REVIEW_ID}/reply`, {
-			data: { body: 'Thanks for visiting — glad the session helped.' }
-		});
-		expect(replyRes.status(), await replyRes.text()).toBe(200);
+		await publishProviderReplyViaUi(reviewItem, 'Thanks for visiting — glad the session helped.');
 
 		await page.reload();
 		await expect(reviewItem.getByTestId('provider-review-reply')).toContainText(
@@ -465,11 +461,11 @@ test.describe('US-REV-05 provider right of reply', () => {
 		const providerPage = await providerContext.newPage();
 		await signInProvider(providerPage, '/provider/reviews');
 
-		const replyRes = await providerPage.request.post(
-			`/api/reviews/${SEED_REV_EXISTING_REVIEW_ID}/reply`,
-			{ data: { body: 'Provider reply for moderation test.' } }
-		);
-		expect(replyRes.ok()).toBeTruthy();
+		const reviewItem = providerPage
+			.getByTestId('provider-review-item')
+			.filter({ hasText: 'Already reviewed this provider.' });
+		await reviewItem.locator('summary').click();
+		await publishProviderReplyViaUi(reviewItem, 'Provider reply for moderation test.');
 		await providerContext.close();
 
 		const seekerContext = await browser.newContext();

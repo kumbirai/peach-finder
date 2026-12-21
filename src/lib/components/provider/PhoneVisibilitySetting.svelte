@@ -15,6 +15,7 @@
 	let syncedPhoneVisible = untrack(() => phoneVisible);
 
 	$effect(() => {
+		if (saving) return;
 		if (phoneVisible !== syncedPhoneVisible) {
 			visible = phoneVisible;
 			syncedPhoneVisible = phoneVisible;
@@ -43,7 +44,6 @@
 			}
 
 			visible = next;
-			syncedPhoneVisible = next;
 			savedMessage = next
 				? 'Saved — visitors without an account can now call you from your profile.'
 				: 'Saved — your number is hidden from visitors without an account.';
@@ -62,32 +62,28 @@
 		visible = next;
 		await persistToggle(next);
 	}
-
-	function handleSubmit(event: SubmitEvent) {
-		event.preventDefault();
-		void handleToggle();
-	}
 </script>
 
-<form class="phone-setting" onsubmit={handleSubmit}>
+<div class="phone-setting">
 	<div class="row">
 		<div class="copy">
 			<p class="label setting-label" id="phone-visibility-label">
 				Show my phone number to visitors without an account
 			</p>
 			<p class="body hint" id="phone-visibility-help">
-				When on, anyone browsing Peach Finder can tap to call you from your profile. When off, only
-				signed-in seekers see your number — visitors without an account never receive it in the page
-				we serve.
+				When off, only signed-in seekers can see and call your number.
 			</p>
 		</div>
 		<button
-			type="submit"
+			type="button"
 			class="toggle"
 			role="switch"
 			aria-checked={visible}
 			aria-label="Show my phone number to visitors without an account"
 			disabled={saving}
+			onclick={() => {
+				void handleToggle();
+			}}
 		></button>
 	</div>
 	{#if savedMessage}
@@ -96,7 +92,7 @@
 	{#if errorMessage}
 		<p class="error label" role="alert">{errorMessage}</p>
 	{/if}
-</form>
+</div>
 
 <style>
 	.phone-setting {

@@ -220,6 +220,23 @@
 		padding-top: var(--space-md);
 		border-top: 1px solid var(--color-blush);
 	}
+	.reply-disclosure__summary {
+		cursor: pointer;
+		list-style: none;
+		color: var(--color-pine);
+		font-weight: 600;
+	}
+	.reply-disclosure__summary::-webkit-details-marker {
+		display: none;
+	}
+	.reply-disclosure__summary::before {
+		content: '›';
+		display: inline-block;
+		margin-right: var(--space-xs);
+	}
+	.reply-disclosure[open] .reply-disclosure__summary::before {
+		transform: rotate(90deg);
+	}
 	.actions {
 		display: flex;
 		flex-wrap: wrap;

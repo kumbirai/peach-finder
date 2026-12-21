@@ -6,6 +6,7 @@ import {
 } from '../../../../search-url';
 import type { Database } from '../../../db';
 import type { AuthContext } from '../../../shared/auth-context';
+import { bucketSpec, consumeRateLimit } from '../../../shared/rate-limit';
 import {
 	getActiveLexiconForSearch,
 	getConfig,
@@ -13,9 +14,11 @@ import {
 } from '../../platform-configuration';
 import { parseQuery } from '../domain/parse-query';
 import { runSearch, type SearchResult } from './search';
+import { normalizedUnmatchedQuery, recordUnmatchedQuery } from '../infra/unmatched-queries';
 
 const MAX_AUTO_RELAXATIONS = 2;
 const ALTERNATIVES_LIMIT = 3;
+const FALLBACK_LIMIT = 6;
 
 type Lexicon = Awaited<ReturnType<typeof getActiveLexiconForSearch>>;
 type SearchAreas = Awaited<ReturnType<typeof listActiveSearchAreas>>;
@@ -32,6 +35,8 @@ export type DiscoveryRouteSearchResult = {
 	relaxation: SearchResult['relaxation'];
 	relaxedLabels: string[];
 	alternatives: { withoutLabel: string; cards: SearchResult['cards'] } | null;
+	fallbackCards: SearchResult['cards'];
+	serviceSuggestions: string[];
 	state: SearchUrlState;
 };
 
@@ -67,6 +72,16 @@ export function canonicalizeNaturalLanguageDiscoveryUrl(
 		areas
 	);
 	if (!sq.appliedIntents.some((intent) => intent.source === 'query')) return null;
+	// A single service suggestion is already a readable, shareable search. Keep the seeker's term
+	// in the URL instead of redirecting it to an opaque service-tag ID.
+	if (
+		sq.serviceTagIds.length === 1 &&
+		sq.appliedIntents.length === 1 &&
+		!sq.freeText &&
+		sq.appliedIntents[0]?.label.toLocaleLowerCase() === q.trim().toLocaleLowerCase()
+	) {
+		return null;
+	}
 
 	const params = new URLSearchParams(url.searchParams);
 	params.delete('q');
@@ -141,6 +156,18 @@ export async function runDiscoveryRouteSearch(
 		);
 
 	const exact = await searchWith(search);
+	if (!cursor && exact.totalCount === 0) {
+		const unmatchedQuery = normalizedUnmatchedQuery(search.enteredQuery ?? search.q);
+		if (unmatchedQuery) {
+			const allowed = await consumeRateLimit(
+				db,
+				bucketSpec('search_query', 60_000, 30),
+				`unmatched:${input.auth.ipAddress}`,
+				new Date()
+			);
+			if (allowed.ok) await recordUnmatchedQuery(db, unmatchedQuery);
+		}
+	}
 	const run = { state: search, result: exact, relaxedLabels: [] as string[] };
 
 	while (
@@ -180,6 +207,45 @@ export async function runDiscoveryRouteSearch(
 			}
 		: null;
 
+	let fallbackCards: SearchResult['cards'] = [];
+	if (!cursor && result.cards.length === 0) {
+		const baseState: SearchUrlState = {
+			...state,
+			q: '',
+			enteredQuery: null,
+			verified: false,
+			available: true,
+			langs: [],
+			tags: [],
+			minRating: null,
+			minReviews: null,
+			priceMin: null,
+			priceMax: null
+		};
+		const nearby = await searchWith(baseState, FALLBACK_LIMIT);
+		fallbackCards = nearby.cards;
+		if (fallbackCards.length === 0 && (baseState.areaSlug || baseState.near)) {
+			const wider = await searchWith(
+				{ ...baseState, areaSlug: null, near: false, lat: null, lng: null },
+				FALLBACK_LIMIT
+			);
+			fallbackCards = wider.cards;
+		}
+	}
+	const serviceSuggestions =
+		result.cards.length === 0
+			? [
+					...new Set(
+						input.lexicon
+							.filter((entry) => entry.entryType === 'service_term')
+							.map((entry) => entry.term)
+					)
+				]
+					.filter((term) => term.toLowerCase() !== state.q.trim().toLowerCase())
+					.sort((a, b) => a.length - b.length || a.localeCompare(b))
+					.slice(0, 3)
+			: [];
+
 	return {
 		cards: result.cards,
 		nextCursor: result.nextCursor,
@@ -192,6 +258,8 @@ export async function runDiscoveryRouteSearch(
 		relaxation: result.relaxation,
 		relaxedLabels: run.relaxedLabels,
 		alternatives: alternatives && alternatives.cards.length > 0 ? alternatives : null,
+		fallbackCards,
+		serviceSuggestions,
 		state
 	};
 }

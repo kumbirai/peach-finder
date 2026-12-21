@@ -14,7 +14,9 @@
 
 {#if faqs.length > 0}
 	<section class="faq" aria-labelledby="area-faq-heading">
-		<h2 class="section-title" id="area-faq-heading">Common questions about massage in {areaName}</h2>
+		<h2 class="section-title" id="area-faq-heading">
+			Common questions about massage in {areaName}
+		</h2>
 		<dl class="faq-list">
 			{#each faqs as faq (faq.question)}
 				<div class="faq-item">

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import {
 	CWV_CLS_MAX,
 	homepageInteractiveBudgetMs,

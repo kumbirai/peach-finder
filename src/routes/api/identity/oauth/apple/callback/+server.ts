@@ -39,10 +39,7 @@ function readAppleCallbackFields(
 
 async function handleAppleCallback(event: Parameters<RequestHandler>[0]): Promise<never> {
 	const { url, cookies, request } = event;
-	const form =
-		request.method === 'POST'
-			? await request.formData().catch(() => null)
-			: null;
+	const form = request.method === 'POST' ? await request.formData().catch(() => null) : null;
 	const { code, state, user } = readAppleCallbackFields(url, form);
 	const stored = cookies.get(oauthStateCookieName());
 	const verifier = cookies.get(oauthPkceCookieName());

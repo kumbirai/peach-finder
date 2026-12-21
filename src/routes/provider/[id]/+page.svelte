@@ -13,7 +13,7 @@
 			actions: { message: string; review: string; report: string; block: string };
 			showMessage: boolean;
 			reviewEligibility: { eligible: boolean; reason: string | null } | null;
-			og: { title: string; description: string; image: string | null };
+			og: { title: string; description: string };
 			canonical: string;
 			structuredData: import('$lib/seo/json-ld').ProviderProfileJsonLdInput;
 		};
@@ -52,7 +52,7 @@
 
 <style>
 	.page {
-		max-width: 40rem;
+		max-width: 72rem;
 		margin: 0 auto;
 		padding-bottom: var(--space-lg);
 	}

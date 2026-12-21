@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { waitForAppReady } from './app-ready';
 import { assertPrimaryListingLive } from './live-backend-assert';
@@ -15,7 +15,7 @@ async function expectDualRoleProviderInboxPreview(page: import('@playwright/test
 	});
 	// Unread threads lead the three-row preview, so the seeded message sits behind View all
 	// once later suites have filled the inbox. Click only after hydration or the handler is dropped.
-	const viewAll = inbox.getByRole('button', { name: /View all messages/i });
+	const viewAll = inbox.getByRole('button', { name: /View all .* conversations/i });
 	if (await viewAll.isVisible().catch(() => false)) {
 		await viewAll.click();
 	}
@@ -34,6 +34,7 @@ async function signInDualRole(page: import('@playwright/test').Page) {
 test.describe('US-ACC-04 one person both roles', () => {
 	test('seeker inbox stays inside a 320px screen', async ({ page }) => {
 		await signInDualRole(page);
+		await page.getByTestId('inbox-switch-client').click();
 		await page.setViewportSize({ width: 320, height: 844 });
 		const conversations = page.getByRole('region', { name: 'Conversations' });
 		await expect(conversations).toBeVisible();
@@ -52,7 +53,7 @@ test.describe('US-ACC-04 one person both roles', () => {
 		await signInDualRole(page);
 		await page.goto('/provider/dashboard');
 		await expectDualRoleProviderInboxPreview(page);
-		await expect(page.getByTestId('analytics-profile-views')).toBeVisible();
+		await expect(page.getByTestId('analytics-profile-views')).toBeVisible({ timeout: 30_000 });
 		await page.evaluate(() => document.fonts.ready.then(() => undefined));
 		for (const width of [320, 390]) {
 			await page.setViewportSize({ width, height: 844 });
@@ -64,22 +65,24 @@ test.describe('US-ACC-04 one person both roles', () => {
 
 	test('TC-ACC-04a: explicit role switch with no data co-mingling', async ({ page }) => {
 		await signInDualRole(page);
+		await page.getByTestId('inbox-switch-client').click();
 
 		const seekerConversation = page
 			.getByRole('region', { name: 'Conversations' })
 			.getByRole('link', { name: /Amara T\./ });
 		await expect(seekerConversation).toBeVisible();
-		await expect(page.getByText('Great Swedish session — seeker review only.')).toBeVisible();
+		await expect(page.getByText('Great Swedish session — seeker review only.')).not.toBeVisible();
 		await expect(page.getByText(SEED_DUAL_ROLE_PROVIDER_INBOX_PREVIEW)).not.toBeVisible();
 
 		await page.getByRole('link', { name: 'Account', exact: true }).click();
 		await expect(page).toHaveURL(/\/profile/);
+		await expect(page.getByText('Great Swedish session — seeker review only.')).toBeVisible();
 		await expect(page.getByRole('group', { name: 'Switch role' })).toBeVisible();
 
 		await page.getByRole('link', { name: 'Provider', exact: true }).click();
 		await expect(page).toHaveURL((url) => url.pathname === '/provider/dashboard');
 		await expectDualRoleProviderInboxPreview(page);
-		await expect(page.getByTestId('analytics-profile-views')).toBeVisible();
+		await expect(page.getByTestId('analytics-profile-views')).toBeVisible({ timeout: 30_000 });
 		await expect(seekerConversation).not.toBeVisible();
 		await expect(page.getByText('Great Swedish session — seeker review only.')).not.toBeVisible();
 		await expect(page.getByRole('group', { name: 'Switch role' })).toHaveCount(0);
@@ -87,6 +90,7 @@ test.describe('US-ACC-04 one person both roles', () => {
 		await page.getByRole('link', { name: 'Account', exact: true }).click();
 		await page.getByRole('link', { name: 'Seeker', exact: true }).click();
 		await expect(page).toHaveURL('/messages');
+		await page.getByTestId('inbox-switch-client').click();
 		await expect(seekerConversation).toBeVisible();
 
 		const capsRes = await page.request.get('/api/identity/me/capabilities');

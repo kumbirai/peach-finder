@@ -5,6 +5,10 @@ export function sparklineValueFromTrendLabel(displayValue: string): number {
 	return 2;
 }
 
+export function hasEnoughTrendActivity(trend: ReadonlyArray<{ value: string }>): boolean {
+	return trend.filter((point) => Number(point.value) >= 5).length >= 7;
+}
+
 /**
  * How a demanded tag relates to the provider: tagged, offered as a service but not tagged (so
  * seekers cannot find them for it, B-03), or not offered at all.

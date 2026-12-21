@@ -31,7 +31,11 @@ export type SearchCard = {
 	displayName: string;
 	photoUrl: string | null;
 	introExtract: string;
-	availability: { state: 'available' | 'not_available'; setAt: string | null };
+	availability: {
+		state: 'available' | 'not_available';
+		setAt: string | null;
+		expiresAt?: string | null;
+	};
 	rating: { average: number; count: number } | { state: 'new' };
 	badges: { identityVerified: boolean; activeThisWeek: boolean };
 	isFeatured: boolean;
@@ -82,7 +86,14 @@ export function toSearchCard(
 		availability: {
 			state: availabilityState,
 			setAt:
-				availabilityState === 'available' ? (row.availabilitySetAt?.toISOString() ?? null) : null
+				availabilityState === 'available' ? (row.availabilitySetAt?.toISOString() ?? null) : null,
+			...(availabilityState === 'available' && row.availabilitySetAt
+				? {
+						expiresAt: new Date(
+							row.availabilitySetAt.getTime() + availabilityExpiryMinutes * 60_000
+						).toISOString()
+					}
+				: {})
 		},
 		rating,
 		badges: {

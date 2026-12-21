@@ -16,13 +16,16 @@ describe('availability-recency', () => {
 		expect(formatRecencyPhrase('2026-09-04T18:00:00.000Z', now)).toBe('2 hr ago');
 	});
 
-	it('builds the availability pill label with recency phrasing', () => {
-		expect(availabilityPillLabel('2026-09-04T19:48:00.000Z', now)).toBe(
-			'Available now — updated 12 min ago'
-		);
+	it('keeps the availability pill clear of stale update times', () => {
+		expect(availabilityPillLabel()).toBe('Available now');
 	});
 
-	it('falls back when setAt is missing', () => {
-		expect(availabilityPillLabel(null, now)).toBe('Available now');
+	it('falls back when the availability end time is missing', () => {
+		expect(availabilityPillLabel(null)).toBe('Available now');
+	});
+
+	it('shows the local availability end time without exposing the last update time', () => {
+		expect(availabilityPillLabel('2026-09-04T23:53:00.000Z')).toBe('Available now · until 01:53');
+		expect(availabilityPillLabel('invalid')).toBe('Available now');
 	});
 });

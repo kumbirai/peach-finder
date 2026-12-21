@@ -1,8 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import { registerAndPublishProvider } from './provider-session';
 import { registerAndVerifySeeker } from './seeker-session';
+import { openThreadWithProvider } from './messaging-ui';
 import {
 	SEED_CORE_PRIMARY_PROFILE_ID,
 	SEED_DUAL_ROLE_EMAIL,
@@ -58,13 +59,7 @@ test.describe('US-ACC-05 delete my account', () => {
 
 		await registerAndVerifySeeker(page, request, email, password, 'Seeker Delete E2E');
 
-		const composeRes = await page.request.post('/api/messaging/threads', {
-			data: {
-				providerProfileId: SEED_DUAL_ROLE_PROFILE_ID,
-				body: messageBody
-			}
-		});
-		expect(composeRes.ok()).toBe(true);
+		await openThreadWithProvider(page, SEED_DUAL_ROLE_PROFILE_ID, messageBody);
 
 		await page.goto('/profile?deleteConfirm=1');
 		const deleteRes = await page.request.delete('/api/identity/account', {
@@ -135,9 +130,7 @@ test.describe('US-ACC-05 delete my account', () => {
 		const afterProfile = await request.get(`/api/provider/profile/${profileId}`);
 		expect(afterProfile.status()).toBe(404);
 
-		const seedProfile = await request.get(
-			`/api/provider/profile/${SEED_CORE_PRIMARY_PROFILE_ID}`
-		);
+		const seedProfile = await request.get(`/api/provider/profile/${SEED_CORE_PRIMARY_PROFILE_ID}`);
 		expect(seedProfile.ok()).toBe(true);
 	});
 });

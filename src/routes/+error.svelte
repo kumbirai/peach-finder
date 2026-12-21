@@ -12,9 +12,6 @@
 	const browseAreas = $derived(
 		(page.data.browseAreas ?? []) as Array<{ slug: string; name: string }>
 	);
-	const messagesHref = $derived(
-		signedIn ? '/messages' : '/sign-in?returnTo=%2Fmessages&flow=sign-in'
-	);
 	const adminPath = $derived(
 		page.url.pathname === '/admin' || page.url.pathname.startsWith('/admin/')
 	);
@@ -22,7 +19,7 @@
 </script>
 
 <svelte:head>
-	<title>{copy.title} · Peach Finder</title>
+	<title>{copy.title} — Peach Finder</title>
 </svelte:head>
 
 {#if adminPath}
@@ -50,13 +47,17 @@
 		<p class="body">{copy.body}</p>
 		<div class="actions">
 			<Button href="/" variant="primary">Search therapists</Button>
-			<a class="text-link" href={messagesHref}>Go to messages</a>
+			{#if signedIn}
+				<a class="text-link" href="/messages">Go to messages</a>
+			{:else}
+				<a class="text-link" href="/sign-in">Sign in</a>
+			{/if}
 		</div>
 		{#if browseAreas.length > 0}
 			<nav class="area-recovery" aria-label="Popular areas">
 				<p class="label">Browse by area</p>
 				<ul class="area-recovery__list">
-					{#each browseAreas.slice(0, 6) as area (area.slug)}
+					{#each browseAreas as area (area.slug)}
 						<li>
 							<a class="text-link" href={areaLandingPath(area.slug)}>{area.name}</a>
 						</li>

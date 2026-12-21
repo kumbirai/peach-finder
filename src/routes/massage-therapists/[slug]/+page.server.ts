@@ -54,9 +54,7 @@ export async function load({ params, url, locals, setHeaders, cookies, parent })
 		(params) => {
 			params.delete('area');
 			params.delete('near');
-			const state = readDiscoverySearchParams(
-				new URL(`https://pf.local/?${params.toString()}`)
-			);
+			const state = readDiscoverySearchParams(new URL(`https://pf.local/?${params.toString()}`));
 			return areaLandingSearchHref(slug, state);
 		}
 	);

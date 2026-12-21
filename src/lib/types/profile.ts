@@ -17,7 +17,11 @@ export type PublicProfile = {
 	rating: { average: number; count: number } | { state: 'new' };
 	responseTime: string | null;
 	onlineStatus: string | null;
-	availability: { state: 'available' | 'not_available'; setAt: string | null };
+	availability: {
+		state: 'available' | 'not_available';
+		setAt: string | null;
+		expiresAt?: string | null;
+	};
 	phone?: string;
 	/** Who can see the phone number when it is present on this view. */
 	phoneVisibleTo?: 'all_visitors' | 'signed_in_seekers';

@@ -1,50 +1,30 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
-import {
-	SEED_ADMIN_EMAIL,
-	SEED_ADMIN_PASSWORD,
-	SEED_CORE_PRIMARY_PROFILE_ID
-} from '../../scripts/seed-core';
+import { SEED_CORE_PRIMARY_PROFILE_ID } from '../../scripts/seed-core';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import { restorePrimaryListing } from './restore-primary-listing';
+import { signInAdminViaLoginForm, unpublishProviderViaModerationPanel } from './admin-session';
 
 const PLATFORM_CONFIG_TARGET_ID = '00000000-0000-7000-8000-000000000000';
-
-async function signInAdmin(request: import('@playwright/test').APIRequestContext) {
-	const login = await request.post('/admin/api/identity/login', {
-		data: { email: SEED_ADMIN_EMAIL, password: SEED_ADMIN_PASSWORD }
-	});
-	expect(login.ok()).toBeTruthy();
-	const loginBody = (await login.json()) as { data: { devTotpCode?: string } };
-	const totp = await request.post('/admin/api/identity/login/totp', {
-		data: { totpCode: loginBody.data.devTotpCode }
-	});
-	expect(totp.ok(), await totp.text()).toBeTruthy();
-}
 
 test.describe('US-ADMIN-07 everything I do is on the record', () => {
 	test('TC-ADMIN-07a: admin actions appear in the audit viewer with full fields', async ({
 		page,
-		request,
 		browser
 	}) => {
 		test.setTimeout(90_000);
 		await restorePrimaryListing(browser);
 
 		try {
-			await signInAdmin(request);
-
-			const unpublish = await request.post('/admin/api/trust/moderation/unpublish', {
-				data: {
-					providerProfileId: SEED_CORE_PRIMARY_PROFILE_ID,
-					reason: 'Live-stack audit trail verification.'
-				}
+			await signInAdminViaLoginForm(page);
+			await unpublishProviderViaModerationPanel(page, {
+				providerProfileId: SEED_CORE_PRIMARY_PROFILE_ID,
+				reason: 'Live-stack audit trail verification.'
 			});
-			expect(unpublish.ok(), await unpublish.text()).toBeTruthy();
-			const effect = await request.post('/api/dev/moderation-effect-dispatch');
+			const effect = await page.request.post('/api/dev/moderation-effect-dispatch');
 			expect(effect.ok(), await effect.text()).toBeTruthy();
 
-			const apiAudit = await request.get(
+			const apiAudit = await page.request.get(
 				`/admin/api/audit?targetType=provider_profile&targetId=${SEED_CORE_PRIMARY_PROFILE_ID}`
 			);
 			expect(apiAudit.ok(), await apiAudit.text()).toBeTruthy();
@@ -66,8 +46,6 @@ test.describe('US-ADMIN-07 everything I do is on the record', () => {
 			expect(entry!.targetId).toBe(SEED_CORE_PRIMARY_PROFILE_ID);
 			expect(entry!.occurredAt).toBeTruthy();
 
-			const storage = await request.storageState();
-			await page.context().addCookies(storage.cookies);
 			await page.goto(
 				`/admin/audit?targetType=provider_profile&targetId=${SEED_CORE_PRIMARY_PROFILE_ID}`
 			);
@@ -86,10 +64,10 @@ test.describe('US-ADMIN-07 everything I do is on the record', () => {
 		}
 	});
 
-	test('TC-ADMIN-07b: no API path can modify audit entries', async ({ request }) => {
-		await signInAdmin(request);
+	test('TC-ADMIN-07b: no API path can modify audit entries', async ({ page }) => {
+		await signInAdminViaLoginForm(page);
 
-		const list = await request.get(
+		const list = await page.request.get(
 			`/admin/api/audit?targetType=provider_profile&targetId=${SEED_CORE_PRIMARY_PROFILE_ID}`
 		);
 		expect(list.ok()).toBeTruthy();
@@ -97,54 +75,54 @@ test.describe('US-ADMIN-07 everything I do is on the record', () => {
 		const entryId = body.data[0]?.id;
 		expect(entryId).toBeTruthy();
 
-		const patch = await request.patch(`/admin/api/audit?id=${entryId}`, {
+		const patch = await page.request.patch(`/admin/api/audit?id=${entryId}`, {
 			data: { reason: 'tampered' }
 		});
 		expect(patch.status()).toBe(405);
 
-		const del = await request.delete(`/admin/api/audit?id=${entryId}`);
+		const del = await page.request.delete(`/admin/api/audit?id=${entryId}`);
 		expect(del.status()).toBe(405);
 	});
 
-	test('invalid audit cursor returns validation error', async ({ request }) => {
-		await signInAdmin(request);
+	test('invalid audit cursor returns validation error', async ({ page }) => {
+		await signInAdminViaLoginForm(page);
 
-		const response = await request.get(
+		const response = await page.request.get(
 			`/admin/api/audit?targetType=provider_profile&targetId=${SEED_CORE_PRIMARY_PROFILE_ID}&cursor=not-a-valid-cursor`
 		);
 		expect(response.status()).toBe(422);
 	});
 
 	test('a well-formed cursor with a non-UUID id is rejected, not a server error', async ({
-		request
+		page
 	}) => {
-		await signInAdmin(request);
+		await signInAdminViaLoginForm(page);
 		const cursor = Buffer.from(
 			JSON.stringify({ occurredAt: '2026-09-06T12:00:00.000Z', id: 'x' }),
 			'utf8'
 		).toString('base64url');
 
-		const target = await request.get(
+		const target = await page.request.get(
 			`/admin/api/audit?targetType=provider_profile&targetId=${SEED_CORE_PRIMARY_PROFILE_ID}&cursor=${cursor}`
 		);
 		expect(target.status()).toBe(422);
-		const recent = await request.get(`/admin/api/audit/recent?cursor=${cursor}`);
+		const recent = await page.request.get(`/admin/api/audit/recent?cursor=${cursor}`);
 		expect(recent.status()).toBe(422);
 	});
 
 	test('target filters combine with action and date filters on the page and the CSV', async ({
-		page,
-		request
+		page
 	}) => {
-		await signInAdmin(request);
-		const update = await request.put(
-			'/admin/api/platform/config/listing-billing.trial_period_days',
-			{ data: { value: 21 } }
-		);
-		expect(update.ok(), await update.text()).toBeTruthy();
+		await signInAdminViaLoginForm(page, { returnTo: '/admin/config' });
+		const trialField = page
+			.getByTestId('config-field-listing-billing.trial_period_days')
+			.getByRole('textbox');
+		await trialField.fill('21');
+		await page.getByRole('button', { name: 'Save changes' }).click();
+		await expect(page.getByTestId('config-save-success')).toContainText('Saved', {
+			timeout: 15_000
+		});
 
-		const storage = await request.storageState();
-		await page.context().addCookies(storage.cookies);
 		await page.goto(`/admin/audit?targetId=${PLATFORM_CONFIG_TARGET_ID}&action=config.change`);
 		const rows = page.getByTestId('audit-log-entry');
 		await expect(rows.first()).toBeVisible();
@@ -152,7 +130,7 @@ test.describe('US-ADMIN-07 everything I do is on the record', () => {
 			await expect(cell).toHaveAttribute('title', PLATFORM_CONFIG_TARGET_ID);
 		}
 
-		const csv = await request.get(
+		const csv = await page.request.get(
 			`/admin/api/audit/export?targetType=platform_config&targetId=${PLATFORM_CONFIG_TARGET_ID}&action=moderation.unpublish`
 		);
 		expect(csv.ok(), await csv.text()).toBeTruthy();
@@ -162,21 +140,19 @@ test.describe('US-ADMIN-07 everything I do is on the record', () => {
 		await expect(page.getByText('Enter a valid start date.')).toBeVisible();
 	});
 
-	test('load older entries keeps the first page visible', async ({ page, request }) => {
-		await signInAdmin(request);
-
+	test('load older entries keeps the first page visible', async ({ page }) => {
+		await signInAdminViaLoginForm(page, { returnTo: '/admin/config' });
+		const trialField = page
+			.getByTestId('config-field-listing-billing.trial_period_days')
+			.getByRole('textbox');
 		for (const days of [17, 19]) {
-			const update = await request.put(
-				'/admin/api/platform/config/listing-billing.trial_period_days',
-				{
-					data: { value: days }
-				}
-			);
-			expect(update.ok(), await update.text()).toBeTruthy();
+			await trialField.fill(String(days));
+			await page.getByRole('button', { name: 'Save changes' }).click();
+			await expect(page.getByTestId('config-save-success')).toContainText('Saved', {
+				timeout: 15_000
+			});
 		}
 
-		const storage = await request.storageState();
-		await page.context().addCookies(storage.cookies);
 		await page.goto(
 			`/admin/audit?targetType=platform_config&targetId=${PLATFORM_CONFIG_TARGET_ID}&limit=1`
 		);
@@ -191,10 +167,10 @@ test.describe('US-ADMIN-07 everything I do is on the record', () => {
 		await expect(page.locator(`[data-audit-id="${firstEntryId}"]`)).toBeVisible();
 	});
 
-	test('audit log page has no critical or serious axe violations', async ({ page, request }) => {
-		await signInAdmin(request);
-		const storage = await request.storageState();
-		await page.context().addCookies(storage.cookies);
+	test('audit log page has no critical or serious axe violations', async ({ page }) => {
+		await signInAdminViaLoginForm(page, {
+			returnTo: `/admin/audit?targetType=provider_profile&targetId=${SEED_CORE_PRIMARY_PROFILE_ID}`
+		});
 
 		await page.goto(
 			`/admin/audit?targetType=provider_profile&targetId=${SEED_CORE_PRIMARY_PROFILE_ID}`

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import { selectRegistrationArea } from './provider-session';
 import {
@@ -18,7 +18,10 @@ test.describe('Release UX audit remediations (Dec 2026)', () => {
 		await expect(page.getByRole('link', { name: 'Clear search' })).toBeVisible();
 	});
 
-	test('PF-01: proximity available count stays within the nearby total', async ({ page, request }) => {
+	test('PF-01: proximity available count stays within the nearby total', async ({
+		page,
+		request
+	}) => {
 		await assertPrimaryListingLive(request);
 		const response = await request.get('/api/discovery/search?area=sea-point&limit=50');
 		expect(response.ok()).toBeTruthy();
@@ -59,7 +62,9 @@ test.describe('Release UX audit remediations (Dec 2026)', () => {
 		await expect(page.locator('#phone')).toHaveAttribute('aria-invalid', 'true');
 	});
 
-	test('PF-11: invalid reset link uses error heading and hides the password form', async ({ page }) => {
+	test('PF-11: invalid reset link uses error heading and hides the password form', async ({
+		page
+	}) => {
 		await page.goto('/reset-password?token=00000000-0000-4000-8000-000000000000');
 		await expect(
 			page.getByRole('heading', { name: 'This reset link is no longer usable' })
@@ -68,21 +73,27 @@ test.describe('Release UX audit remediations (Dec 2026)', () => {
 		await expect(page.locator('input[name="newPassword"]')).toHaveCount(0);
 	});
 
-	test('PF-02: Jordan seeded review matches the public profile rating summary', async ({ page }) => {
+	test('PF-02: Jordan seeded review matches the public profile rating summary', async ({
+		page
+	}) => {
 		await page.goto(`/provider/${SEED_DUAL_ROLE_PROFILE_ID}`);
 		await expect(page.getByTestId('profile-rating')).not.toContainText('No reviews yet');
 		await expect(page.getByTestId('profile-reviews')).toBeVisible();
 		await expect(page.getByTestId('profile-review-item').first()).toBeVisible();
 	});
 
-	test('PF-12: provider preview labels management separately from the listing', async ({ page }) => {
+	test('PF-12: provider preview labels management separately from the listing', async ({
+		page
+	}) => {
 		await page.goto('/sign-in?returnTo=/provider/profile/preview&flow=sign-in');
 		await page.locator('form[data-form-ready="true"]').waitFor();
 		await page.getByLabel('Email').fill(SEED_DUAL_ROLE_EMAIL);
 		await page.getByLabel('Password').fill(SEED_DUAL_ROLE_PASSWORD);
 		await page.locator('form button[type="submit"]').click();
 		await expect(page).toHaveURL('/provider/profile/preview');
-		await expect(page.getByRole('heading', { name: 'Provider controls', exact: true })).toBeVisible();
+		await expect(
+			page.getByRole('heading', { name: 'Provider controls', exact: true })
+		).toBeVisible();
 	});
 
 	test('PF-09: expired billing links share the same recovery treatment', async ({ page }) => {
@@ -98,16 +109,14 @@ test.describe('Release UX audit remediations (Dec 2026)', () => {
 			'/provider/billing/payment-method/complete'
 		]) {
 			await page.goto(path);
-			await expect(
-				page.getByRole('heading', { name: 'Payment setup interrupted' })
-			).toBeVisible();
+			await expect(page.getByRole('heading', { name: 'Payment setup interrupted' })).toBeVisible();
 			await expect(page.getByText('No charge was made')).toBeVisible();
 			await expect(page.getByRole('link', { name: 'Back to billing' })).toBeVisible();
 			await expect(page.getByRole('link', { name: 'Restart payment setup' })).toBeVisible();
 		}
 	});
 
-	test('PF-05: dual-role inbox switch links client and practice inboxes', async ({ page }) => {
+	test('PF-05: dual-role inbox switch keeps both inboxes on Messages', async ({ page }) => {
 		await page.goto('/sign-in?returnTo=/messages&flow=sign-in');
 		await page.locator('form[data-form-ready="true"]').waitFor();
 		await page.getByLabel('Email').fill(SEED_DUAL_ROLE_EMAIL);
@@ -115,13 +124,13 @@ test.describe('Release UX audit remediations (Dec 2026)', () => {
 		await page.locator('form button[type="submit"]').click();
 		await expect(page).toHaveURL('/messages');
 
+		await expect(page.getByTestId('inbox-switch-practice')).toHaveAttribute('aria-current', 'page');
+		await expect(page.getByRole('heading', { name: /^Practice messages/ })).toBeVisible();
+		await page.getByTestId('inbox-switch-client').click();
+		await expect(page).toHaveURL('/messages?inbox=client');
 		await expect(page.getByTestId('inbox-switch-client')).toHaveAttribute('aria-current', 'page');
 		await page.getByTestId('inbox-switch-practice').click();
-		await expect(page).toHaveURL(/\/provider\/dashboard#inbox-heading/);
+		await expect(page).toHaveURL('/messages?inbox=practice');
 		await expect(page.getByTestId('inbox-switch-practice')).toHaveAttribute('aria-current', 'page');
-
-		await page.getByTestId('inbox-switch-client').click();
-		await expect(page).toHaveURL('/messages');
-		await expect(page.getByTestId('inbox-switch-client')).toHaveAttribute('aria-current', 'page');
 	});
 });

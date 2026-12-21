@@ -1,7 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { SEED_DUAL_ROLE_EMAIL, SEED_DUAL_ROLE_PASSWORD } from '../../scripts/seed-core';
 import { assertPrimaryListingLive } from './live-backend-assert';
+import { signInAdminViaLoginForm } from './admin-session';
 
 /** Sets the listing price in rands through the single settings form, confirming the price change. */
 async function saveListingPrice(page: import('@playwright/test').Page, cents: number) {
@@ -12,40 +13,10 @@ async function saveListingPrice(page: import('@playwright/test').Page, cents: nu
 	await expect(page.getByTestId('config-save-success')).toContainText('Saved 1 setting');
 }
 
-const ADMIN_EMAIL = 'admin@example.com';
-const ADMIN_PASSWORD = 'adminpass123';
-
-async function signInAdmin(
-	page: import('@playwright/test').Page,
-	request: import('@playwright/test').APIRequestContext
-) {
-	const login = await request.post('/admin/api/identity/login', {
-		data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
-	});
-	expect(login.ok()).toBeTruthy();
-	const loginBody = (await login.json()) as { data: { devTotpCode?: string } };
-	expect(loginBody.data.devTotpCode).toBeTruthy();
-
-	const totp = await request.post('/admin/api/identity/login/totp', {
-		data: { totpCode: loginBody.data.devTotpCode }
-	});
-	expect(totp.ok(), await totp.text()).toBeTruthy();
-
-	const storage = await request.storageState();
-	await page.context().addCookies(storage.cookies);
-}
-
 test.describe('US-ADMIN-06 tune platform without deploy', () => {
-	test('TC-ADMIN-06a: config API change is live without restart', async ({ request }) => {
-		const login = await request.post('/admin/api/identity/login', {
-			data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
-		});
-		expect(login.ok()).toBeTruthy();
-		const loginBody = (await login.json()) as { data: { devTotpCode?: string } };
-		const totp = await request.post('/admin/api/identity/login/totp', {
-			data: { totpCode: loginBody.data.devTotpCode }
-		});
-		expect(totp.ok()).toBeTruthy();
+	test('TC-ADMIN-06a: config API change is live without restart', async ({ page }) => {
+		await signInAdminViaLoginForm(page);
+		const request = page.request;
 
 		const before = await request.get('/admin/api/platform/config');
 		expect(before.ok()).toBeTruthy();
@@ -81,11 +52,11 @@ test.describe('US-ADMIN-06 tune platform without deploy', () => {
 
 	test('TC-ADMIN-06a: config save from console is used by billing without restart', async ({
 		page,
-		request,
 		browser
 	}) => {
 		test.setTimeout(90_000);
-		await signInAdmin(page, request);
+		await signInAdminViaLoginForm(page);
+		const request = page.request;
 
 		const before = await request.get('/admin/api/platform/config');
 		expect(before.ok()).toBeTruthy();
@@ -137,10 +108,10 @@ test.describe('US-ADMIN-06 tune platform without deploy', () => {
 	});
 
 	test('TC-ADMIN-06a: 5-minute TTL backstop refreshes a stale in-process cache', async ({
-		page,
-		request
+		page
 	}) => {
-		await signInAdmin(page, request);
+		await signInAdminViaLoginForm(page);
+		const request = page.request;
 		const before = await request.get('/admin/api/platform/config');
 		const beforeBody = (await before.json()) as {
 			data: Array<{ key: string; value: number }>;
@@ -174,25 +145,17 @@ test.describe('US-ADMIN-06 tune platform without deploy', () => {
 		await saveListingPrice(page, current);
 	});
 
-	test('TC-ADMIN-06b: cross-key validation rejects reminder lead >= expiry', async ({
-		request
-	}) => {
-		const login = await request.post('/admin/api/identity/login', {
-			data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
-		});
-		const loginBody = (await login.json()) as { data: { devTotpCode?: string } };
-		await request.post('/admin/api/identity/login/totp', {
-			data: { totpCode: loginBody.data.devTotpCode }
-		});
+	test('TC-ADMIN-06b: cross-key validation rejects reminder lead >= expiry', async ({ page }) => {
+		await signInAdminViaLoginForm(page);
 
-		const config = await request.get('/admin/api/platform/config');
+		const config = await page.request.get('/admin/api/platform/config');
 		const body = (await config.json()) as {
 			data: Array<{ key: string; value: number }>;
 		};
 		const expiry =
 			body.data.find((row) => row.key === 'provider-availability.expiry_minutes')?.value ?? 240;
 
-		const put = await request.put(
+		const put = await page.request.put(
 			'/admin/api/platform/config/provider-availability.reminder_lead_minutes',
 			{ data: { value: expiry } }
 		);
@@ -201,11 +164,8 @@ test.describe('US-ADMIN-06 tune platform without deploy', () => {
 		expect(errorBody.error.message.length).toBeGreaterThan(0);
 	});
 
-	test('platform config console keeps editable sections in a narrow viewport', async ({
-		page,
-		request
-	}) => {
-		await signInAdmin(page, request);
+	test('platform config console keeps editable sections in a narrow viewport', async ({ page }) => {
+		await signInAdminViaLoginForm(page);
 		await page.setViewportSize({ width: 320, height: 844 });
 		await page.goto('/admin/config');
 		await expect(page.getByTestId('admin-platform-config')).toBeVisible();
@@ -227,11 +187,8 @@ test.describe('US-ADMIN-06 tune platform without deploy', () => {
 		await expect(page.getByTestId('lexicon-list')).toBeVisible();
 	});
 
-	test('has no critical or serious axe violations on platform config', async ({
-		page,
-		request
-	}) => {
-		await signInAdmin(page, request);
+	test('has no critical or serious axe violations on platform config', async ({ page }) => {
+		await signInAdminViaLoginForm(page);
 		await page.goto('/admin/config');
 		await assertPrimaryListingLive(page.request);
 		const results = await new AxeBuilder({ page }).analyze();

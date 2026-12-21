@@ -15,6 +15,7 @@
 		chartAnnotationMarkerSymbol,
 		demandTagOwnership,
 		demandTagOwnershipLabel,
+		hasEnoughTrendActivity,
 		sparklineMarkerX,
 		sparklineValueFromTrendLabel
 	} from '$lib/provider-analytics-display';
@@ -134,39 +135,45 @@
 		>
 			{tile.metric.priorPeriodComparison.changeLabel}
 		</p>
-		<svg
-			class="sparkline"
-			width={SPARKLINE_WIDTH}
-			height={SPARKLINE_HEIGHT}
-			viewBox={`0 0 ${SPARKLINE_WIDTH} ${SPARKLINE_HEIGHT}`}
-			fill="none"
-			role="img"
-			aria-label={tile.chartLabel}
-			data-testid={`analytics-${tile.key}-chart`}
-		>
-			<path
-				d={sparklineD(tile.metric)}
-				stroke={tile.stroke}
-				stroke-width="2"
+		{#if hasEnoughTrendActivity(tile.metric.trend)}
+			<svg
+				class="sparkline"
+				width={SPARKLINE_WIDTH}
+				height={SPARKLINE_HEIGHT}
+				viewBox={`0 0 ${SPARKLINE_WIDTH} ${SPARKLINE_HEIGHT}`}
 				fill="none"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-			/>
-			{#each markersForMetric(tile.metric) as marker (`${tile.key}-${marker.date}-${marker.type}`)}
-				<g data-testid={`analytics-chart-marker-${marker.type}-${marker.date}`}>
-					<title>{marker.label} on {marker.date}</title>
-					<text
-						x={marker.x}
-						y={marker.y - 4}
-						text-anchor="middle"
-						font-size="8"
-						fill={chartAnnotationMarkerColor(marker.type)}
-					>
-						{chartAnnotationMarkerSymbol(marker.type)}
-					</text>
-				</g>
-			{/each}
-		</svg>
+				role="img"
+				aria-label={tile.chartLabel}
+				data-testid={`analytics-${tile.key}-chart`}
+			>
+				<path
+					d={sparklineD(tile.metric)}
+					stroke={tile.stroke}
+					stroke-width="2"
+					fill="none"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				/>
+				{#each markersForMetric(tile.metric) as marker (`${tile.key}-${marker.date}-${marker.type}`)}
+					<g data-testid={`analytics-chart-marker-${marker.type}-${marker.date}`}>
+						<title>{marker.label} on {marker.date}</title>
+						<text
+							x={marker.x}
+							y={marker.y - 4}
+							text-anchor="middle"
+							font-size="8"
+							fill={chartAnnotationMarkerColor(marker.type)}
+						>
+							{chartAnnotationMarkerSymbol(marker.type)}
+						</text>
+					</g>
+				{/each}
+			</svg>
+		{:else}
+			<p class="chart-empty label">
+				Trend appears after at least 7 days with enough activity to protect seeker privacy.
+			</p>
+		{/if}
 	</Card>
 {/snippet}
 
@@ -279,6 +286,13 @@
 							</span>
 							{#if service.ownership === 'offered_untagged'}
 								{@render addTagForm(service.tagId)}
+							{:else if service.ownership === 'missing'}
+								<a
+									class="text-link"
+									href={`/provider/onboarding?step=services&edit=1&tag=${encodeURIComponent(service.tagId)}`}
+								>
+									Add {service.tag} to a service →
+								</a>
 							{/if}
 						</div>
 						<span class="rank label">#{service.demandRank}</span>
@@ -290,6 +304,10 @@
 </section>
 
 <style>
+	.chart-empty {
+		margin: 0;
+		color: var(--color-stone);
+	}
 	.section {
 		display: grid;
 		gap: var(--space-md);

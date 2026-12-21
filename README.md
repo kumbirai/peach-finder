@@ -23,17 +23,19 @@ npm run dev
 
 The app serves at http://127.0.0.1:5173. Design-system primitives: http://127.0.0.1:5173/dev/components. Local mail (SMTP2GO stand-in): SMTP `127.0.0.1:1025`, MailHog UI http://127.0.0.1:8025.
 
-| Command                    | Purpose                                                   |
-| -------------------------- | --------------------------------------------------------- |
-| `npm run dev`              | Vite/SvelteKit dev server                                 |
-| `npm run worker`           | Outbox dispatcher + minute tick                           |
-| `npm run check`            | svelte-check + tsc                                        |
-| `npm run lint`             | Prettier + ESLint                                         |
-| `npm run test`             | Vitest unit tests                                         |
-| `npm run test:integration` | Testcontainers Postgres integration tests                 |
-| `npm run test:e2e`         | Playwright against the live dev server (stack must be up) |
-| `npm run boundaries`       | dependency-cruiser module-boundary gate                   |
-| `npm run check:bundle`     | SR-PERF-05 ≤300KB compressed JS (after `npm run build`)   |
+For stakeholder demos, migrate a fresh local database and run `SEED_PACK=demo npm run db:seed`. This pack uses one portrait per provider, natural reviews, and no test conversation or report accounts. Keep `SEED_PACK=seed-core` for automated tests.
+
+| Command                    | Purpose                                                                           |
+| -------------------------- | --------------------------------------------------------------------------------- |
+| `npm run dev`              | Vite/SvelteKit dev server                                                         |
+| `npm run worker`           | Outbox dispatcher + minute tick                                                   |
+| `npm run check`            | svelte-check + tsc                                                                |
+| `npm run lint`             | Prettier + ESLint                                                                 |
+| `npm run test`             | Vitest unit tests                                                                 |
+| `npm run test:integration` | Testcontainers Postgres integration tests                                         |
+| `npm run test:e2e`         | Playwright live UI (browser + SvelteKit dev server; `docker compose up -d` first) |
+| `npm run boundaries`       | dependency-cruiser module-boundary gate                                           |
+| `npm run check:bundle`     | SR-PERF-05 ≤300KB compressed JS (after `npm run build`)                           |
 
 Default local DB credentials match the repo convention: `PGPASSWORD=secret psql -h localhost -p 5432 -U postgres -d peach_finder`. The application role is `peach_app` (see `.env.example`).
 
@@ -71,18 +73,18 @@ The design favors deterministic behavior, strong module boundaries, privacy by c
 
 The `documentation/` directory is the canonical source for product and technical decisions:
 
-| Path                                                     | Contents                                                                                                                                           | Status                                                                                                                                         |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `00-business-requirements/`                              | Product goals, V1 scope, constraints, and business requirements                                                                                    | Complete                                                                                                                                       |
-| `01-functional-requirements-specification/`              | Actors, modules, functional behavior, and traceability                                                                                             | Complete                                                                                                                                       |
-| `02-system-requirements-specification/`                  | Platform, data, security, performance, and operational requirements                                                                                | Complete                                                                                                                                       |
-| `03-user-stories/`                                       | Epics, stories, acceptance criteria, and process flows                                                                                             | Complete                                                                                                                                       |
-| `04-solution-architecture/`                              | High-level architecture and module-level clean-code rules                                                                                          | Complete                                                                                                                                       |
-| `05-low-level-design/`                                   | Shared contracts, schemas, APIs, state machines, algorithms, and module designs                                                                    | Complete                                                                                                                                       |
-| `06-ui-ux-design/`                                       | Design system, tokens, and interactive prototype                                                                                                   | Living — prototype plus known-gaps list                                                                                                        |
-| `07-test-artifacts/`                                     | Test strategy, plan, story-level test cases, traceability matrix, and Playwright E2E designs                                                       | Written — strategy, plan, cases, traceability, and 11 live-stack-seeded Playwright designs; executable specs come later at implementation time |
-| `08-development-deliverable-documents/`                  | Per-story implementation blueprints (DDDs) bridging design to code, plus build-wave sequencing and the frontend design-system implementation guide | Written — 76 per-story DDDs across 14 epics, an index, and two foundation docs; documentation only, no application code                        |
-| `09-deployment-operational-documents/`                     | Deployment assets, provisioning, and operational runbooks                                                                                          | Started — [`production-deploy-checklist.md`](documentation/09-deployment-operational-documents/production-deploy-checklist.md)                 |
+| Path                                        | Contents                                                                                                                                           | Status                                                                                                                                         |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `00-business-requirements/`                 | Product goals, V1 scope, constraints, and business requirements                                                                                    | Complete                                                                                                                                       |
+| `01-functional-requirements-specification/` | Actors, modules, functional behavior, and traceability                                                                                             | Complete                                                                                                                                       |
+| `02-system-requirements-specification/`     | Platform, data, security, performance, and operational requirements                                                                                | Complete                                                                                                                                       |
+| `03-user-stories/`                          | Epics, stories, acceptance criteria, and process flows                                                                                             | Complete                                                                                                                                       |
+| `04-solution-architecture/`                 | High-level architecture and module-level clean-code rules                                                                                          | Complete                                                                                                                                       |
+| `05-low-level-design/`                      | Shared contracts, schemas, APIs, state machines, algorithms, and module designs                                                                    | Complete                                                                                                                                       |
+| `06-ui-ux-design/`                          | Design system, tokens, and interactive prototype                                                                                                   | Living — prototype plus known-gaps list                                                                                                        |
+| `07-test-artifacts/`                        | Test strategy, plan, story-level test cases, traceability matrix, and Playwright E2E designs                                                       | Written — strategy, plan, cases, traceability, and 11 live-stack-seeded Playwright designs; executable specs come later at implementation time |
+| `08-development-deliverable-documents/`     | Per-story implementation blueprints (DDDs) bridging design to code, plus build-wave sequencing and the frontend design-system implementation guide | Written — 76 per-story DDDs across 14 epics, an index, and two foundation docs; documentation only, no application code                        |
+| `09-deployment-operational-documents/`      | Deployment assets, provisioning, and operational runbooks                                                                                          | Started — [`production-deploy-checklist.md`](documentation/09-deployment-operational-documents/production-deploy-checklist.md)                 |
 
 Start with these documents:
 

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import {
 	SEED_CORE_ZERO_REVIEW_DISPLAY_NAME,

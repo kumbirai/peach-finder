@@ -5,6 +5,7 @@
 	import { ONBOARDING_STEP_LABELS, type OnboardingStep } from '$lib/onboarding-steps';
 	import { viewportBand } from '$lib/journey-metrics';
 	import { goto, invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import { enhance } from '$app/forms';
 	import Button from '$lib/components/Button.svelte';
 	import Chip from '$lib/components/Chip.svelte';
@@ -105,6 +106,10 @@
 		if (activeStep === 'services') {
 			const service = data.selectedService;
 			const draft = form?.serviceDraft;
+			const suggestedTag =
+				!service && !draft
+					? data.serviceTags.find((tag) => tag.id === page.url.searchParams.get('tag'))
+					: undefined;
 			const next = nextServiceStepFields({
 				proposalOnly: !draft && Boolean(data.proposalFlash || form?.proposalMessage),
 				current: untrack(() => ({
@@ -114,14 +119,16 @@
 					tagIds: selectedTags
 				})),
 				loaded: {
-					name: draft?.name ?? service?.name ?? '',
+					name: draft?.name ?? service?.name ?? suggestedTag?.name ?? '',
 					durationMinutes: draft ? draftNumber(draft.duration) : (service?.durationMinutes ?? 60),
 					priceRands: draft
 						? draftNumber(draft.price)
 						: service
 							? service.priceCents / 100
 							: undefined,
-					tagIds: [...(draft?.tagIds ?? data.profile.selectedTagIds)]
+					tagIds: [
+						...(draft?.tagIds ?? (suggestedTag ? [suggestedTag.id] : data.profile.selectedTagIds))
+					]
 				},
 				tagChoiceSent: Boolean(draft),
 				matchedTagId: matchServiceTag(draft?.name ?? service?.name ?? '', {
@@ -217,7 +224,7 @@
 <svelte:window bind:innerWidth={viewportWidth} />
 
 <svelte:head>
-	<title>{heading} · Peach Finder</title>
+	<title>{heading} — Peach Finder</title>
 </svelte:head>
 
 <main class="page" data-form-ready={formReady ? 'true' : undefined}>

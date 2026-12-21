@@ -59,6 +59,9 @@
 						onchange={() => {
 							rating = value;
 						}}
+						onclick={() => {
+							rating = value;
+						}}
 					/>
 					<span class="star-display" aria-hidden="true">
 						{value <= (rating ?? 0) ? '★' : '☆'}

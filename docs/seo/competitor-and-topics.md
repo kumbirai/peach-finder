@@ -12,35 +12,35 @@
 
 ## Step 1 — Three direct competitors (South Africa)
 
-| Competitor | URL | How they win | Gap vs Peach Finder |
-|------------|-----|--------------|---------------------|
-| **MassageFind** | https://massagefind.co.za/ | Massage-only directory; city and modality hubs; WhatsApp contact; “verified” positioning | Weak real-time **available now**; not in-app messaging or availability-at-a-glance |
-| **massage.co.za** | https://massage.co.za/ | Large legacy directory (600+ listings); deep regional taxonomy | Dated UX; not availability-now or integrated trust/messaging |
-| **Fresha (SA massage)** | https://www.fresha.com/lp/en/bt/massages/in/south-africa | Scale, reviews, instant **calendar** booking, suburb SEO | Salon/spa mix; not massage-only indie; not message-first scheduling |
+| Competitor              | URL                                                      | How they win                                                                             | Gap vs Peach Finder                                                                |
+| ----------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| **MassageFind**         | https://massagefind.co.za/                               | Massage-only directory; city and modality hubs; WhatsApp contact; “verified” positioning | Weak real-time **available now**; not in-app messaging or availability-at-a-glance |
+| **massage.co.za**       | https://massage.co.za/                                   | Large legacy directory (600+ listings); deep regional taxonomy                           | Dated UX; not availability-now or integrated trust/messaging                       |
+| **Fresha (SA massage)** | https://www.fresha.com/lp/en/bt/massages/in/south-africa | Scale, reviews, instant **calendar** booking, suburb SEO                                 | Salon/spa mix; not massage-only indie; not message-first scheduling                |
 
 ### Also-rans (adjacent, different job)
 
-| Name | URL | Note |
-|------|-----|------|
-| Booksy ZA | https://booksy.com/en-za/ | Horizontal booking app; massage is one category |
-| Palettes | https://www.palettes.co.za/ | Multi-service beauty/wellness app; 100 km radius |
+| Name      | URL                         | Note                                             |
+| --------- | --------------------------- | ------------------------------------------------ |
+| Booksy ZA | https://booksy.com/en-za/   | Horizontal booking app; massage is one category  |
+| Palettes  | https://www.palettes.co.za/ | Multi-service beauty/wellness app; 100 km radius |
 
 ---
 
 ## Step 2 — Intent-mapped topics
 
-| Search / AI intent | User job | Competitor asset | Peach Finder angle | Surface (now / later) |
-|--------------------|----------|------------------|--------------------|------------------------|
-| Massage therapist near me (city/suburb) | Find someone close | MassageFind city pages; Fresha suburb LPs | Near-me + **area gazetteer** + availability filter | `/massage-therapists/{slug}` ([scope](./area-landing-routes-scope.md)); today `/?area={slug}&near=1` |
-| Available today / now | Same-day | Fresha live slots | **Available now** badge + filter | Home, profiles, area landings |
-| Deep tissue / sports / Thai (modality) | Match technique | MassageFind style hubs | Service tags + NL search | `/?q=…`; later `/massage/{modality}` (out of V1 area scope) |
-| Verified / safe therapist | Avoid scams | “Verified” labels; Fresha reviews | Verified ID + `/safety` + badges | `/safety`, profile JSON-LD |
-| Price / how much | Budget | “From R…” on listings | Price range on cards/profiles | Profiles; FAQ content |
-| Incall only | Clear location policy | Often ambiguous | **Incall-only** (explicit in terms/safety) | `/terms`, `/safety` |
-| Message to book | Low friction | WhatsApp on MassageFind | In-app messaging, no middleman calendar | Product flow + FAQ |
-| Sandton / Sea Point / etc. | Hyperlocal | massage.co.za regions | `platform_configuration.area` slugs | Area landing routes |
-| Best-rated therapist | Social proof | Fresha reviews | Ratings + reviews on profiles | Profiles (`aggregateRating` when stable) |
-| List my practice (supply) | Provider acquisition | Competitor “for professionals” | Onboarding | `/provider/register` (noindex); marketing LP later |
+| Search / AI intent                      | User job              | Competitor asset                          | Peach Finder angle                                 | Surface (now / later)                                                                                |
+| --------------------------------------- | --------------------- | ----------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Massage therapist near me (city/suburb) | Find someone close    | MassageFind city pages; Fresha suburb LPs | Near-me + **area gazetteer** + availability filter | `/massage-therapists/{slug}` ([scope](./area-landing-routes-scope.md)); today `/?area={slug}&near=1` |
+| Available today / now                   | Same-day              | Fresha live slots                         | **Available now** badge + filter                   | Home, profiles, area landings                                                                        |
+| Deep tissue / sports / Thai (modality)  | Match technique       | MassageFind style hubs                    | Service tags + NL search                           | `/?q=…`; later `/massage/{modality}` (out of V1 area scope)                                          |
+| Verified / safe therapist               | Avoid scams           | “Verified” labels; Fresha reviews         | Verified ID + `/safety` + badges                   | `/safety`, profile JSON-LD                                                                           |
+| Price / how much                        | Budget                | “From R…” on listings                     | Price range on cards/profiles                      | Profiles; FAQ content                                                                                |
+| Incall only                             | Clear location policy | Often ambiguous                           | **Incall-only** (explicit in terms/safety)         | `/terms`, `/safety`                                                                                  |
+| Message to book                         | Low friction          | WhatsApp on MassageFind                   | In-app messaging, no middleman calendar            | Product flow + FAQ                                                                                   |
+| Sandton / Sea Point / etc.              | Hyperlocal            | massage.co.za regions                     | `platform_configuration.area` slugs                | Area landing routes                                                                                  |
+| Best-rated therapist                    | Social proof          | Fresha reviews                            | Ratings + reviews on profiles                      | Profiles (`aggregateRating` when stable)                                                             |
+| List my practice (supply)               | Provider acquisition  | Competitor “for professionals”            | Onboarding                                         | `/provider/register` (noindex); marketing LP later                                                   |
 
 ---
 
@@ -76,13 +76,13 @@ Use for FAQ blocks, `/safety` expansions, area landing intro copy, and future gu
 
 ### Suggested URL mapping (content layer)
 
-| Question cluster | Primary URL |
-|------------------|-------------|
-| Near me / city | Area landings + `/` |
-| Safety / scams / verified | `/safety` |
-| How messaging & availability work | `/safety` or future `/how-it-works` |
-| Modality education | Future `/guides/massage-types` (post-V1) |
-| Provider signup | Future `/for-therapists` (public marketing) |
+| Question cluster                  | Primary URL                                 |
+| --------------------------------- | ------------------------------------------- |
+| Near me / city                    | Area landings + `/`                         |
+| Safety / scams / verified         | `/safety`                                   |
+| How messaging & availability work | `/safety` or future `/how-it-works`         |
+| Modality education                | Future `/guides/massage-types` (post-V1)    |
+| Provider signup                   | Future `/for-therapists` (public marketing) |
 
 ---
 

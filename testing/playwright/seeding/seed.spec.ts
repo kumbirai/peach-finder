@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../e2e-fixtures';
 import { writePersona } from './manifest';
 import { seedOnePersona } from './orchestrator';
 import { selectedPersonas } from './persona-matrix';

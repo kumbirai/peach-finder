@@ -4,11 +4,7 @@ import { sendTransactionalEmail } from '../../../shared/mailer';
 import { Err, Ok, type Result, type UseCaseError } from '../../../shared/result';
 
 const SupportContactSchema = z.object({
-	name: z
-		.string()
-		.trim()
-		.min(1, 'Enter your name.')
-		.max(80, 'Name must be at most 80 characters.'),
+	name: z.string().trim().min(1, 'Enter your name.').max(80, 'Name must be at most 80 characters.'),
 	email: z.string().trim().email('Enter a valid email address.'),
 	message: z
 		.string()

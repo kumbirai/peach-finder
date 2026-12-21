@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { SEED_DUAL_ROLE_EMAIL, SEED_DUAL_ROLE_PASSWORD } from '../../scripts/seed-core';
 import { assertPrimaryListingLive } from './live-backend-assert';
@@ -276,14 +276,14 @@ test.describe('US-ANLY-04 cause and effect on the chart (live stack)', () => {
 
 		expect(summaries).toEqual(
 			expect.arrayContaining([
-				{ type: 'went_available', label: 'Went available 5 times this week' }
+				{ type: 'went_available', label: 'Availability updated on 4 of the last 7 days' }
 			])
 		);
 		const featuredSummary = summaries.find((row) => row.type === 'featured');
 		expect(featuredSummary?.label).toMatch(/^Featured since /);
 
 		const doubleAvailabilityMarker = markers.find(
-			(row) => row.type === 'went_available' && row.label === 'Went available (2×)'
+			(row) => row.type === 'went_available' && row.label === 'Availability refreshed 2 times'
 		);
 		const featuredMarker = markers.find((row) => row.type === 'featured');
 		expect(doubleAvailabilityMarker).toBeTruthy();
@@ -295,7 +295,7 @@ test.describe('US-ANLY-04 cause and effect on the chart (live stack)', () => {
 
 		await expect(page.getByTestId('analytics-chart-annotations')).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByTestId('analytics-chart-summary-went_available')).toContainText(
-			'Went available 5 times this week'
+			'Availability updated on 4 of the last 7 days'
 		);
 		await expect(page.getByTestId('analytics-chart-summary-featured')).toContainText(
 			featuredSummary!.label

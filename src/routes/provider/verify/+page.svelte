@@ -70,8 +70,6 @@
 </svelte:head>
 
 <main class="page">
-	<a class="back-link" href="/provider/dashboard">Back to dashboard</a>
-
 	<h1 class="headline">Identity verification</h1>
 
 	{#if data.profile && data.verification}

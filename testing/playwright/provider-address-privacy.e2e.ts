@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import sharp from 'sharp';
 import { assertPrimaryListingLive } from './live-backend-assert';
@@ -100,20 +100,35 @@ test.describe('US-PRIV-02 my address is not in the system', () => {
 		const sourceMeta = await sharp(geotagged).metadata();
 		expect(sourceMeta.exif?.length).toBeGreaterThan(0);
 
-		const uploadRes = await page.request.post('/api/media/uploads', {
-			headers: { Origin: new URL(page.url()).origin },
-			multipart: {
-				file: { name: 'studio.jpg', mimeType: 'image/jpeg', buffer: geotagged },
-				scope: 'message_attachment'
-			}
+		await page.goto('/provider/profile/edit');
+		await page.getByRole('heading', { name: 'Photos' }).scrollIntoViewIfNeeded();
+		const meBefore = await page.request.get('/api/provider/me/profile');
+		expect(meBefore.ok()).toBeTruthy();
+		const beforeIds = new Set(
+			((await meBefore.json()) as { data: { photos: Array<{ photoId: string }> } }).data.photos.map(
+				(photo) => photo.photoId
+			)
+		);
+		await page.getByLabel('Upload profile photo').setInputFiles({
+			name: 'studio.jpg',
+			mimeType: 'image/jpeg',
+			buffer: geotagged
 		});
-		expect(
-			uploadRes.ok(),
-			`upload failed: ${uploadRes.status()} ${await uploadRes.text()}`
-		).toBeTruthy();
-		const uploadBody = (await uploadRes.json()) as { data: { photoId: string } };
+		await expect
+			.poll(async () => {
+				const meRes = await page.request.get('/api/provider/me/profile');
+				if (!meRes.ok()) return null;
+				const photos = ((await meRes.json()) as { data: { photos: Array<{ photoId: string }> } })
+					.data.photos;
+				return photos.find((photo) => !beforeIds.has(photo.photoId))?.photoId ?? null;
+			})
+			.toBeTruthy();
+		const meRes = await page.request.get('/api/provider/me/profile');
+		const meBody = (await meRes.json()) as { data: { photos: Array<{ photoId: string }> } };
+		const photoId = meBody.data.photos.find((photo) => !beforeIds.has(photo.photoId))?.photoId;
+		expect(photoId).toBeTruthy();
 
-		const statusRes = await page.request.get(`/api/media/uploads/${uploadBody.data.photoId}`);
+		const statusRes = await page.request.get(`/api/media/uploads/${photoId}`);
 		expect(statusRes.ok()).toBeTruthy();
 		const statusBody = (await statusRes.json()) as {
 			data: { status: string; variantUrls?: Record<string, string> };

@@ -33,7 +33,9 @@ describe('Apple OAuth for peach-finder.com', () => {
 		expect(url).toContain('https://appleid.apple.com/auth/authorize');
 		expect(url).toContain('response_mode=form_post');
 		expect(url).toContain('scope=name+email');
-		expect(url).toContain(`redirect_uri=${encodeURIComponent(appleRedirectUri(PRODUCTION_APP_ORIGIN))}`);
+		expect(url).toContain(
+			`redirect_uri=${encodeURIComponent(appleRedirectUri(PRODUCTION_APP_ORIGIN))}`
+		);
 		vi.unstubAllEnvs();
 	});
 
@@ -84,9 +86,9 @@ describe('Apple OAuth for peach-finder.com', () => {
 		const claims = parseAppleIdToken(`${header}.${body}.sig`);
 		expect(claims.sub).toBe('apple-subject');
 		expect(appleEmailVerified(claims)).toBe(true);
-		expect(appleDisplayName({ name: { firstName: 'Sam', lastName: 'Dlamini' } }, claims.email)).toBe(
-			'Sam Dlamini'
-		);
+		expect(
+			appleDisplayName({ name: { firstName: 'Sam', lastName: 'Dlamini' } }, claims.email)
+		).toBe('Sam Dlamini');
 		vi.unstubAllEnvs();
 	});
 });

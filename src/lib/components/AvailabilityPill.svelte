@@ -1,15 +1,9 @@
 <script lang="ts">
 	import { availabilityPillLabel } from '$lib/availability-recency';
 
-	let {
-		setAt = null,
-		now = new Date()
-	}: {
-		setAt?: string | null;
-		now?: Date;
-	} = $props();
+	let { expiresAt = null }: { expiresAt?: string | null } = $props();
 
-	const label = $derived(availabilityPillLabel(setAt, now));
+	const label = $derived(availabilityPillLabel(expiresAt));
 </script>
 
 <span class="pill" data-component="availability-pill">

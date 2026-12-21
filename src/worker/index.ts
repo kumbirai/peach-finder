@@ -5,6 +5,7 @@ import { getDb } from '../lib/server/db';
 import { bootApp, tickConfigRefresh } from '../lib/server/boot';
 import { deadLetter, markProcessed } from '../lib/server/shared/outbox';
 import { cleanupRateLimitBuckets } from '../lib/server/shared/rate-limit';
+import { pruneUnmatchedQueries } from '../lib/server/modules/discovery-search/infra/unmatched-queries';
 import { handleConfigChanged } from '../lib/server/modules/platform-configuration';
 import {
 	handleEmailVerified,
@@ -461,6 +462,7 @@ setInterval(() => {
 			await pingHealthcheck('HEALTHCHECK_ACCOUNT_ANONYMIZATION');
 			await runIdentityDocPurgeJob(db, now, correlationId);
 			await purgeDormantThreads(db, now);
+			await pruneUnmatchedQueries(db, now);
 		}
 	})().catch((error: unknown) => {
 		log('error', 'worker tick failed', {

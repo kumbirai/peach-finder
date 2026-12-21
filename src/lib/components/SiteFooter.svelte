@@ -25,7 +25,9 @@
 	data-footer-variant={variant}
 >
 	{#if variant === 'full'}
-		<a class="footer-brand" href="/" aria-label="Peach Finder home"><BrandMark width={146} alt="Peach Finder" /></a>
+		<a class="footer-brand" href="/" aria-label="Peach Finder home">
+			<BrandMark width={146} alt="Peach Finder" />
+		</a>
 	{/if}
 	{#if showBrowseAreas}
 		<nav

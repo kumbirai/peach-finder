@@ -1,5 +1,9 @@
 <script lang="ts">
-	import { AUDIT_ACTION_OPTIONS, auditActionLabel } from '$lib/admin/audit-action-label';
+	import {
+		AUDIT_ACTION_OPTIONS,
+		auditActionLabel,
+		auditReasonLabel
+	} from '$lib/admin/audit-action-label';
 	import { adminDocumentTitle } from '$lib/admin/admin-document-title';
 	import { formatAdminDateTime } from '$lib/admin/admin-datetime';
 	import AdminSelect from '$lib/components/AdminSelect.svelte';
@@ -46,6 +50,12 @@
 
 	function actionOptions() {
 		return [{ value: '', label: 'Any action' }, ...AUDIT_ACTION_OPTIONS];
+	}
+
+	function targetHref(type: string, id: string): string | null {
+		if (type === 'user') return `/admin/accounts?q=${encodeURIComponent(id)}`;
+		if (type === 'provider_profile') return `/provider/${encodeURIComponent(id)}`;
+		return null;
 	}
 
 	async function loadOlder(): Promise<void> {
@@ -142,7 +152,11 @@
 	{#if entries.length === 0}
 		<p class="body admin-empty">No audit entries match this view.</p>
 	{:else}
-		<div class="table-wrap" tabindex="0" role="region" aria-label="Audit log table — scroll for target and reason">
+		<div
+			class="table-wrap"
+			role="region"
+			aria-label="Audit log table — scroll for target and reason"
+		>
 			<table class="audit-table">
 				<caption class="visually-hidden">Audit entries</caption>
 				<thead>
@@ -167,8 +181,19 @@
 								{auditActionLabel(entry.action)}
 								<span class="visually-hidden">{entry.action}</span>
 							</td>
-							<td title={entry.targetId}>{entry.targetType}</td>
-							<td data-testid="audit-reason">{entry.reason ?? '—'}</td>
+							<td title={entry.targetId}>
+								{#if targetHref(entry.targetType, entry.targetId)}
+									<a
+										href={targetHref(entry.targetType, entry.targetId) ?? undefined}
+										class="target-link"
+									>
+										{entry.targetType} · {entry.targetId.slice(0, 8)}
+									</a>
+								{:else}
+									{entry.targetType} · {entry.targetId.slice(0, 8)}
+								{/if}
+							</td>
+							<td data-testid="audit-reason">{auditReasonLabel(entry.reason)}</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -196,7 +221,7 @@
 							</div>
 							<div>
 								<dt>Reason</dt>
-								<dd data-testid="audit-reason">{entry.reason ?? '—'}</dd>
+								<dd data-testid="audit-reason">{auditReasonLabel(entry.reason)}</dd>
 							</div>
 						</dl>
 					</details>
@@ -246,9 +271,36 @@
 	.audit-filters {
 		margin-top: var(--space-md);
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: var(--space-sm);
-		align-items: end;
+		align-items: start;
+	}
+
+	.audit-filters :global(.field),
+	.audit-filters :global(.control),
+	.audit-filters :global(.input),
+	.audit-filters :global(.admin-select),
+	.audit-filters :global(select) {
+		min-width: 0;
+		width: 100%;
+	}
+
+	.audit-filters :global(.input),
+	.audit-filters :global(select) {
+		min-height: 48px;
+		box-sizing: border-box;
+	}
+
+	@media (max-width: 70rem) {
+		.audit-filters {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	@media (max-width: 40rem) {
+		.audit-filters {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 
 	.filter-actions {
@@ -256,6 +308,13 @@
 		flex-wrap: wrap;
 		gap: var(--space-sm);
 		align-items: center;
+		justify-content: flex-end;
+		grid-column: 1 / -1;
+	}
+
+	.target-link {
+		color: var(--color-pine);
+		font-weight: 600;
 	}
 
 	.export-link {
@@ -273,7 +332,8 @@
 		-webkit-overflow-scrolling: touch;
 		background:
 			linear-gradient(90deg, var(--color-paper) 30%, transparent) left center / 12px 100% no-repeat,
-			linear-gradient(270deg, var(--color-paper) 30%, transparent) right center / 12px 100% no-repeat;
+			linear-gradient(270deg, var(--color-paper) 30%, transparent) right center / 12px 100%
+				no-repeat;
 	}
 	.audit-mobile-list {
 		display: none;

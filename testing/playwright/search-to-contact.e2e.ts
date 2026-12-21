@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import {
@@ -14,6 +14,7 @@ import {
 	SEED_MSG01_BLOCKED_SEEKER_PASSWORD
 } from '../../scripts/seed-blocking-constants';
 import { registerAndVerifySeeker, signInSeeker } from './seeker-session';
+import { openThreadWithProvider, sendMessageInThread } from './messaging-ui';
 
 const DRAFT = 'Hi, are you available this afternoon?';
 
@@ -49,7 +50,9 @@ test.describe('E2E-1 search to contact', () => {
 		expect(homepageRes?.ok()).toBeTruthy();
 		const homepageHtml = await homepageRes!.text();
 		expect(homepageHtml).not.toContain(SEED_CORE_PHONE_OFF_NUMBER);
-		await expect(anonPage.getByText(SEED_CORE_PHONE_OFF_DISPLAY_NAME)).toBeVisible();
+		await expect(
+			anonPage.getByRole('link', { name: SEED_CORE_PHONE_OFF_DISPLAY_NAME, exact: true })
+		).toBeVisible();
 
 		const phoneOnApi = await anonPage.request.get(
 			`/api/provider/profile/${SEED_CORE_PRIMARY_PROFILE_ID}`
@@ -358,8 +361,13 @@ test.describe('E2E-1 search to contact', () => {
 		await page.goto('/');
 		await expect(page.getByRole('heading', { level: 2, name: /\d+ available now/i })).toBeVisible();
 
-		const card = page.locator(`a[href="/provider/${SEED_CORE_PRIMARY_PROFILE_ID}"]`).first();
-		await expect(card).toBeVisible();
+		// Primary can sit below the first page of “available now” cards when many synthetic listings rank higher.
+		const card = page
+			.locator('article.card')
+			.filter({ hasText: 'Amara T.' })
+			.locator(`a[href="/provider/${SEED_CORE_PRIMARY_PROFILE_ID}"]`)
+			.first();
+		await expect(card).toBeVisible({ timeout: 15_000 });
 		await card.click();
 		await expect(page).toHaveURL(new RegExp(`/provider/${SEED_CORE_PRIMARY_PROFILE_ID}`));
 		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -439,6 +447,7 @@ test.describe('E2E-1 search to contact', () => {
 	test('TC-MSG-01a: re-tapping Message reopens the same thread with history', async ({
 		browser
 	}) => {
+		test.setTimeout(180_000);
 		const context = await browser.newContext();
 		const page = await context.newPage();
 		const email = `msg01a-${Date.now()}@example.com`;
@@ -447,39 +456,33 @@ test.describe('E2E-1 search to contact', () => {
 
 		await registerAndVerifySeeker(page, page.request, email, 'password123', 'Msg01a Seeker');
 
-		const firstSend = await page.request.post('/api/messaging/threads', {
-			data: { providerProfileId: SEED_CORE_PRIMARY_PROFILE_ID, body: firstMessage }
-		});
-		expect(firstSend.ok(), await firstSend.text()).toBeTruthy();
-		const firstBody = (await firstSend.json()) as {
-			data: { status: string; threadId?: string };
-		};
-		expect(firstBody.data.status).toBe('sent');
-		const threadId = firstBody.data.threadId;
-		expect(threadId).toMatch(/^[0-9a-f-]{36}$/);
+		const threadId = await openThreadWithProvider(page, SEED_CORE_PRIMARY_PROFILE_ID, firstMessage);
 
 		await page.goto(`/provider/${SEED_CORE_PRIMARY_PROFILE_ID}`);
-		await page
+		const messageLink = page
 			.getByRole('group', { name: 'Contact actions' })
-			.getByRole('link', { name: /^Message / })
-			.click();
-		await expect(page).toHaveURL(new RegExp(`/messages/${threadId}`));
+			.getByRole('link', { name: /^Message / });
+		await expect(messageLink).toBeVisible({ timeout: 15_000 });
+		await Promise.all([
+			page.waitForURL(new RegExp(`/messages/${threadId}`), { timeout: 30_000 }),
+			messageLink.click()
+		]);
 		const transcript = page.getByRole('log', { name: 'Conversation' });
 		await expect(transcript).toHaveAttribute('aria-relevant', 'additions');
 		await expect(
 			transcript.getByTestId('message-bubble-outbound').filter({ hasText: firstMessage })
 		).toBeVisible({ timeout: 15_000 });
-		const secondSend = await page.request.post(`/api/messaging/threads/${threadId}/messages`, {
-			data: { body: secondMessage }
-		});
-		expect(secondSend.ok(), await secondSend.text()).toBeTruthy();
+		await sendMessageInThread(page, secondMessage);
 		await expect
-			.poll(async () => {
-				const listed = await page.request.get(`/api/messaging/threads/${threadId}/messages`);
-				if (!listed.ok()) return false;
-				const body = (await listed.json()) as { data: Array<{ body: string }> };
-				return body.data.some((m) => m.body === secondMessage);
-			})
+			.poll(
+				async () => {
+					const listed = await page.request.get(`/api/messaging/threads/${threadId}/messages`);
+					if (!listed.ok()) return false;
+					const body = (await listed.json()) as { data: Array<{ body: string }> };
+					return body.data.some((m) => m.body === secondMessage);
+				},
+				{ timeout: 60_000 }
+			)
 			.toBe(true);
 		await page.goto(`/messages/${threadId}`);
 		await expect(
@@ -535,7 +538,13 @@ test.describe('E2E-1 search to contact', () => {
 		await context.close();
 	});
 
-	test('TC-MSG-01c: blocked seeker cannot see Message or open compose URL', async ({ browser }) => {
+	test('TC-MSG-01c: blocked seeker cannot see Message or open compose URL', async ({
+		browser,
+		request
+	}) => {
+		const reseed = await request.post('/api/dev/reseed-blocking');
+		expect(reseed.ok(), await reseed.text()).toBeTruthy();
+
 		const context = await browser.newContext();
 		const page = await context.newPage();
 

@@ -1,9 +1,11 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import { expectDiscoveryResultsSummary } from './discovery-results-summary';
 import { registerAndPublishProvider } from './provider-session';
+import { setAvailabilityViaToggle } from './availability-ui';
 import { showMoreUntil } from './show-more-until';
+import { waitForAppReady } from './app-ready';
 import type { SearchCard } from '../../src/lib/types/discovery';
 
 async function registerDiscProvider(
@@ -47,13 +49,13 @@ test.describe('US-DISC-01 homepage available now', () => {
 		await expect(
 			page.getByRole('heading', { name: `${availableTotal} available now` })
 		).toBeVisible();
+		await waitForAppReady(page);
 		const cards = page.locator('article.card');
 		for (const [index, card] of available.entries()) {
-			await expect(cards.nth(index).locator('.title a')).toHaveAttribute(
-				'href',
-				`/provider/${card.providerProfileId}`
-			);
-			await expect(cards.nth(index).getByText(/Available now — updated/i)).toBeVisible();
+			const titleLink = cards.nth(index).locator('.title a');
+			await showMoreUntil(page, titleLink);
+			await expect(titleLink).toHaveAttribute('href', `/provider/${card.providerProfileId}`);
+			await expect(cards.nth(index).getByText('Available now')).toBeVisible();
 		}
 	});
 
@@ -78,21 +80,16 @@ test.describe('US-DISC-01 homepage available now', () => {
 		await expect(page.getByTestId('empty-search-state')).toHaveCount(0);
 	});
 
-	test('TC-DISC-01c: recency phrasing on available cards and freshness after set', async ({
+	test('TC-DISC-01c: available cards have a clear current-status label', async ({
 		page,
 		browser
 	}) => {
 		await page.goto('/');
-		await expect(
-			page
-				.locator('article.card')
-				.first()
-				.getByText(/Available now — updated/i)
-		).toBeVisible();
+		await expect(page.locator('article.card').first().getByText('Available now')).toBeVisible();
 
 		const { profileId, displayName } = await registerDiscProvider(page, page.request);
-		const setRes = await page.request.post('/api/availability/status');
-		expect(setRes.ok(), await setRes.text()).toBeTruthy();
+		await page.goto('/provider/dashboard');
+		await setAvailabilityViaToggle(page, true);
 
 		const anonContext = await browser.newContext();
 		const anonPage = await anonContext.newPage();
@@ -101,7 +98,7 @@ test.describe('US-DISC-01 homepage available now', () => {
 			.locator('article.card')
 			.filter({ has: anonPage.locator(`a[href="/provider/${profileId}"]`) });
 		await expect(card).toBeVisible({ timeout: 15_000 });
-		await expect(card.getByText(/Available now — updated just now/i)).toBeVisible({
+		await expect(card.getByText('Available now')).toBeVisible({
 			timeout: 15_000
 		});
 		await expect(anonPage.locator('article.card').first()).toContainText(displayName);

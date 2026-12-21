@@ -34,12 +34,7 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
 	const verifier = newPkceVerifier();
 	const challenge = pkceChallenge(verifier);
 
-	setOAuthFlowCookies(
-		cookies,
-		{ state, returnTo, action, providerProfileId },
-		verifier,
-		secure
-	);
+	setOAuthFlowCookies(cookies, { state, returnTo, action, providerProfileId }, verifier, secure);
 
 	const authUrl = buildAppleAuthUrl({
 		state,

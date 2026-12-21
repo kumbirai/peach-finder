@@ -1,4 +1,4 @@
-import { and, eq, gte } from 'drizzle-orm';
+import { and, eq, gte, isNull, or } from 'drizzle-orm';
 import type { Database } from '../../../db';
 import type { UserId } from '../../../shared/ids';
 import { sessions } from './schema';
@@ -11,7 +11,13 @@ export async function hasSignedInSince(
 	const rows = await db
 		.select({ id: sessions.id })
 		.from(sessions)
-		.where(and(eq(sessions.userId, userId), gte(sessions.lastSeenAt, since)))
+		.where(
+			and(
+				eq(sessions.userId, userId),
+				isNull(sessions.revokedAt),
+				or(gte(sessions.lastSeenAt, since), gte(sessions.createdAt, since))
+			)
+		)
 		.limit(1);
 	return rows.length > 0;
 }

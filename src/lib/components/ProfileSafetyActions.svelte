@@ -25,7 +25,9 @@
 			<a class="text-link safety-link" href={reportHref}>
 				<BrandIcon name="report" size={17} />Report
 			</a>
-			<a class="text-link safety-link" href={blockHref}>Block</a>
+			<a class="text-link safety-link safety-link--danger" href={blockHref}>
+				<BrandIcon name="close" size={17} />Block
+			</a>
 		</div>
 	</Disclosure>
 </div>
@@ -39,15 +41,18 @@
 		padding: 0 var(--space-lg) var(--space-md);
 	}
 	.safety-links {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-md);
+		display: grid;
+		justify-items: start;
+		gap: var(--space-xs);
 	}
 	.safety-link {
 		display: inline-flex;
 		gap: var(--space-xs);
 		align-items: center;
 		min-height: 44px;
+	}
+	.safety-link--danger {
+		color: var(--color-error);
 	}
 	.profile-actions :global(.btn) {
 		font-size: 0.875rem;

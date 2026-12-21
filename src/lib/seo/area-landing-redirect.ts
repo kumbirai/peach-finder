@@ -14,8 +14,7 @@ export function homeAreaDiscoveryRedirect(url: URL): string | null {
 	const state = readDiscoverySearchParams(url);
 	const cursor = url.searchParams.get('cursor');
 	const limitRaw = url.searchParams.get('limit');
-	const limit =
-		limitRaw == null || limitRaw.trim() === '' ? null : Number.parseInt(limitRaw, 10);
+	const limit = limitRaw == null || limitRaw.trim() === '' ? null : Number.parseInt(limitRaw, 10);
 
 	return areaLandingSearchHref(
 		area,

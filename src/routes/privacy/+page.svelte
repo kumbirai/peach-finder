@@ -112,9 +112,9 @@
 		<h2 id="privacy-contact-heading" class="title">Contact us</h2>
 		<p class="body copy">
 			Questions about this policy or your personal information:
-			<a class="text-link" href={CONTACT_PAGE_PATH} data-testid="privacy-contact-link"
-				>use our contact form</a
-			>.
+			<a class="text-link" href={CONTACT_PAGE_PATH} data-testid="privacy-contact-link">
+				use our contact form
+			</a>.
 		</p>
 	</section>
 </main>

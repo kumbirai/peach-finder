@@ -20,12 +20,7 @@ export const actions: Actions = {
 		const limited =
 			process.env.ALLOW_DEV_HELPERS === '1'
 				? { ok: true as const, value: undefined }
-				: await consumeRateLimit(
-						db,
-						bucketSpec('support_contact'),
-						`ip:${clientIp(request)}`,
-						now
-					);
+				: await consumeRateLimit(db, bucketSpec('support_contact'), `ip:${clientIp(request)}`, now);
 		if (!limited.ok) {
 			return fail(429, { message: rateLimitMessage(limited.error) });
 		}

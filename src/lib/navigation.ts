@@ -33,7 +33,14 @@ function config(
 	current: NavSection | null,
 	options: Partial<Omit<NavigationConfig, 'current'>> = {}
 ): NavigationConfig {
-	return { current, chrome: 'app', backHref: null, hideTabs: false, footerVariant: 'full', ...options };
+	return {
+		current,
+		chrome: 'app',
+		backHref: null,
+		hideTabs: false,
+		footerVariant: 'full',
+		...options
+	};
 }
 
 export function navigationFor(pathname: string): NavigationConfig {

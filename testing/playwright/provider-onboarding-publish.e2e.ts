@@ -1,42 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
-import sharp from 'sharp';
 import { assertPrimaryListingLive, assertSearchContainsProfile } from './live-backend-assert';
-import { registerVerifiedProvider } from './provider-session';
-
-async function uploadTestPhoto(page: import('@playwright/test').Page) {
-	const stamp = Date.now();
-	const buffer = await sharp({
-		create: {
-			width: 64 + (stamp % 20),
-			height: 64 + (stamp % 17),
-			channels: 3,
-			background: { r: stamp % 200, g: (stamp >> 3) % 200, b: (stamp >> 5) % 200 }
-		}
-	})
-		.jpeg()
-		.toBuffer();
-
-	const uploadRes = await page.request.post('/api/media/uploads', {
-		headers: { Origin: new URL(page.url()).origin },
-		multipart: {
-			file: { name: 'profile.jpg', mimeType: 'image/jpeg', buffer },
-			scope: 'profile_photo'
-		}
-	});
-	expect(uploadRes.ok()).toBeTruthy();
-	const uploadBody = (await uploadRes.json()) as { data: { photoId: string } };
-
-	const attachRes = await page.request.post('/api/provider/profile/photos', {
-		data: { photoId: uploadBody.data.photoId },
-		headers: { 'Content-Type': 'application/json' }
-	});
-	expect(attachRes.ok()).toBeTruthy();
-
-	await page.goto('/provider/onboarding?step=photos');
-	await expect(page.getByTestId('gallery-thumb')).toHaveCount(1, { timeout: 20_000 });
-	await expect(page.getByRole('link', { name: 'Continue' })).toBeVisible({ timeout: 10_000 });
-}
+import { registerVerifiedProvider, uploadSingleSyntheticPhotoViaUi } from './provider-session';
 
 async function registerFreshProvider(
 	page: import('@playwright/test').Page,
@@ -64,7 +29,7 @@ async function waitForOnboardingForm(page: import('@playwright/test').Page) {
 
 async function completeOnboardingEssentials(page: import('@playwright/test').Page) {
 	await waitForOnboardingForm(page);
-	await uploadTestPhoto(page);
+	await uploadSingleSyntheticPhotoViaUi(page);
 	await page.getByRole('link', { name: 'Continue' }).click();
 	await expect(page.getByRole('heading', { name: 'Write your introduction' })).toBeVisible({
 		timeout: 15_000
@@ -114,7 +79,7 @@ test.describe('US-PONB-04 provider onboarding publish', () => {
 		request,
 		browser
 	}) => {
-		const { email, password, registeredAt } = await registerFreshProvider(page, request);
+		const { registeredAt } = await registerFreshProvider(page, request);
 		const intro = await completeOnboardingEssentials(page);
 
 		await expect(page.getByText(/pending review|approval queue|under review/i)).toHaveCount(0);

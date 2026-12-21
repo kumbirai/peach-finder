@@ -135,8 +135,8 @@
 		font-size: var(--font-label-size);
 		font-weight: var(--font-label-weight);
 		letter-spacing: var(--font-label-letter-spacing);
-		border-radius: var(--radius-pill);
-		padding: 4px 10px;
+		border-radius: var(--radius-sm);
+		padding: 4px 7px;
 		position: relative;
 	}
 	.badge-wrap {
@@ -164,15 +164,13 @@
 		outline: 2px solid var(--color-peach-deep);
 		outline-offset: 2px;
 	}
-	/* One badge, two tones: verification is filled, activity is outlined (M-01). */
 	.badge-verified {
-		background: var(--color-ink);
-		color: var(--color-paper);
+		background: var(--color-blush);
+		color: var(--color-ink);
 	}
 	.badge-active-week {
-		background: transparent;
+		background: var(--color-cream);
 		color: var(--color-stone);
-		box-shadow: inset 0 0 0 1px var(--color-stone);
 	}
 	.badge-available {
 		color: var(--color-pine);

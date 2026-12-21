@@ -19,9 +19,7 @@
 
 	let showAllPrompts = $state(false);
 
-	const visiblePrompts = $derived(
-		showAllPrompts ? prompts : prompts.slice(0, VISIBLE_COUNT)
-	);
+	const visiblePrompts = $derived(showAllPrompts ? prompts : prompts.slice(0, VISIBLE_COUNT));
 	const hiddenCount = $derived(Math.max(0, prompts.length - VISIBLE_COUNT));
 
 	function selectPrompt(prompt: QuickStartPrompt): void {

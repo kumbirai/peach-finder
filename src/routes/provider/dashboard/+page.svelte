@@ -1,16 +1,14 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
 	import Card from '$lib/components/Card.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import AvailabilityToggle from '$lib/components/provider/AvailabilityToggle.svelte';
-	import AvailabilityRenewalBanner from '$lib/components/provider/AvailabilityRenewalBanner.svelte';
 	import ActiveThisWeekTransparency from '$lib/components/provider/ActiveThisWeekTransparency.svelte';
 	import ListingBillingStatus from '$lib/components/provider/ListingBillingStatus.svelte';
 	import TrialEndingBanner from '$lib/components/provider/TrialEndingBanner.svelte';
 	import VerificationStatusBanner from '$lib/components/provider/VerificationStatusBanner.svelte';
-	import MessagingInboxSwitch from '$lib/components/MessagingInboxSwitch.svelte';
 	import ThreadListItem from '$lib/components/ThreadListItem.svelte';
-	import { page } from '$app/state';
 	import ProviderAnalyticsSection from '$lib/components/provider/ProviderAnalyticsSection.svelte';
 	import type { ProviderDashboardView } from '$lib/server/modules/provider-analytics';
 	import type { VerificationOwnerStatus } from '$lib/server/modules/trust-and-safety/domain/verification-status';
@@ -27,10 +25,10 @@
 				threadId: string;
 				counterpartName: string;
 				lastMessagePreview: string;
+				lastMessageFromViewer: boolean;
 				lastActivityAt: string;
 				unreadCount: number;
 			}>;
-			analytics: ProviderDashboardView | null;
 			rangeDays: 7 | 30 | 90;
 			availability: {
 				state: 'not_available' | 'available' | 'expiry_warned';
@@ -74,6 +72,29 @@
 		};
 		form?: { message?: string; issues?: Array<{ path: string; message: string }> };
 	} = $props();
+
+	let analytics = $state<ProviderDashboardView | null>(null);
+	let analyticsStatus = $state<'loading' | 'ready' | 'error'>('loading');
+	$effect(() => {
+		if (!data.profile) return;
+		const controller = new AbortController();
+		analytics = null;
+		analyticsStatus = 'loading';
+		void fetch(`/api/analytics/dashboard?range=${data.rangeDays}`, { signal: controller.signal })
+			.then(async (response) => {
+				if (!response.ok) throw new Error('Could not load analytics');
+				return (await response.json()) as { data: ProviderDashboardView };
+			})
+			.then((payload) => {
+				if (controller.signal.aborted) return;
+				analytics = payload.data;
+				analyticsStatus = 'ready';
+			})
+			.catch(() => {
+				if (!controller.signal.aborted) analyticsStatus = 'error';
+			});
+		return () => controller.abort();
+	});
 
 	const paymentRequired = $derived(
 		data.billingState === 'grace' || data.billingState === 'unpublished'
@@ -123,22 +144,20 @@
 				{#if data.publishState === 'published'}
 					<section class="section" aria-labelledby="availability-heading">
 						<h2 id="availability-heading" class="visually-hidden">Your availability</h2>
-						{#if data.renewalPrompt}
-							<AvailabilityRenewalBanner expiresAt={data.renewalPrompt.expiresAt} />
-						{/if}
-						<AvailabilityToggle availability={data.availability} variant="hero" />
+						<AvailabilityToggle
+							availability={data.availability}
+							renewalDue={Boolean(data.renewalPrompt)}
+							variant="hero"
+						/>
 					</section>
 				{/if}
 
 				<section class="section" aria-labelledby="inbox-heading">
-					{#if page.data.capabilities?.isSeeker && page.data.capabilities?.isProvider}
-						<MessagingInboxSwitch
-							active="practice"
-							clientUnread={page.data.unreadCounts?.seekerMessages ?? 0}
-							practiceUnread={page.data.unreadCounts?.providerInbox ?? 0}
-						/>
-					{/if}
 					<h2 id="inbox-heading" class="title">Messages from seekers</h2>
+					<p class="body muted">
+						{data.inbox.length} conversations · {page.data.unreadCounts?.providerInbox ?? 0} unread messages
+					</p>
+					<a class="text-link" href="/messages">Open inbox →</a>
 					{#if data.inbox.length === 0}
 						<Card>
 							<p class="body muted">
@@ -152,6 +171,7 @@
 									threadId={thread.threadId}
 									counterpartName={thread.counterpartName}
 									lastMessagePreview={thread.lastMessagePreview}
+									lastMessageFromViewer={thread.lastMessageFromViewer}
 									lastActivityAt={thread.lastActivityAt}
 									unreadCount={thread.unreadCount}
 								/>
@@ -159,7 +179,7 @@
 						</ul>
 						{#if !showAllInbox && data.inbox.length > 3}
 							<Button variant="secondary" type="button" onclick={() => (showAllInbox = true)}>
-								View all messages ({data.inbox.length})
+								View all {data.inbox.length} conversations
 							</Button>
 						{/if}
 					{/if}
@@ -294,12 +314,16 @@
 			</aside>
 		</div>
 
-		{#if data.analytics}
+		{#if analyticsStatus === 'loading'}
+			<p class="body muted" role="status">Loading your reach…</p>
+		{:else if analyticsStatus === 'ready' && analytics}
 			<ProviderAnalyticsSection
-				analytics={data.analytics}
+				{analytics}
 				rangeDays={data.rangeDays}
 				untaggedServiceTagIds={data.untaggedServiceTagIds}
 			/>
+		{:else}
+			<p class="body muted" role="status">Your reach is temporarily unavailable.</p>
 		{/if}
 	{/if}
 </main>

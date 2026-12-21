@@ -4,6 +4,7 @@ import {
 	chartAnnotationMarkerSymbol,
 	demandTagOwnership,
 	demandTagOwnershipLabel,
+	hasEnoughTrendActivity,
 	sparklineMarkerX,
 	sparklineValueFromTrendLabel
 } from './provider-analytics-display';
@@ -12,6 +13,20 @@ describe('provider-analytics-display', () => {
 	it('maps privacy-floored trend labels to a non-zero sparkline band', () => {
 		expect(sparklineValueFromTrendLabel('< 5')).toBe(2);
 		expect(sparklineValueFromTrendLabel('12')).toBe(12);
+	});
+
+	it('shows a trend only after seven days have privacy-safe activity', () => {
+		expect(hasEnoughTrendActivity(Array.from({ length: 30 }, () => ({ value: '< 5' })))).toBe(
+			false
+		);
+		expect(
+			hasEnoughTrendActivity([
+				...Array.from({ length: 6 }, () => ({ value: '5' })),
+				{ value: '< 5' },
+				{ value: '12' }
+			])
+		).toBe(true);
+		expect(hasEnoughTrendActivity(Array.from({ length: 6 }, () => ({ value: '8' })))).toBe(false);
 	});
 
 	it('TC-ANLY-03a: exposes text ownership labels for demand tags', () => {

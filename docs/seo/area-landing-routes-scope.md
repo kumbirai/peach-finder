@@ -26,24 +26,24 @@ Ship **indexable, stable URLs** for “massage therapists in {area}” that:
 
 ## 2. URL design
 
-| Item | Choice |
-|------|--------|
-| Pattern | `/massage-therapists/[slug]` |
-| `slug` source | `platform_configuration.area.slug` where `is_active = true` |
-| Invalid / inactive slug | HTTP **404** (not redirect to home) |
-| Trailing slash | Follow site default (no trailing slash) |
+| Item                    | Choice                                                      |
+| ----------------------- | ----------------------------------------------------------- |
+| Pattern                 | `/massage-therapists/[slug]`                                |
+| `slug` source           | `platform_configuration.area.slug` where `is_active = true` |
+| Invalid / inactive slug | HTTP **404** (not redirect to home)                         |
+| Trailing slash          | Follow site default (no trailing slash)                     |
 
 **Examples (seed gazetteer today):**
 
-| Slug | Display name |
-|------|----------------|
+| Slug           | Display name |
+| -------------- | ------------ |
 | `johannesburg` | Johannesburg |
-| `sandton` | Sandton |
-| `rosebank` | Rosebank |
-| `pretoria` | Pretoria |
-| `cape-town` | Cape Town |
-| `sea-point` | Sea Point |
-| `durban` | Durban |
+| `sandton`      | Sandton      |
+| `rosebank`     | Rosebank     |
+| `pretoria`     | Pretoria     |
+| `cape-town`    | Cape Town    |
+| `sea-point`    | Sea Point    |
+| `durban`       | Durban       |
 
 Source: `ZA_AREAS` in `src/lib/server/modules/platform-configuration/index.ts` (also extended via admin gazetteer over time).
 
@@ -87,11 +87,11 @@ runSearch(db, {
 
 ### 3.3 Redirects (duplicate URL hygiene)
 
-| Request | Action |
-|---------|--------|
-| `GET /?area={slug}&near=1` only (no `q`, no filters, no `cursor`) | **301** → `/massage-therapists/{slug}` |
-| `GET /?area={slug}` without `near` | **301** → `/massage-therapists/{slug}` (landing implies near) |
-| `GET /?area={slug}` + other params (`q`, `verified`, …) | **200** on `/` for now, or **301** to `/massage-therapists/{slug}?…` in Phase 2 (pick one; recommend Phase 2 to avoid breaking bookmarked filtered home URLs) |
+| Request                                                           | Action                                                                                                                                                        |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /?area={slug}&near=1` only (no `q`, no filters, no `cursor`) | **301** → `/massage-therapists/{slug}`                                                                                                                        |
+| `GET /?area={slug}` without `near`                                | **301** → `/massage-therapists/{slug}` (landing implies near)                                                                                                 |
+| `GET /?area={slug}` + other params (`q`, `verified`, …)           | **200** on `/` for now, or **301** to `/massage-therapists/{slug}?…` in Phase 2 (pick one; recommend Phase 2 to avoid breaking bookmarked filtered home URLs) |
 
 Implement redirect in `src/routes/+page.server.ts` **before** search work (cheap guard on param set).
 
@@ -101,12 +101,12 @@ Implement redirect in `src/routes/+page.server.ts` **before** search work (cheap
 
 ### 4.1 Meta
 
-| Field | Template |
-|-------|----------|
-| `<title>` | `Massage therapists in {name} — Peach Finder` |
-| `meta description` | `Browse independent massage therapists in {name}. See who’s available now, compare profiles, and message directly.` |
-| `link rel=canonical` | `{PUBLIC_APP_ORIGIN}/massage-therapists/{slug}` (+ `?cursor=` when paginated) |
-| Open Graph | Same as provider/home patterns (`og:url`, `og:title`, `og:description`, `og:site_name`) |
+| Field                | Template                                                                                                            |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `<title>`            | `Massage therapists in {name} — Peach Finder`                                                                       |
+| `meta description`   | `Browse independent massage therapists in {name}. See who’s available now, compare profiles, and message directly.` |
+| `link rel=canonical` | `{PUBLIC_APP_ORIGIN}/massage-therapists/{slug}` (+ `?cursor=` when paginated)                                       |
+| Open Graph           | Same as provider/home patterns (`og:url`, `og:title`, `og:description`, `og:site_name`)                             |
 
 Reuse `data.seo.origin` from root layout; area load adds `area: { slug, name }`.
 
@@ -152,13 +152,13 @@ No change: area routes live under `Allow: /`.
 
 Align with existing boundaries:
 
-| Layer | Responsibility |
-|-------|----------------|
+| Layer                                                            | Responsibility                                                                                           |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | **Route** `src/routes/massage-therapists/[slug]/+page.server.ts` | Resolve slug via `getActiveAreaBySlug`; 404 if missing; call discovery search; optional redirect helpers |
-| **discovery-search** | No new ranking rules; optional thin `app/search-by-area.ts` wrapper over `runSearch` for tests |
-| **platform-configuration** | `getActiveAreaBySlug`, `listActiveSearchAreas` (already exported) |
-| **lib/seo** | `areaLandingPath(slug)`, title/description builders, JSON-LD builders |
-| **lib/components** | Shared discover UI extraction |
+| **discovery-search**                                             | No new ranking rules; optional thin `app/search-by-area.ts` wrapper over `runSearch` for tests           |
+| **platform-configuration**                                       | `getActiveAreaBySlug`, `listActiveSearchAreas` (already exported)                                        |
+| **lib/seo**                                                      | `areaLandingPath(slug)`, title/description builders, JSON-LD builders                                    |
+| **lib/components**                                               | Shared discover UI extraction                                                                            |
 
 No cross-schema SQL from routes except through module facades (existing pattern).
 
@@ -182,12 +182,12 @@ testing/playwright/area-landing.e2e.ts       — 200, H1, canonical link, one ca
 
 ## 6. Tests (required when implemented)
 
-| Layer | What |
-|-------|------|
-| Unit | Meta builders, JSON-LD, `areaLandingPath`, redirect param guard (pure functions) |
+| Layer       | What                                                                                                                          |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Unit        | Meta builders, JSON-LD, `areaLandingPath`, redirect param guard (pure functions)                                              |
 | Integration | `listAreaSlugsWithPublicListings` against seeded DB; sitemap contains `/massage-therapists/rosebank` when seed profiles exist |
-| Contract | Canonical + title in `+page.server.ts` / `+page.svelte` (mirror `provider-page-canonical.test.ts`) |
-| E2E | Playwright: visit `/massage-therapists/rosebank`, see seeded therapist, canonical tag points to same path |
+| Contract    | Canonical + title in `+page.server.ts` / `+page.svelte` (mirror `provider-page-canonical.test.ts`)                            |
+| E2E         | Playwright: visit `/massage-therapists/rosebank`, see seeded therapist, canonical tag points to same path                     |
 
 ---
 

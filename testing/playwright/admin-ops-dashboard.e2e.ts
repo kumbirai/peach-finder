@@ -1,28 +1,16 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
-import { SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD } from '../../scripts/seed-core';
 import { assertPrimaryListingLive } from './live-backend-assert';
-
-async function signInAdmin(request: import('@playwright/test').APIRequestContext) {
-	const login = await request.post('/admin/api/identity/login', {
-		data: { email: SEED_ADMIN_EMAIL, password: SEED_ADMIN_PASSWORD }
-	});
-	expect(login.ok()).toBeTruthy();
-	const loginBody = (await login.json()) as { data: { devTotpCode?: string } };
-	const totp = await request.post('/admin/api/identity/login/totp', {
-		data: { totpCode: loginBody.data.devTotpCode }
-	});
-	expect(totp.ok(), await totp.text()).toBeTruthy();
-}
+import { signInAdminViaLoginForm } from './admin-session';
 
 test.describe('US-ADMIN-08 see the scaling wall coming', () => {
-	test('TC-ADMIN-08a: ops dashboard reflects real queue state', async ({ page, request }) => {
-		await signInAdmin(request);
+	test('TC-ADMIN-08a: ops dashboard reflects real queue state', async ({ page }) => {
+		await signInAdminViaLoginForm(page);
 
 		const [identityRes, reportsRes, kpisRes] = await Promise.all([
-			request.get('/admin/api/trust/verification/queue'),
-			request.get('/admin/api/trust/reports/queue'),
-			request.get('/admin/api/ops/kpis?range=7d')
+			page.request.get('/admin/api/trust/verification/queue'),
+			page.request.get('/admin/api/trust/reports/queue'),
+			page.request.get('/admin/api/ops/kpis?range=7d')
 		]);
 		expect(identityRes.ok(), await identityRes.text()).toBeTruthy();
 		expect(reportsRes.ok(), await reportsRes.text()).toBeTruthy();
@@ -60,8 +48,6 @@ test.describe('US-ADMIN-08 see the scaling wall coming', () => {
 		expect(kpisBody.data.registrations.count).toBeGreaterThan(0);
 		expect(kpisBody.data.registrationRangeLabel).toBe('last 7 days');
 
-		const storage = await request.storageState();
-		await page.context().addCookies(storage.cookies);
 		await page.goto('/admin');
 
 		await expect(page.getByTestId('admin-ops-dashboard')).toBeVisible();
@@ -95,13 +81,8 @@ test.describe('US-ADMIN-08 see the scaling wall coming', () => {
 		expect(search.ok()).toBeTruthy();
 	});
 
-	test('has no critical or serious axe violations on the ops dashboard', async ({
-		page,
-		request
-	}) => {
-		await signInAdmin(request);
-		const storage = await request.storageState();
-		await page.context().addCookies(storage.cookies);
+	test('has no critical or serious axe violations on the ops dashboard', async ({ page }) => {
+		await signInAdminViaLoginForm(page);
 		await page.goto('/admin');
 		const kpis = await page.request.get('/admin/api/ops/kpis?range=7d');
 		expect(kpis.ok()).toBeTruthy();

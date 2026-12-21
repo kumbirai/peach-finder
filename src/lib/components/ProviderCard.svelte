@@ -1,6 +1,5 @@
 <script lang="ts">
 	import BrandMark from '$lib/components/BrandMark.svelte';
-	import BrandIcon from '$lib/components/BrandIcon.svelte';
 	import { formatRand } from '$lib/format-rand';
 	import AvailabilityPill from '$lib/components/AvailabilityPill.svelte';
 	import Badge from '$lib/components/Badge.svelte';
@@ -14,29 +13,22 @@
 	let { card }: { card: SearchCard } = $props();
 
 	let failedPhotoUrl = $state<string | null>(null);
-	let loadedPhotoUrl = $state<string | null>(null);
 	const photoUrl = $derived(
 		card.photoUrl?.endsWith('/placeholder-photo.svg') ? null : card.photoUrl
 	);
 
 	function trackPhoto(node: HTMLImageElement, url: string) {
-		function loaded() {
-			loadedPhotoUrl = url;
-		}
 		function failed() {
 			failedPhotoUrl = url;
 		}
 
-		node.addEventListener('load', loaded);
 		node.addEventListener('error', failed);
 		if (node.complete) {
-			if (node.naturalWidth > 0) loaded();
-			else failed();
+			if (node.naturalWidth === 0) failed();
 		}
 
 		return {
 			destroy() {
-				node.removeEventListener('load', loaded);
 				node.removeEventListener('error', failed);
 			}
 		};
@@ -81,18 +73,19 @@
 				{/if}
 			</a>
 			<div class="photo-scrim" aria-hidden="true"></div>
-			<div class="photo-identity" aria-hidden="true">
-				<p class="photo-name">{card.displayName}</p>
-				<p class="photo-meta">{distanceLabel}</p>
-			</div>
+
 			<div class="photo-badges">
 				{#if card.availability.state === 'available'}
 					<span class="photo-badge photo-badge--availability">
-						<AvailabilityPill setAt={card.availability.setAt} />
+						<AvailabilityPill expiresAt={card.availability.expiresAt ?? null} />
 					</span>
 				{/if}
 				{#if card.isFeatured}
-					<span class="sponsored label" data-testid="featured-label" title="Paid placement in search results">
+					<span
+						class="sponsored label"
+						data-testid="featured-label"
+						title="Paid placement in search results"
+					>
 						Sponsored
 					</span>
 				{/if}
@@ -105,6 +98,8 @@
 				{card.displayName}
 			</a>
 		</h3>
+	</div>
+	<div class="trust-row">
 		{#if card.badges.identityVerified}
 			<span class="title-verified" data-testid="card-verified-badge">
 				<Badge kind="verified" />
@@ -127,7 +122,7 @@
 	<p class="meta">
 		<span class="rating-line" aria-label={ratingLine}>
 			{#if rating}
-				<BrandIcon name="reviews" size={15} class="stars" />
+				<span class="stars" aria-hidden="true">★</span>
 			{/if}
 			{ratingLine}
 		</span>
@@ -212,6 +207,12 @@
 		font-size: 0.6875rem;
 		font-weight: 600;
 		letter-spacing: 0.02em;
+	}
+	.trust-row {
+		min-height: 28px;
+		display: flex;
+		align-items: start;
+		margin-bottom: var(--space-xs);
 	}
 	.title-verified {
 		max-inline-size: 100%;
@@ -325,35 +326,16 @@
 		max-width: 5rem;
 		opacity: 0.18;
 	}
-	.photo-identity {
-		display: none;
-	}
-	.photo-name {
-		margin: 0;
-		font-size: 1.0625rem;
-		font-weight: 700;
-		line-height: 1.25;
-		color: var(--color-paper);
-		text-shadow: 0 1px 8px color-mix(in srgb, var(--color-ink) 65%, transparent);
-	}
-	.photo-meta {
-		margin: 2px 0 0;
-		font-size: 0.8125rem;
-		color: color-mix(in srgb, var(--color-paper) 92%, transparent);
-	}
+
 	@media (max-width: 767px) {
 		.photo-wrap {
-			--card-photo-ratio: 16 / 9;
-			max-height: 10.5rem;
+			--card-photo-ratio: 4 / 3;
 		}
-		.photo-identity {
-			display: block;
-			position: absolute;
-			left: var(--space-sm);
-			right: var(--space-sm);
-			bottom: var(--space-sm);
-			z-index: 1;
-			pointer-events: none;
+		.photo-scrim {
+			display: none;
+		}
+		.portrait {
+			object-position: center 25%;
 		}
 	}
 </style>

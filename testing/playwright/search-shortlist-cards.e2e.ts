@@ -1,14 +1,16 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { SEED_VIEW_05_REVIEW_COUNT } from '../../scripts/seed-core';
 import { assertPrimaryListingLive } from './live-backend-assert';
+import { restorePrimaryListing } from './restore-primary-listing';
 
 const AMARA_NEAR_ROSEBANK = '/massage-therapists/rosebank?q=deep+tissue';
 
 test.describe('US-DISC-08 cards I can shortlist from', () => {
 	test.use({ viewport: { width: 360, height: 800 } });
 
-	test('TC-DISC-08a: result cards expose every shortlist field', async ({ page }) => {
+	test('TC-DISC-08a: result cards expose every shortlist field', async ({ page, browser }) => {
+		await restorePrimaryListing(browser);
 		await assertPrimaryListingLive(page.request);
 		await page.goto(AMARA_NEAR_ROSEBANK);
 		const amaraCard = page.locator('article.card').filter({ hasText: 'Amara T.' });
@@ -25,7 +27,7 @@ test.describe('US-DISC-08 cards I can shortlist from', () => {
 		).toBeVisible();
 		await expect(amaraCard.getByText(/From R650/)).toBeVisible();
 		await expect(amaraCard.getByTestId('card-languages')).toContainText('English');
-		await expect(amaraCard.getByText(/away|Rosebank/)).toBeVisible();
+		await expect(amaraCard.locator('.meta')).toContainText('Rosebank');
 		await expect(amaraCard.getByRole('link', { name: /Message Amara/i })).toBeVisible();
 	});
 

@@ -38,6 +38,9 @@ export async function load({ locals, url }) {
 	if (!profile) {
 		redirect(303, '/provider/register');
 	}
+	if (profile.publishState === 'published' && url.searchParams.get('edit') !== '1') {
+		redirect(303, '/provider/dashboard');
+	}
 
 	const [areas, languages, serviceTags] = await Promise.all([
 		listAreas(db),

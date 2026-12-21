@@ -1,42 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import { SEED_CORE_PRIMARY_PROFILE_ID } from '../../scripts/seed-core';
-
-async function fetchDevVerificationToken(
-	request: import('@playwright/test').APIRequestContext,
-	email: string
-): Promise<string> {
-	for (let attempt = 0; attempt < 20; attempt++) {
-		const tokenRes = await request.post('/api/dev/verification-token', { data: { email } });
-		if (tokenRes.ok()) {
-			const { data } = (await tokenRes.json()) as { data: { token: string } };
-			return data.token;
-		}
-		await new Promise((resolve) => setTimeout(resolve, 250));
-	}
-	throw new Error(`Dev verification token unavailable for ${email}`);
-}
-
-async function registerAndVerifySeeker(
-	page: import('@playwright/test').Page,
-	request: import('@playwright/test').APIRequestContext,
-	email: string,
-	password: string,
-	name: string
-) {
-	await page.goto('/sign-in?flow=sign-up&returnTo=/profile');
-	await page.locator('form[data-form-ready="true"]').waitFor();
-	await page.getByLabel('Your name').fill(name);
-	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password').fill(password);
-	await page.locator('input[name="acceptedTerms"]').check();
-	await page.getByRole('button', { name: 'Create account' }).click();
-	await expect(page).toHaveURL((url) => url.pathname === '/profile', { timeout: 15_000 });
-
-	const token = await fetchDevVerificationToken(request, email);
-	await page.goto(`/verify-email?token=${token}&returnTo=/profile`);
-	await page.getByRole('button', { name: 'Verify email' }).click();
-	await expect(page).toHaveURL((url) => url.pathname === '/profile', { timeout: 15_000 });
-}
+import { registerAndVerifySeeker } from './seeker-session';
+import { dispatchNotifications } from './notifications-dev';
+import { setNotificationPreferenceToggle } from './notifications-ui';
 
 test.describe('US-NOTIF-02 channel preferences (live stack)', () => {
 	test('TC-NOTIF-02a-live: non-essential opt-out honored via API and profile UI', async ({
@@ -45,18 +11,14 @@ test.describe('US-NOTIF-02 channel preferences (live stack)', () => {
 		const email = `e2e-notif-pref-${Date.now()}@example.com`;
 		await registerAndVerifySeeker(page, page.request, email, 'password123', 'Pref Seeker');
 
+		await page.goto('/profile');
 		const preferences = page.getByRole('region', { name: 'Notifications', exact: true });
 		await expect(preferences.getByRole('heading', { name: 'Notifications' })).toBeVisible();
 		await expect(preferences.getByTestId('notif-always-on')).toContainText(
 			"We'll always send account, safety and billing notices"
 		);
 
-		const disableInApp = await page.request.put('/api/notifications/preferences', {
-			data: {
-				updates: [{ category: 'new_message', channel: 'in_app', enabled: false }]
-			}
-		});
-		expect(disableInApp.ok()).toBeTruthy();
+		await setNotificationPreferenceToggle(page, 'new_message', 'in_app', false);
 
 		const prefsRes = await page.request.get('/api/notifications/preferences');
 		expect(prefsRes.ok()).toBeTruthy();
@@ -103,6 +65,7 @@ test.describe('US-NOTIF-02 channel preferences (live stack)', () => {
 			await expect(page.locator(`[data-testid^="notif-toggle-${providerOnly}-"]`)).toHaveCount(0);
 		}
 
+		// Contract: essential billing preferences cannot be disabled (no seeker UI toggle exists).
 		const rejectRes = await page.request.put('/api/notifications/preferences', {
 			data: {
 				updates: [{ category: 'billing_payment', channel: 'email', enabled: false }]
@@ -118,17 +81,7 @@ test.describe('US-NOTIF-02 channel preferences (live stack)', () => {
 		await registerAndVerifySeeker(page, page.request, email, 'password123', 'Dispatch Seeker');
 
 		await page.goto('/profile');
-		const inAppToggle = page.getByTestId('notif-toggle-new_message-in_app');
-		await expect(inAppToggle).toHaveAttribute('aria-checked', 'true');
-		const prefsSave = page.waitForResponse(
-			(res) =>
-				res.url().includes('/api/notifications/preferences') &&
-				res.request().method() === 'PUT' &&
-				res.ok()
-		);
-		await inAppToggle.click();
-		expect((await prefsSave).ok()).toBeTruthy();
-		await expect(inAppToggle).toHaveAttribute('aria-checked', 'false');
+		await setNotificationPreferenceToggle(page, 'new_message', 'in_app', false);
 
 		const prefsRes = await page.request.get('/api/notifications/preferences');
 		expect(prefsRes.ok()).toBeTruthy();
@@ -158,8 +111,7 @@ test.describe('US-NOTIF-02 channel preferences (live stack)', () => {
 		await expect
 			.poll(
 				async () => {
-					const dispatchRes = await page.request.post('/api/dev/notification-dispatch');
-					if (!dispatchRes.ok()) return false;
+					await dispatchNotifications(page.request);
 					const notifRes = await page.request.get('/api/notifications/in-app');
 					if (!notifRes.ok()) return false;
 					const notifBody = (await notifRes.json()) as {

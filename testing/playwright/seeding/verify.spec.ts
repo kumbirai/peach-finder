@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../e2e-fixtures';
 import { signInAdminViaLoginForm } from '../admin-session';
 import { signInSeeker } from '../seeker-session';
 import { assertSearchContainsProfile } from '../live-backend-assert';

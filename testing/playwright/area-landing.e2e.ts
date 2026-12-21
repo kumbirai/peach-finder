@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import { SEED_CORE_PRIMARY_PROFILE_ID } from '../../scripts/seed-core';
 import { assertPrimaryListingLive } from './live-backend-assert';
 
@@ -7,10 +7,14 @@ test.describe('area landing pages (SEO)', () => {
 		await assertPrimaryListingLive(request);
 
 		await page.goto('/massage-therapists/rosebank');
-		await expect(page.getByRole('heading', { level: 1 })).toContainText('Massage therapists in Rosebank');
+		await expect(page.getByRole('heading', { level: 1 })).toContainText(
+			'Massage therapists in Rosebank'
+		);
 
 		await expect(page.locator('.intro .lede')).toContainText('northern suburbs');
-		await expect(page.getByRole('heading', { level: 2, name: /Common questions about massage in Rosebank/i })).toBeVisible();
+		await expect(
+			page.getByRole('heading', { level: 2, name: /Common questions about massage in Rosebank/i })
+		).toBeVisible();
 
 		const canonical = page.locator('link[rel="canonical"]');
 		await expect(canonical).toHaveAttribute('href', /\/massage-therapists\/rosebank$/);
@@ -27,7 +31,10 @@ test.describe('area landing pages (SEO)', () => {
 		await expect(page).toHaveURL(/\/massage-therapists\/rosebank$/);
 	});
 
-	test('filtered homepage area query preserves filters on landing URL', async ({ page, request }) => {
+	test('filtered homepage area query preserves filters on landing URL', async ({
+		page,
+		request
+	}) => {
 		await assertPrimaryListingLive(request);
 
 		await page.goto('/?area=rosebank&verified=1');

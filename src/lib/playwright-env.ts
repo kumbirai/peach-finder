@@ -2,6 +2,18 @@ import { existsSync, readFileSync } from 'node:fs';
 
 const DEFAULT_E2E_PORT = 5173;
 
+/** Live UI E2E is the only supported Playwright mode (`E2E_LIVE=0` is refused). */
+export function isLiveUiE2eEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+	return env.E2E_LIVE !== '0';
+}
+
+export function liveUiE2eBlockedReason(env: NodeJS.ProcessEnv = process.env): string | null {
+	if (!isLiveUiE2eEnabled(env)) {
+		return 'Playwright requires a live UI (do not set E2E_LIVE=0)';
+	}
+	return null;
+}
+
 /** Load `.env` so the Playwright webServer subprocess gets DATABASE_URL when CI env is unset. */
 export function loadDotEnv(path = '.env'): Record<string, string> {
 	if (!existsSync(path)) return {};
@@ -53,6 +65,7 @@ export function e2eWebServerEnv(
 ): Record<string, string> {
 	return definedEnv({
 		...source,
+		E2E_LIVE: '1',
 		PUBLIC_APP_ORIGIN: baseURL,
 		ALLOW_DEV_HELPERS: '1',
 		PAYSTACK_SECRET_KEY: '',

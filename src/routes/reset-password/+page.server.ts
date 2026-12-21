@@ -29,8 +29,7 @@ export async function load({ url }) {
 	return {
 		token,
 		tokenState,
-		tokenMessage:
-			tokenState === 'ready' ? null : passwordResetTokenTerminalMessage(tokenState)
+		tokenMessage: tokenState === 'ready' ? null : passwordResetTokenTerminalMessage(tokenState)
 	};
 }
 

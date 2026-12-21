@@ -19,7 +19,7 @@
 <nav class="inbox-switch" aria-label="Message inbox">
 	<a
 		class="inbox-tab"
-		href="/messages"
+		href="/messages?inbox=client"
 		aria-current={active === 'client' ? 'page' : undefined}
 		data-testid="inbox-switch-client"
 	>
@@ -31,7 +31,7 @@
 	</a>
 	<a
 		class="inbox-tab"
-		href="/provider/dashboard#inbox-heading"
+		href="/messages?inbox=practice"
 		aria-current={active === 'practice' ? 'page' : undefined}
 		data-testid="inbox-switch-practice"
 	>

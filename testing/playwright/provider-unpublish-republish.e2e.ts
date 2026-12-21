@@ -1,41 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
-import sharp from 'sharp';
 import { assertPrimaryListingLive } from './live-backend-assert';
-
-async function uploadTestPhoto(page: import('@playwright/test').Page) {
-	const stamp = Date.now();
-	const buffer = await sharp({
-		create: {
-			width: 64 + (stamp % 20),
-			height: 64 + (stamp % 17),
-			channels: 3,
-			background: { r: stamp % 200, g: (stamp >> 3) % 200, b: (stamp >> 5) % 200 }
-		}
-	})
-		.jpeg()
-		.toBuffer();
-
-	const uploadRes = await page.request.post('/api/media/uploads', {
-		headers: { Origin: new URL(page.url()).origin },
-		multipart: {
-			file: { name: 'profile.jpg', mimeType: 'image/jpeg', buffer },
-			scope: 'profile_photo'
-		}
-	});
-	expect(uploadRes.ok()).toBeTruthy();
-	const uploadBody = (await uploadRes.json()) as { data: { photoId: string } };
-
-	const attachRes = await page.request.post('/api/provider/profile/photos', {
-		data: { photoId: uploadBody.data.photoId },
-		headers: { 'Content-Type': 'application/json' }
-	});
-	expect(attachRes.ok()).toBeTruthy();
-
-	await page.goto('/provider/onboarding?step=photos');
-	await expect(page.getByTestId('gallery-thumb')).toHaveCount(1, { timeout: 20_000 });
-	await expect(page.getByRole('link', { name: 'Continue' })).toBeVisible({ timeout: 10_000 });
-}
+import { selectRegistrationArea, uploadSingleSyntheticPhotoViaUi } from './provider-session';
 
 async function registerAndPublishProvider(
 	page: import('@playwright/test').Page,
@@ -51,7 +17,7 @@ async function registerAndPublishProvider(
 	await page.getByLabel('Your name').fill('Unpublish E2E');
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Mobile number').fill(phone);
-	await page.locator('#areaId').selectOption({ index: 1 });
+	await selectRegistrationArea(page);
 	await page.getByLabel('Password').fill(password);
 	await page.locator('input[name="acceptedTerms"]').check();
 	await page.getByRole('button', { name: 'Continue' }).click();
@@ -64,7 +30,7 @@ async function registerAndPublishProvider(
 	await page.getByRole('button', { name: 'Verify and continue' }).click();
 	await expect(page).toHaveURL(/\/provider\/onboarding/, { timeout: 15_000 });
 
-	await uploadTestPhoto(page);
+	await uploadSingleSyntheticPhotoViaUi(page);
 	await page.getByRole('link', { name: 'Continue' }).click();
 	// A catalog query such as "wellness therapist" fills the first search page with
 	// available seed profiles, so this not-yet-available listing never appears there.

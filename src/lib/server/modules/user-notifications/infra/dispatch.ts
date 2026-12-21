@@ -33,9 +33,9 @@ export async function recordNotification(
 	if (input.actorUserId && (await isNotifBlockedBetween(tx, input.actorUserId, input.userId))) {
 		return;
 	}
-	const channels = (await filterEnabledChannels(tx, input.userId, input.category, input.channels)).filter(
-		(channel) => channel !== 'push' || isBrowserPushDeliveryConfigured()
-	);
+	const channels = (
+		await filterEnabledChannels(tx, input.userId, input.category, input.channels)
+	).filter((channel) => channel !== 'push' || isBrowserPushDeliveryConfigured());
 	for (const channel of channels) {
 		await tx.execute(sql`SAVEPOINT notif_channel`);
 		try {

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { navigating } from '$app/state';
 	import { page } from '$app/state';
 	import favicon from '$lib/assets/favicon.svg';
 	import Navigation from '$lib/components/Navigation.svelte';
@@ -18,11 +19,22 @@
 	}: {
 		children: import('svelte').Snippet;
 		data: {
-			seo: { origin: string; siteName: string; description: string };
+			seo: { origin: string; siteName: string };
 			browseAreas: Array<{ slug: string; name: string }>;
 		};
 	} = $props();
 
+	let showProgress = $state(false);
+	$effect(() => {
+		if (!navigating.to) {
+			showProgress = false;
+			return;
+		}
+		const timer = setTimeout(() => {
+			showProgress = true;
+		}, 300);
+		return () => clearTimeout(timer);
+	});
 	const navigation = $derived.by(() => {
 		const base = navigationFor(page.url.pathname);
 		if (page.status >= 400 && base.chrome === 'app') {
@@ -61,6 +73,11 @@
 
 <JsonLd schema={siteJsonLdGraph(origin)} />
 
+{#if showProgress}<div
+		class="navigation-progress"
+		role="progressbar"
+		aria-label="Loading page"
+	></div>{/if}
 <div class="app-shell">
 	{#if navigation.chrome !== 'none'}
 		<Navigation config={navigation} />
@@ -69,12 +86,34 @@
 		<ProviderPracticeReminder />
 		{@render children()}
 	</div>
-	{#if navigation.chrome !== 'none'}
+	{#if navigation.chrome !== 'none' && navigation.chrome !== 'focus'}
 		<SiteFooter browseAreas={data.browseAreas} variant={navigation.footerVariant} />
 	{/if}
 </div>
 
 <style>
+	.navigation-progress {
+		position: fixed;
+		z-index: 1000;
+		inset: 0 0 auto;
+		height: 3px;
+		background: var(--color-mulberry);
+		animation: navigation-progress 1.2s ease-in-out infinite alternate;
+		transform-origin: left;
+	}
+	@keyframes navigation-progress {
+		from {
+			transform: scaleX(0.12);
+		}
+		to {
+			transform: scaleX(0.85);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.navigation-progress {
+			animation: none;
+		}
+	}
 	.app-shell {
 		min-height: 100dvh;
 		display: flex;
