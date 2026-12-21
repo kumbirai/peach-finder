@@ -1,7 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { execSync } from 'node:child_process';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
 	buildDatabasePrepCommand,
@@ -13,6 +12,29 @@ import {
 	resolveE2eBaseUrl,
 	resolveE2ePort
 } from './playwright-env';
+
+function playwrightShortcutMatches(pattern: RegExp, e2eOnly = false, excluded = ''): string[] {
+	const root = join(process.cwd(), 'testing/playwright');
+	const matches: string[] = [];
+	const directories = [root];
+	while (directories.length > 0) {
+		const directory = directories.pop();
+		if (!directory) break;
+		for (const entry of readdirSync(directory, { withFileTypes: true })) {
+			const path = join(directory, entry.name);
+			if (entry.isDirectory() && entry.name !== 'node_modules') directories.push(path);
+			if (
+				entry.isFile() &&
+				path.endsWith(e2eOnly ? '.e2e.ts' : '.ts') &&
+				(!excluded || !path.endsWith(excluded)) &&
+				pattern.test(readFileSync(path, 'utf8'))
+			) {
+				matches.push(path);
+			}
+		}
+	}
+	return matches;
+}
 
 describe('playwright-env', () => {
 	const dirs: string[] = [];
@@ -108,75 +130,30 @@ describe('playwright-env', () => {
 	});
 
 	it('forbids admin API login shortcuts outside contract-negative specs', () => {
-		let matches: string;
-		try {
-			matches = execSync(
-				`rg -n "post\\(['\\"]/admin/api/identity/login" ${join(
-					process.cwd(),
-					'testing/playwright'
-				)} --glob '*.ts' --glob '!admin-console.e2e.ts'`,
-				{ encoding: 'utf8' }
-			);
-		} catch (error) {
-			const status = (error as { status?: number }).status;
-			expect(status).toBe(1);
-			return;
-		}
-		expect(matches.trim()).toBe('');
+		expect(
+			playwrightShortcutMatches(
+				/post\(['"]\/admin\/api\/identity\/login/,
+				false,
+				'admin-console.e2e.ts'
+			)
+		).toEqual([]);
 	});
 
 	it('forbids availability POST shortcuts in Playwright e2e specs', () => {
-		let matches: string;
-		try {
-			matches = execSync(
-				`rg -n "post\\(['\\"]/api/availability/status" ${join(
-					process.cwd(),
-					'testing/playwright'
-				)} --glob '*.e2e.ts'`,
-				{ encoding: 'utf8' }
-			);
-		} catch (error) {
-			const status = (error as { status?: number }).status;
-			expect(status).toBe(1);
-			return;
-		}
-		expect(matches.trim()).toBe('');
+		expect(playwrightShortcutMatches(/post\(['"]\/api\/availability\/status/, true)).toEqual([]);
 	});
 
 	it('forbids messaging thread POST shortcuts in Playwright e2e specs', () => {
-		let matches: string;
-		try {
-			matches = execSync(
-				`rg -n "post\\(['\\"]/api/messaging/threads" ${join(
-					process.cwd(),
-					'testing/playwright'
-				)} --glob '*.e2e.ts'`,
-				{ encoding: 'utf8' }
-			);
-		} catch (error) {
-			const status = (error as { status?: number }).status;
-			expect(status).toBe(1);
-			return;
-		}
-		expect(matches.trim()).toBe('');
+		expect(playwrightShortcutMatches(/post\(['"]\/api\/messaging\/threads/, true)).toEqual([]);
 	});
 
 	it('forbids profile photo API upload shortcuts in Playwright e2e specs', () => {
-		let matches: string;
-		try {
-			matches = execSync(
-				`rg -n "post\\(['\\"]/api/media/uploads|post\\(['\\"]/api/provider/profile/photos" ${join(
-					process.cwd(),
-					'testing/playwright'
-				)} --glob '*.e2e.ts'`,
-				{ encoding: 'utf8' }
-			);
-		} catch (error) {
-			const status = (error as { status?: number }).status;
-			expect(status).toBe(1);
-			return;
-		}
-		expect(matches.trim()).toBe('');
+		expect(
+			playwrightShortcutMatches(
+				/post\(['"]\/api\/media\/uploads|post\(['"]\/api\/provider\/profile\/photos/,
+				true
+			)
+		).toEqual([]);
 	});
 
 	it('seeds providers through onboarding PhotoUploader, not bare media API', () => {

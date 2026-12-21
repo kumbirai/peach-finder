@@ -13,7 +13,7 @@ export async function assertOneSerifAndNoAdminInk(page: Page): Promise<void> {
 }
 
 export async function assertPrimaryTouchTarget(page: Page): Promise<void> {
-	const message = page.locator('a.btn-primary, button.btn-primary').first();
+	const message = page.locator('a.btn-primary:visible, button.btn-primary:visible').first();
 	await expect(message).toBeVisible();
 	const box = await message.boundingBox();
 	expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -30,7 +30,7 @@ export async function assertWarmCardShadow(page: Page): Promise<void> {
 }
 
 export async function assertMulberryFocusRing(page: Page): Promise<void> {
-	const target = page.locator('a.btn-primary, button.btn-primary').first();
+	const target = page.locator('a.btn-primary:visible, button.btn-primary:visible').first();
 	await target.focus();
 	const outline = await target.evaluate((el) => getComputedStyle(el).outlineColor);
 	expect(isMulberryFocusColor(outline), outline).toBe(true);

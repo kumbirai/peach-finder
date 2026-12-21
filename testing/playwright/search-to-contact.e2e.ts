@@ -77,7 +77,7 @@ test.describe('E2E-1 search to contact', () => {
 
 		await anonPage.goto(`/provider/${SEED_CORE_PRIMARY_PROFILE_ID}`);
 		await expect(anonPage.getByRole('link', { name: 'Call' })).toBeVisible();
-		await expect(anonPage.locator('a[href^="tel:+27"]')).toHaveCount(1);
+		await expect(anonPage.getByRole('link', { name: 'Call' })).toHaveAttribute('href', /^tel:\+27/);
 		await expect(anonPage.getByTestId('profile-phone')).toContainText('+27');
 
 		await anonContext.close();
@@ -95,11 +95,7 @@ test.describe('E2E-1 search to contact', () => {
 		await expect(anonPage.getByTestId('profile-languages')).toBeVisible();
 		await expect(anonPage.getByTestId('profile-reviews')).toBeVisible();
 		await expect(anonPage.getByTestId('profile-response-time')).toBeVisible();
-		await expect(
-			anonPage
-				.getByTestId('profile-view')
-				.getByText(/^(Online now|Active today|Active this week|Active a while ago)$/)
-		).toBeVisible();
+		await expect(anonPage.getByTestId('profile-stats')).toContainText('Available now');
 		await expect(anonPage.getByRole('group', { name: 'Contact actions' })).toBeVisible();
 		await expect(
 			anonPage
@@ -256,7 +252,7 @@ test.describe('E2E-1 search to contact', () => {
 
 		await page.goto(`/provider/${SEED_CORE_PRIMARY_PROFILE_ID}`);
 		const stickyCta = page.getByTestId('profile-sticky-cta');
-		const inline = page.getByTestId('profile-inline-cta');
+		const inline = page.locator('.inline-contact').getByTestId('profile-inline-cta');
 		const message = stickyCta.getByRole('link', { name: /^Message / });
 		await inline.scrollIntoViewIfNeeded();
 		await expect(stickyCta).toHaveAttribute('inert', '');
@@ -295,7 +291,10 @@ test.describe('E2E-1 search to contact', () => {
 
 		await seekerPage.goto(`/provider/${SEED_CORE_PHONE_OFF_PROFILE_ID}`);
 		await expect(seekerPage.getByRole('link', { name: 'Call' })).toBeVisible();
-		await expect(seekerPage.locator('a[href^="tel:+27"]')).toHaveCount(1);
+		await expect(seekerPage.getByRole('link', { name: 'Call' })).toHaveAttribute(
+			'href',
+			/^tel:\+27/
+		);
 		await expect(seekerPage.getByTestId('profile-phone')).toContainText('+27');
 
 		await anonContext.close();
@@ -515,7 +514,9 @@ test.describe('E2E-1 search to contact', () => {
 		await page.goto(`/provider/${SEED_CORE_PRIMARY_PROFILE_ID}`);
 		await page
 			.getByTestId('profile-services')
-			.getByRole('link', { name: /60 minute session/ })
+			.getByRole('listitem')
+			.filter({ hasText: '60 minute session' })
+			.getByRole('link', { name: /Ask about this/ })
 			.click();
 		await expect(page).toHaveURL(/context=60\+minute\+session/);
 		await expect(page.getByLabel('Your message')).toHaveValue('Re: 60 minute session');

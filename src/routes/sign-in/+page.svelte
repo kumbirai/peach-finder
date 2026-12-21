@@ -334,4 +334,7 @@
 		color: var(--color-stone);
 		margin: 0;
 	}
+	.toggle .text-link {
+		text-decoration: underline;
+	}
 </style>

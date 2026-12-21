@@ -1,12 +1,9 @@
 import { desc, gte, lt, sql } from 'drizzle-orm';
 import type { Database } from '../../../db';
+import { normalizedUnmatchedQuery } from '../domain/unmatched-query';
 import { unmatchedQueryDaily } from './schema';
 
-export function normalizedUnmatchedQuery(raw: string): string | null {
-	const query = raw.trim().replace(/\s+/gu, ' ').toLocaleLowerCase('en-ZA');
-	if (query.length < 2 || query.length > 120 || /@|\d[\d\s()+-]{6,}\d/u.test(query)) return null;
-	return query;
-}
+export { normalizedUnmatchedQuery };
 
 export async function recordUnmatchedQuery(
 	db: Database,

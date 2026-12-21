@@ -76,7 +76,10 @@ test.describe('US-PONB-05 edit live always', () => {
 		});
 		await expect(page.getByText(/pending review|approval queue|under review/i)).toHaveCount(0);
 
-		await page.getByRole('link', { name: 'Edit services and prices' }).click();
+		await page
+			.getByRole('region', { name: 'Services, languages and area' })
+			.getByRole('link', { name: 'Edit', exact: true })
+			.click();
 		await expect(page.getByRole('heading', { name: 'Edit services and prices' })).toBeVisible();
 		await page.getByRole('link', { name: 'Edit Deep tissue' }).click();
 		await expect(page.getByLabel('Price (Rands)')).toHaveValue('450');
@@ -126,7 +129,7 @@ test.describe('US-PONB-05 edit live always', () => {
 		const anonPage = await anonContext.newPage();
 		await anonPage.goto(`/provider/${profileId}`);
 		await expect(anonPage.getByText(liveIntro)).toBeVisible({ timeout: 15_000 });
-		await expect(anonPage.getByText('R475')).toBeVisible();
+		await expect(anonPage.getByTestId('profile-services').getByText('R475')).toBeVisible();
 		const publicProfile = await request.get(`/api/provider/profile/${profileId}`);
 		expect(publicProfile.ok()).toBeTruthy();
 		const publicBody = (await publicProfile.json()) as {

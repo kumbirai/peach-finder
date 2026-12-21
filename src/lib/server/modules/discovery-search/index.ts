@@ -1,5 +1,8 @@
 import type { UserId } from '../../shared/ids';
 import { runSearch, runSuggest, type SearchInput, type SearchResult } from './app/search';
+import { runDiscoveryRouteSearch as runDiscoveryRouteSearchApp } from './app/route-search';
+import { recordUnmatchedQuery } from './infra/unmatched-queries';
+import type { Database } from '../../db';
 
 export {
 	parseMapsTo,
@@ -22,9 +25,18 @@ export {
 export { runSearch, runSuggest, type SearchInput, type SearchResult };
 export {
 	canonicalizeNaturalLanguageDiscoveryUrl,
-	runDiscoveryRouteSearch,
 	type DiscoveryRouteSearchResult
 } from './app/route-search';
+
+export function runDiscoveryRouteSearch(
+	db: Database,
+	input: Omit<Parameters<typeof runDiscoveryRouteSearchApp>[1], 'recordUnmatchedQuery'>
+) {
+	return runDiscoveryRouteSearchApp(db, {
+		...input,
+		recordUnmatchedQuery: (query) => recordUnmatchedQuery(db, query)
+	});
+}
 export type { SearchCard, Suggestion } from './app/serializers';
 
 export { removeSearchProjection } from './infra/projection-commands';

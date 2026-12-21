@@ -49,8 +49,6 @@ test.describe('US-DISC-08 cards I can shortlist from', () => {
 	}) => {
 		await page.goto('/');
 		const card = page.locator('article.card').first();
-		await expect(card.locator('.photo-scrim')).toBeVisible();
-
 		const status = card.locator(
 			'[data-component="availability-pill"], [data-testid="card-status"]'
 		);

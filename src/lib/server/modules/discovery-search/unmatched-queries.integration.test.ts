@@ -8,7 +8,7 @@ import {
 	loadConfigCache,
 	seedPlatform
 } from '../platform-configuration';
-import { runDiscoveryRouteSearch } from './app/route-search';
+import { runDiscoveryRouteSearch } from './index';
 import {
 	listUnmatchedQueries,
 	normalizedUnmatchedQuery,

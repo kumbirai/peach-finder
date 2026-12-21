@@ -30,7 +30,7 @@ test.describe('US-AVAIL-01 one tap available', () => {
 		page,
 		browser
 	}) => {
-		const { profileId } = await registerAndPublishProvider(page);
+		const { profileId, displayName } = await registerAndPublishProvider(page);
 
 		const toggle = page.getByTestId('availability-toggle');
 		await expect(toggle).toHaveAttribute('data-available', 'false');

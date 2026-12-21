@@ -33,7 +33,8 @@
 		showMessage = true,
 		readOnly = false,
 		sectionIdSuffix = '',
-		reviewEligibility = null
+		reviewEligibility = null,
+		viewerIsAnonymous = false
 	}: {
 		profile: PublicProfile;
 		previewMode?: boolean;
@@ -47,6 +48,7 @@
 		sectionIdSuffix?: string;
 		/** Signed-in seeker eligibility; null for visitors. */
 		reviewEligibility?: { eligible: boolean; reason: string | null } | null;
+		viewerIsAnonymous?: boolean;
 	} = $props();
 
 	/** Sections sit one level below the profile name, whichever level that is (L-05). */
@@ -383,7 +385,7 @@
 		{/if}
 
 		{#if reviewItems.length || (actions && !previewMode) || reviewCursor}
-			{@const canWriteReview = reviewEligibility?.eligible ?? false}
+			{@const canWriteReview = reviewEligibility?.eligible ?? viewerIsAnonymous}
 			<section class="section" aria-labelledby="reviews-heading-{sectionKey}">
 				<svelte:element this={sectionHeading} id="reviews-heading-{sectionKey}" class="title">
 					Reviews
@@ -403,10 +405,9 @@
 						<p class="muted" data-testid="profile-review-ineligible">{reviewEligibility.reason}</p>
 					{:else}
 						<p class="muted" data-testid="profile-review-ineligible">
-							Reviews open 24 hours after you've messaged {profile.displayName}. {#if showMessage}<a
-									class="text-link"
-									href={messageHref}
-								>
+							{reviewEligibility?.reason ??
+								"You can review after you've been in contact for a day."}
+							{#if showMessage}<a class="text-link" href={messageHref}>
 									Message {profile.displayName}
 								</a>{/if}
 						</p>

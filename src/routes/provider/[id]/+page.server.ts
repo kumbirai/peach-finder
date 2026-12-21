@@ -69,6 +69,7 @@ export async function load({ params, locals, cookies }) {
 		actions: resolveProfileActionHrefs(params.id, profilePath, locals.auth, origin),
 		showMessage,
 		reviewEligibility,
+		viewerIsAnonymous: locals.auth.userId == null,
 		og,
 		canonical,
 		structuredData: {

@@ -121,10 +121,12 @@ test.describe('US-PONB-04 provider onboarding publish', () => {
 		);
 
 		await page.goto('/provider/onboarding');
-		await expect(page.getByRole('heading', { name: 'Your profile is live' })).toBeVisible({
+		await expect(page.getByRole('heading', { name: 'Your dashboard' })).toBeVisible({
 			timeout: 20_000
 		});
-		await expect(page.getByTestId('onboarding-live-summary')).toBeVisible();
+		await expect(page.getByRole('region', { name: 'Free listing period' })).toContainText(
+			'Active listing'
+		);
 	});
 
 	test('saving a service with a tag that no longer exists reports not found', async ({

@@ -51,14 +51,22 @@ export type UndispatchedOutboxRow = {
 
 export async function claimUndispatched(
 	db: DbClient,
-	limit = 50
+	limit = 50,
+	eventNames?: readonly string[]
 ): Promise<UndispatchedOutboxRow[]> {
+	const eventFilter = eventNames?.length
+		? sql`and event_name in (${sql.join(
+				eventNames.map((name) => sql`${name}`),
+				sql`, `
+			)})`
+		: sql``;
 	const result = await db.execute(sql`
 		with picked as (
 			select event_id
 			from shared.outbox
 			where dispatched_at is null
 			  and attempt_count < 5
+			  ${eventFilter}
 			order by case
 				when event_name in ('UserBlocked', 'UserUnblocked') then 0
 				else 1

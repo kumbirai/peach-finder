@@ -33,6 +33,7 @@ export async function openThreadWithProvider(
 
 /** Sends a follow-up message from an open thread view (`/messages/:id`). */
 export async function sendMessageInThread(page: Page, body: string): Promise<void> {
+	await page.locator('[data-thread-ready="true"]').waitFor({ timeout: 15_000 });
 	await page.locator('form.composer').waitFor({ timeout: 15_000 });
 	const composer = page.locator('#thread-composer');
 	const responsePromise = page.waitForResponse(

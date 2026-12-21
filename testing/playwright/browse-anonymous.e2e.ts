@@ -10,7 +10,9 @@ test.describe('US-ACC-01 anonymous browse', () => {
 	test('TC-PF-03: guest primary nav lists practice signup', async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.goto('/');
-		const listPractice = page.getByRole('link', { name: /List your practice|List practice/i });
+		const listPractice = page.getByRole('navigation', { name: 'Primary' }).getByRole('link', {
+			name: /List your practice|For therapists/i
+		});
 		await expect(listPractice.first()).toBeVisible();
 		await listPractice.first().click();
 		await expect(page).toHaveURL(/\/provider\/register/);

@@ -48,7 +48,11 @@ test.describe('US-ACC-03 stay signed in, sign out anywhere', () => {
 		const pageB = await contextB.newPage();
 		await signInSeeker(pageB, email, password);
 
-		await pageA.getByLabel('Account').getByRole('button', { name: 'Sign out' }).click();
+		await pageA.goto('/profile');
+		await pageA
+			.getByRole('region', { name: 'Sign out' })
+			.getByRole('button', { name: 'Sign out' })
+			.click();
 		await expect(pageA).toHaveURL('/');
 
 		await pageA.goto('/profile');

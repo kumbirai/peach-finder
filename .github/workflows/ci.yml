@@ -75,8 +75,13 @@ jobs:
       - run: npm ci
       - run: npm ci
         working-directory: testing/playwright
+      - run: npx tsc -p tsconfig.json --noEmit
+        working-directory: testing/playwright
       - run: npx playwright install --with-deps chromium
         working-directory: testing/playwright
+      - run: |
+          docker compose up -d minio
+          docker compose run --rm minio-init
       - run: npm run db:migrate
       - run: npm run db:seed
       - run: npm run test:e2e

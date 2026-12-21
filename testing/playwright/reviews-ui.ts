@@ -5,6 +5,7 @@ export async function publishReviewViaUi(
 	input: { rating: number; body: string }
 ): Promise<void> {
 	await expect(page.getByTestId('review-compose-form')).toBeVisible();
+	await expect(page.getByTestId('review-panel')).toHaveAttribute('data-review-hydrated', 'true');
 	await page.getByLabel('Your experience (optional)').fill(input.body);
 	const fieldset = page.getByRole('group', { name: 'Your rating' });
 	// Fill binds body state and re-renders stars; pick rating after fill so Svelte keeps selection.

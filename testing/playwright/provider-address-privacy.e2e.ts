@@ -101,49 +101,69 @@ test.describe('US-PRIV-02 my address is not in the system', () => {
 		expect(sourceMeta.exif?.length).toBeGreaterThan(0);
 
 		await page.goto('/provider/profile/edit');
+		await page.locator('main.page[data-form-ready="true"]').waitFor();
 		await page.getByRole('heading', { name: 'Photos' }).scrollIntoViewIfNeeded();
 		const meBefore = await page.request.get('/api/provider/me/profile');
 		expect(meBefore.ok()).toBeTruthy();
-		const beforeIds = new Set(
-			((await meBefore.json()) as { data: { photos: Array<{ photoId: string }> } }).data.photos.map(
-				(photo) => photo.photoId
-			)
-		);
+		const existingPhotos = (
+			(await meBefore.json()) as {
+				data: { photos: Array<{ photoId: string; isPrimary: boolean }> };
+			}
+		).data.photos;
+		if (existingPhotos.length >= 12) {
+			const removable = existingPhotos.find((photo) => !photo.isPrimary);
+			expect(removable, 'the seeded provider must keep its primary photo').toBeDefined();
+			const removed = await page.request.delete(
+				`/api/provider/profile/photos/${removable!.photoId}`
+			);
+			expect(removed.ok(), await removed.text()).toBeTruthy();
+			await page.reload();
+			await page.locator('main.page[data-form-ready="true"]').waitFor();
+		}
+		const beforeIds = new Set(existingPhotos.map((photo) => photo.photoId));
 		await page.getByLabel('Upload profile photo').setInputFiles({
 			name: 'studio.jpg',
 			mimeType: 'image/jpeg',
 			buffer: geotagged
 		});
 		await expect
-			.poll(async () => {
-				const meRes = await page.request.get('/api/provider/me/profile');
-				if (!meRes.ok()) return null;
-				const photos = ((await meRes.json()) as { data: { photos: Array<{ photoId: string }> } })
-					.data.photos;
-				return photos.find((photo) => !beforeIds.has(photo.photoId))?.photoId ?? null;
-			})
+			.poll(
+				async () => {
+					const meRes = await page.request.get('/api/provider/me/profile');
+					if (!meRes.ok()) return null;
+					const photos = ((await meRes.json()) as { data: { photos: Array<{ photoId: string }> } })
+						.data.photos;
+					return photos.find((photo) => !beforeIds.has(photo.photoId))?.photoId ?? null;
+				},
+				{ timeout: 20_000 }
+			)
 			.toBeTruthy();
 		const meRes = await page.request.get('/api/provider/me/profile');
 		const meBody = (await meRes.json()) as { data: { photos: Array<{ photoId: string }> } };
 		const photoId = meBody.data.photos.find((photo) => !beforeIds.has(photo.photoId))?.photoId;
 		expect(photoId).toBeTruthy();
 
-		const statusRes = await page.request.get(`/api/media/uploads/${photoId}`);
-		expect(statusRes.ok()).toBeTruthy();
-		const statusBody = (await statusRes.json()) as {
-			data: { status: string; variantUrls?: Record<string, string> };
-		};
-		expect(statusBody.data.status).toBe('ready');
-		expect(statusBody.data.variantUrls).toBeTruthy();
+		try {
+			const statusRes = await page.request.get(`/api/media/uploads/${photoId}`);
+			expect(statusRes.ok()).toBeTruthy();
+			const statusBody = (await statusRes.json()) as {
+				data: { status: string; variantUrls?: Record<string, string> };
+			};
+			expect(statusBody.data.status).toBe('ready');
+			expect(statusBody.data.variantUrls).toBeTruthy();
 
-		for (const url of Object.values(statusBody.data.variantUrls ?? {})) {
-			const mediaRes = await page.request.get(url);
-			expect(mediaRes.ok()).toBeTruthy();
-			const bytes = Buffer.from(await mediaRes.body());
-			const meta = await sharp(bytes).metadata();
-			expect(meta.exif).toBeUndefined();
-			expect(meta.iptc).toBeUndefined();
-			expect(meta.xmp).toBeUndefined();
+			for (const url of Object.values(statusBody.data.variantUrls ?? {})) {
+				const mediaRes = await page.request.get(url);
+				expect(mediaRes.ok()).toBeTruthy();
+				const bytes = Buffer.from(await mediaRes.body());
+				const meta = await sharp(bytes).metadata();
+				expect(meta.exif).toBeUndefined();
+				expect(meta.iptc).toBeUndefined();
+				expect(meta.xmp).toBeUndefined();
+			}
+		} finally {
+			const removed = await page.request.delete(`/api/provider/profile/photos/${photoId}`);
+			expect(removed.ok(), await removed.text()).toBeTruthy();
 		}
 	});
 

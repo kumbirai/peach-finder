@@ -1,4 +1,5 @@
 import { expect, test } from './e2e-fixtures';
+import { registerVerifiedProvider } from './provider-session';
 import AxeBuilder from '@axe-core/playwright';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import {
@@ -299,8 +300,10 @@ test.describe('US-MSG-05 on the clock (provider)', () => {
 	}) => {
 		const providerContext = await browser.newContext();
 		const seekerContext = await browser.newContext();
+		const onboardingContext = await browser.newContext();
 		const providerPage = await providerContext.newPage();
 		const seekerPage = await seekerContext.newPage();
+		const onboardingPage = await onboardingContext.newPage();
 
 		const seekerEmail = `msg05a-${Date.now()}@example.com`;
 		await registerAndVerifySeeker(
@@ -312,10 +315,17 @@ test.describe('US-MSG-05 on the clock (provider)', () => {
 		);
 		await signIn(providerPage, SEED_DUAL_ROLE_EMAIL, SEED_DUAL_ROLE_PASSWORD);
 
-		await providerPage.goto('/provider/onboarding?step=publish');
-		await expect(providerPage.getByText(/first.?reply/i).first()).toBeVisible();
-		await expect(providerPage.getByText(/measur/i).first()).toBeVisible();
-		await expect(providerPage.getByText(/profile/i).first()).toBeVisible();
+		const stamp = Date.now();
+		await registerVerifiedProvider(onboardingPage, onboardingPage.request, {
+			name: 'Response Time E2E',
+			email: `msg05a-provider-${stamp}@example.com`,
+			phone: `082${String(stamp).slice(-7)}`,
+			password: 'password123'
+		});
+		await onboardingPage.goto('/provider/onboarding?step=publish');
+		await expect(onboardingPage.getByText(/first.?reply/i).first()).toBeVisible();
+		await expect(onboardingPage.getByText(/measur/i).first()).toBeVisible();
+		await expect(onboardingPage.getByText(/profile/i).first()).toBeVisible();
 
 		const threadId = await openThreadWithProvider(
 			seekerPage,
@@ -332,6 +342,7 @@ test.describe('US-MSG-05 on the clock (provider)', () => {
 
 		await providerContext.close();
 		await seekerContext.close();
+		await onboardingContext.close();
 	});
 
 	test('thread view hides response-time disclosure for seekers', async ({ page }) => {

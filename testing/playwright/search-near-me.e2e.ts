@@ -109,7 +109,7 @@ test.describe('US-DISC-05 near me without giving up my privacy', () => {
 		);
 		await expect(page.getByTestId('proximity-active')).toHaveCount(0);
 		await expect(page).toHaveURL(/verified=1/);
-		await expect(page.getByRole('link', { name: /Swedish/ })).toBeVisible();
+		await expect(page.getByRole('link', { name: 'swedish, remove filter' })).toBeVisible();
 		await page.reload();
 		await expect(page.getByTestId('near-me-button')).toBeVisible();
 		await page.waitForLoadState('networkidle');

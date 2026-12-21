@@ -1,7 +1,6 @@
 import { REVIEW_MIN_AGE_HOURS } from './review';
 
-export const REVIEW_CONTACT_DAY_REASON =
-	"You can review 24 hours after you've messaged this therapist.";
+export const REVIEW_CONTACT_DAY_REASON = "You can review after you've been in contact for a day.";
 
 export const REVIEW_ALREADY_EXISTS_REASON = 'You already reviewed this provider.';
 

@@ -45,8 +45,8 @@ test.describe('US-AVAIL-03 availability lifecycle', () => {
 		expect(warnTick.ok(), await warnTick.text()).toBeTruthy();
 
 		await page.goto('/provider/dashboard');
-		await expect(page.getByTestId('availability-renewal-banner')).toBeVisible({ timeout: 15_000 });
-		await expect(page.getByTestId('still-available-button')).toBeVisible();
+		await expect(page.getByTestId('still-available-button')).toBeVisible({ timeout: 15_000 });
+		await expect(page.getByText('Still free to see clients?')).toBeVisible();
 
 		const beforeRenew = (
 			(await (await page.request.get('/api/availability/status/me')).json()) as {
@@ -55,7 +55,7 @@ test.describe('US-AVAIL-03 availability lifecycle', () => {
 		).data.availability.setAt;
 
 		await page.getByTestId('still-available-button').click();
-		await expect(page.getByTestId('availability-renewal-banner')).toHaveCount(0, {
+		await expect(page.getByTestId('still-available-button')).toHaveCount(0, {
 			timeout: 15_000
 		});
 
@@ -124,7 +124,7 @@ test.describe('US-AVAIL-03 availability lifecycle', () => {
 		expect(clearedStatus.data.availability.state).toBe('not_available');
 
 		await page.goto('/provider/dashboard');
-		await expect(page.getByTestId('availability-renewal-banner')).toHaveCount(0);
+		await expect(page.getByTestId('still-available-button')).toHaveCount(0);
 		await expect(page.getByTestId('availability-toggle')).toHaveAttribute(
 			'data-available',
 			'false'

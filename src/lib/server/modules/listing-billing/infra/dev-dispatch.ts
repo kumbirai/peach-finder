@@ -73,9 +73,17 @@ export async function dispatchUndispatchedBillingSubscribers(
 	limit = 50
 ): Promise<number> {
 	let totalHandled = 0;
+	const billingEvents = [
+		'ListingLapsed',
+		'PaymentSucceeded',
+		'PaymentFailed',
+		'GraceEntered',
+		'FeaturingActivated',
+		'FeaturingLapsed'
+	] as const;
 
 	for (let round = 0; round < 10; round++) {
-		const rows = await claimUndispatched(db, limit);
+		const rows = await claimUndispatched(db, limit, billingEvents);
 		if (rows.length === 0) break;
 
 		for (const row of rows) {

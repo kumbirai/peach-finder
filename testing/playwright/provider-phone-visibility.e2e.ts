@@ -101,7 +101,7 @@ test.describe('US-PONB-07 control phone number exposure', () => {
 
 		await anonPage.goto(`/provider/${profileId}`);
 		await expect(anonPage.getByRole('link', { name: 'Call' })).toBeVisible();
-		await expect(anonPage.locator('a[href^="tel:+27"]')).toHaveCount(1);
+		await expect(anonPage.getByRole('link', { name: 'Call' })).toHaveAttribute('href', /^tel:\+27/);
 		await expect(anonPage.getByTestId('profile-phone')).toContainText('+27');
 
 		await clickPhoneVisibilityToggle(page, toggle);
@@ -153,7 +153,10 @@ test.describe('US-PONB-07 control phone number exposure', () => {
 
 		await seekerPage.goto(`/provider/${profileId}`);
 		await expect(seekerPage.getByRole('link', { name: 'Call' })).toBeVisible();
-		await expect(seekerPage.locator('a[href^="tel:+27"]')).toHaveCount(1);
+		await expect(seekerPage.getByRole('link', { name: 'Call' })).toHaveAttribute(
+			'href',
+			/^tel:\+27/
+		);
 		await expect(seekerPage.getByTestId('profile-phone')).toContainText('+27');
 
 		await anonContext.close();

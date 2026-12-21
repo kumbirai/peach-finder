@@ -1,7 +1,7 @@
 import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { assertPrimaryListingLive } from './live-backend-assert';
-import { selectRegistrationArea } from './provider-session';
+import { registerVerifiedProvider, selectRegistrationArea } from './provider-session';
 
 test.describe('US-PRIV-04 terms I actually agreed to', () => {
 	test('TC-PRIV-04a: privacy policy and ToS linked from footer, sign-up, and provider onboarding', async ({
@@ -34,11 +34,13 @@ test.describe('US-PRIV-04 terms I actually agreed to', () => {
 			'/terms'
 		);
 
-		await page.goto('/sign-in?flow=sign-in&returnTo=/provider/onboarding');
-		await page.locator('form[data-form-ready="true"]').waitFor();
-		await page.getByLabel('Email').fill('dual@example.com');
-		await page.getByLabel('Password').fill('password123');
-		await page.getByRole('button', { name: 'Sign in' }).click();
+		const stamp = Date.now();
+		await registerVerifiedProvider(page, page.request, {
+			name: 'Terms E2E Provider',
+			email: `terms-provider-${stamp}@example.com`,
+			phone: `082${String(stamp).slice(-7)}`,
+			password: 'password123'
+		});
 		await expect(page).toHaveURL(/\/provider\/onboarding/, { timeout: 15_000 });
 
 		const onboardingLegal = page.getByTestId('onboarding-legal-links');

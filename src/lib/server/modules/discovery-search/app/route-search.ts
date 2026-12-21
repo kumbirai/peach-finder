@@ -13,8 +13,8 @@ import {
 	listActiveSearchAreas
 } from '../../platform-configuration';
 import { parseQuery } from '../domain/parse-query';
+import { normalizedUnmatchedQuery } from '../domain/unmatched-query';
 import { runSearch, type SearchResult } from './search';
-import { normalizedUnmatchedQuery, recordUnmatchedQuery } from '../infra/unmatched-queries';
 
 const MAX_AUTO_RELAXATIONS = 2;
 const ALTERNATIVES_LIMIT = 3;
@@ -115,6 +115,7 @@ export async function runDiscoveryRouteSearch(
 		lexicon: Lexicon;
 		areas: SearchAreas;
 		fixedAreaSlug?: string;
+		recordUnmatchedQuery: (query: string) => Promise<void>;
 	}
 ): Promise<DiscoveryRouteSearchResult> {
 	const cursor = input.url.searchParams.get('cursor');
@@ -165,7 +166,7 @@ export async function runDiscoveryRouteSearch(
 				`unmatched:${input.auth.ipAddress}`,
 				new Date()
 			);
-			if (allowed.ok) await recordUnmatchedQuery(db, unmatchedQuery);
+			if (allowed.ok) await input.recordUnmatchedQuery(unmatchedQuery);
 		}
 	}
 	const run = { state: search, result: exact, relaxedLabels: [] as string[] };
