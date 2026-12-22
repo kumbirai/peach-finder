@@ -180,10 +180,7 @@
 	</div>
 	{#if showNobodyAvailableNote}
 		<p class="nobody-available" data-testid="nobody-available-note">
-			{proximityLabel
-				? 'No nearby therapists are marked available right now.'
-				: 'No therapists in these results are marked available right now.'}
-			You can still send a message for later.
+			Explore therapists and send a message to arrange a time.
 		</p>
 	{/if}
 	<div class="grid">
@@ -201,8 +198,12 @@
 					<h2 class="section-label section-label--rest">
 						More therapists{proximityLabel ? ' nearby' : ''}
 					</h2>
-				{:else if index === 0 && availableOnPage === 0 && isHomepageBrowse}
-					<h2 class="section-label">More therapists</h2>
+				{:else if index === 0 && availableOnPage === 0}
+					<h2 class="section-label">
+						{proximityLabel
+							? `Therapists near ${proximityLabel.replace(/^Near\s+/i, '')}`
+							: 'Therapists'}
+					</h2>
 				{/if}
 			{/if}
 			<ProviderCard {card} />

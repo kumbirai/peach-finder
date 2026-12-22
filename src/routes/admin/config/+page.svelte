@@ -261,7 +261,7 @@
 								title={field.key}
 								onclick={() => copyKey(field.key)}
 							>
-								Copy key
+								<span aria-hidden="true">⧉</span><span class="visually-hidden">Copy key</span>
 							</button>
 						</div>
 					{/each}
@@ -273,7 +273,8 @@
 			{#if pendingChanges.length > 0}
 				<details class="pending-changes">
 					<summary>
-						{pendingChanges.length} unsaved change{pendingChanges.length === 1 ? '' : 's'}
+						{pendingChanges.length} unsaved change{pendingChanges.length === 1 ? '' : 's'} to billing
+						and platform settings
 					</summary>
 					<ul>
 						{#each pendingChanges as change (change.key)}
@@ -792,7 +793,7 @@
 		padding: var(--space-xs) var(--space-sm);
 		min-height: 44px;
 		border: 1px solid var(--color-divider);
-		border-radius: var(--radius-sm);
+		border-radius: var(--radius-pill);
 		background: var(--color-paper);
 		font-size: 0.8125rem;
 		font-weight: 600;

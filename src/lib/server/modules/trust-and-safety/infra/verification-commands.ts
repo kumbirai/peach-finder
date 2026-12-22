@@ -43,6 +43,9 @@ export async function createPendingVerificationCase(
 	db: Database,
 	input: { providerProfileId: ProviderProfileId; docPhotoIds: PhotoId[]; now: Date }
 ): Promise<VerificationCaseDto> {
+	if (input.docPhotoIds.length === 0) {
+		throw new Error('A pending verification case needs at least one identity document.');
+	}
 	const caseId = newId<'VerificationCaseId'>();
 	await db.insert(verificationCases).values({
 		id: caseId,

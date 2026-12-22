@@ -27,7 +27,7 @@
 				<p role="alert">{form.message}</p>
 			{/if}
 			<form method="POST" use:enhance class="actions">
-				<Button type="submit">Confirm block</Button>
+				<Button type="submit" variant="danger">Confirm block</Button>
 				<Button href={data.profilePath} variant="secondary">Cancel</Button>
 			</form>
 		{/if}

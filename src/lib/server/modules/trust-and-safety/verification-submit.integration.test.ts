@@ -75,6 +75,46 @@ describe('US-VERIF-01 submit identity claim integration', () => {
 		});
 	});
 
+	it('rejects a claim without both an ID photo and a distinct selfie, and queues nothing', async () => {
+		await withTestDatabase(async (db) => {
+			process.env.MEDIA_LOCAL_ROOT = `/tmp/peach-verif-01-docs-${Date.now()}`;
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedCore(db);
+
+			const ownerId = asId<'UserId'>(SEED_DUAL_ROLE_USER_ID);
+			const profileId = asId<'ProviderProfileId'>(SEED_DUAL_ROLE_PROFILE_ID);
+			const now = new Date('2026-09-06T12:00:00.000Z');
+			const [idPhotoId, selfiePhotoId] = await uploadIdentityDocs(db, ownerId, now);
+
+			for (const docPhotoIds of [[], [idPhotoId], [idPhotoId, idPhotoId]]) {
+				const result = await submitVerificationClaim(db, {
+					ownerId,
+					providerProfileId: profileId,
+					docPhotoIds,
+					now
+				});
+				expect(result.ok, JSON.stringify(docPhotoIds)).toBe(false);
+				if (result.ok) return;
+				expect(result.error.kind).toBe('validation_failed');
+			}
+			const cases = await db
+				.select()
+				.from(verificationCases)
+				.where(eq(verificationCases.providerProfileId, profileId));
+			expect(cases).toHaveLength(0);
+			expect((await getOwnVerificationStatus(db, profileId)).status).toBe('never_submitted');
+
+			const valid = await submitVerificationClaim(db, {
+				ownerId,
+				providerProfileId: profileId,
+				docPhotoIds: [idPhotoId, selfiePhotoId],
+				now
+			});
+			expect(valid.ok).toBe(true);
+		});
+	});
+
 	it('TC-VERIF-01b: identity documents never appear on the public profile', async () => {
 		await withTestDatabase(async (db) => {
 			process.env.MEDIA_LOCAL_ROOT = `/tmp/peach-verif-01b-${Date.now()}`;

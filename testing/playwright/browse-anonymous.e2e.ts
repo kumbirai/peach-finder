@@ -11,7 +11,7 @@ test.describe('US-ACC-01 anonymous browse', () => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.goto('/');
 		const listPractice = page.getByRole('navigation', { name: 'Primary' }).getByRole('link', {
-			name: /List your practice|For therapists/i
+			name: /List (your )?practice/i
 		});
 		await expect(listPractice.first()).toBeVisible();
 		await listPractice.first().click();

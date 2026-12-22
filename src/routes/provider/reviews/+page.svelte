@@ -202,7 +202,6 @@
 		padding: var(--space-md);
 		background: var(--color-blush);
 		border-radius: var(--radius-md);
-		border-left: 3px solid var(--color-pine);
 	}
 	.review-reply-label {
 		margin: 0 0 var(--space-xs);

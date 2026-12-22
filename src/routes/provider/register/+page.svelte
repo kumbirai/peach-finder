@@ -169,11 +169,16 @@
 </svelte:head>
 
 <main class="page">
-	<h1 class="display">List your massage practice</h1>
+	<h1 class="headline">List your massage practice</h1>
 	<p class="body intro">
 		Create your provider account with a verified mobile number and general service area. You will
 		build your profile next.
 	</p>
+	<ul class="benefits">
+		<li>Get messages from clients looking for a therapist nearby.</li>
+		<li>Start with a free listing period. See pricing before you publish, and cancel anytime.</li>
+		<li>Share a general service area. Your exact address is never shown.</li>
+	</ul>
 
 	{#if form?.message}
 		<p class="banner label" role="status">{form.message}</p>
@@ -182,6 +187,7 @@
 	{#if step === 'register'}
 		<form
 			class="form"
+			novalidate
 			method="POST"
 			action="?/register"
 			use:enhance={enhanceWhileSubmitting((value) => {
@@ -246,7 +252,6 @@
 								areasOpen = true;
 							}}
 							onkeydown={handleAreaKey}
-							required
 						/>
 						{#if areasOpen && matchingAreas.length}
 							<ul id="area-options" class="area-options" role="listbox" aria-label="Service areas">

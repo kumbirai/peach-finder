@@ -38,9 +38,6 @@
 			? ` (${unreadInboxPhrase(messagesUnread, isProvider ? 'practice' : 'seeker')})`
 			: ''
 	);
-	const dashboardUnreadText = $derived(
-		providerUnread > 0 ? ` (${unreadInboxPhrase(providerUnread, 'practice')})` : ''
-	);
 </script>
 
 {#if config.chrome === 'app'}
@@ -86,8 +83,6 @@
 			href="/provider/dashboard"
 		>
 			<span>Dashboard</span>
-			{#if dashboardUnreadText}<span class="visually-hidden">{dashboardUnreadText}</span>{/if}
-			<UnreadBadge count={providerUnread} decorative />
 		</a>
 	{/if}
 	{#if !signedIn}
@@ -138,10 +133,8 @@
 			>
 				<span class="tab-icon-wrap">
 					<BrandIcon name="practice" size={22} />
-					<UnreadBadge count={providerUnread} variant="icon" decorative />
 				</span>
 				<span>Dashboard</span>
-				{#if dashboardUnreadText}<span class="visually-hidden">{dashboardUnreadText}</span>{/if}
 			</a>
 		{/if}
 		{#if !signedIn}
@@ -152,7 +145,7 @@
 				href="/provider/register"
 			>
 				<span class="tab-icon-wrap"><BrandIcon name="practice" size={22} /></span>
-				<span>For therapists</span>
+				<span>List practice</span>
 			</a>
 		{/if}
 		<a
@@ -184,7 +177,7 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-lg);
-		padding: var(--space-md) var(--space-xl);
+		padding: var(--space-md) max(var(--space-xl), calc((100vw - 1200px) / 2));
 		background: var(--color-cream);
 	}
 	.top-link {

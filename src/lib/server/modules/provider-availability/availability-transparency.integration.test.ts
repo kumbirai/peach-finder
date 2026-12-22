@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { withTestDatabase } from '../../db/test-harness';
-import { seedCore } from '../../../../../scripts/seed-core';
+import { seedCore, SEED_DUAL_ROLE_USER_ID } from '../../../../../scripts/seed-core';
 import { seedPlatform, loadConfigCache, listAreas } from '../platform-configuration';
 import { hashSessionToken } from '../identity-and-access';
 import { registerProvider, verifyOtp } from '../identity-and-access/infra/otp-commands';
@@ -126,6 +126,26 @@ describe('getAvailabilityTransparencyForOwner', () => {
 				where provider_profile_id = ${profile!.profileId}::uuid
 			`);
 			expect(badgeRows[0]?.active_this_week ?? false).toBe(result.value.activeThisWeek.badgeActive);
+		});
+	});
+
+	it('reports the availability-set signal for the seed-core dual-role provider marked available', async () => {
+		await withTestDatabase(async (db) => {
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedCore(db);
+
+			const result = await getAvailabilityTransparencyForOwner(
+				db,
+				SEED_DUAL_ROLE_USER_ID as UserId,
+				new Date()
+			);
+			expect(result.ok).toBe(true);
+			if (!result.ok) return;
+
+			expect(result.value.availability.state).toBe('available');
+			expect(result.value.activeThisWeek.signals.availabilitySet).toBe(true);
+			expect(result.value.activeThisWeek.signals.availabilitySetCount).toBe(1);
 		});
 	});
 });

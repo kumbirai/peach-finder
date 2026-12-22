@@ -92,6 +92,45 @@ function parseReportId(raw: string) {
 }
 
 export const actions: Actions = {
+	bulkDismiss: async ({ request, locals }) => {
+		const form = await request.formData();
+		const rawIds = [...new Set(form.getAll('reportId').map(String))];
+		const note = String(form.get('note') ?? '').trim();
+		if (rawIds.length === 0 || rawIds.length > 25 || !note || note.length > 2000) {
+			return fail(422, { message: 'Select up to 25 report cases and enter a resolution note.' });
+		}
+		const parsed = rawIds.map(parseReportId);
+		if (parsed.some((item) => !item.ok))
+			return fail(422, { message: 'One selected report is invalid.' });
+		const db = getDb();
+		const now = new Date();
+		const ids = new Set<string>();
+		for (const item of parsed) {
+			if (!item.ok) continue;
+			const reportCase = await findOpenReportCaseByMember(db, item.id, now);
+			if (!reportCase) continue;
+			for (const member of reportCase.members) ids.add(member.reportId);
+		}
+		let dismissed = 0;
+		for (const id of ids) {
+			const result = await dismissReport(db, {
+				reportId: asId<'ReportId'>(id),
+				adminId: locals.auth.userId!,
+				note,
+				idempotencyKey: null,
+				correlationId: locals.correlationId,
+				now
+			});
+			if (result.ok) dismissed += 1;
+			else if (result.error.kind !== 'not_found')
+				return fail(422, { message: 'Could not dismiss all selected reports.' });
+		}
+		return {
+			message: dismissed
+				? `Dismissed ${dismissed} ${dismissed === 1 ? 'report' : 'reports'}.`
+				: 'Selected reports are no longer open.'
+		};
+	},
 	dismiss: async ({ request, locals }) => {
 		const form = await request.formData();
 		const rawId = String(form.get('reportId') ?? '');

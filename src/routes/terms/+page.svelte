@@ -11,7 +11,7 @@
 
 <main class="page" data-testid="terms-of-service-page">
 	<header class="intro">
-		<h1 class="display">Terms of Service</h1>
+		<h1 class="headline">Terms of Service</h1>
 		<p class="lede label">Version {data.version}</p>
 		<p class="lede">
 			These terms describe what you can expect from Peach Finder and what we expect from you. By

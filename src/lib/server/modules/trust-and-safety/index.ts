@@ -32,6 +32,7 @@ export type { BlockListItem } from './app/list-blocks';
 export { loadBadgeDisplayState, loadOwnerBadgeNotice } from './infra/badge-read';
 export {
 	BADGE_SUPPRESSION_REASON,
+	BADGE_SUPPRESSION_RESUBMIT_REASON,
 	handleIdentityAttributesChanged,
 	handleBadgeFlagEvent
 } from './infra/identity-change-subscription';

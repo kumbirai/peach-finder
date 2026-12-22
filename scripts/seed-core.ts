@@ -352,6 +352,7 @@ const PROVIDERS: ProviderSeed[] = [
 ];
 
 const REVIEWER_ID = '01900000-0000-7000-8000-000000000099';
+const DUAL_ROLE_INTRO = 'Swedish and deep tissue sessions tailored to how your body feels today.';
 
 const VIEW_05_REVIEWERS = [
 	{
@@ -399,6 +400,8 @@ export const SEED_DUAL_ROLE_EMAIL = 'dual@example.com';
 export const SEED_DUAL_ROLE_PASSWORD = 'password123';
 export const SEED_DUAL_ROLE_SEEKER_THREAD_PREVIEW =
 	'Hi Amara — looking for a deep tissue session this week.';
+/** Display name of the seeded seeker who wrote the dual-role provider inbox message. */
+export const SEED_DUAL_ROLE_PROVIDER_INBOX_SENDER = 'Seeker Sample';
 export const SEED_DUAL_ROLE_PROVIDER_INBOX_PREVIEW =
 	'Are you free this afternoon for a Swedish massage?';
 
@@ -483,7 +486,7 @@ export async function seedCore(db: Database, options: { demo?: boolean } = {}): 
 			.insert(users)
 			.values({
 				id: REVIEWER_ID,
-				displayName: 'Seeker Sample',
+				displayName: SEED_DUAL_ROLE_PROVIDER_INBOX_SENDER,
 				email: 'seeker@example.com',
 				emailVerifiedAt: new Date(),
 				status: 'active'
@@ -1074,14 +1077,14 @@ async function seedDualRoleUser(
 			id: SEED_DUAL_ROLE_PROFILE_ID,
 			ownerId: SEED_DUAL_ROLE_USER_ID,
 			areaId,
-			intro: 'Swedish and deep tissue — book as a seeker, practice as a provider.',
+			intro: DUAL_ROLE_INTRO,
 			publishState: 'published',
 			phoneVisible: true,
 			firstPublishedAt: publishedAt,
 			createdAt: publishedAt,
 			updatedAt: publishedAt
 		})
-		.onConflictDoNothing();
+		.onConflictDoUpdate({ target: providerProfiles.id, set: { intro: DUAL_ROLE_INTRO } });
 
 	await db
 		.insert(services)
@@ -1134,6 +1137,18 @@ async function seedDualRoleUser(
 			}
 		});
 
+	await db
+		.insert(availabilityHistory)
+		.values({
+			id: crypto.randomUUID(),
+			providerProfileId: SEED_DUAL_ROLE_PROFILE_ID,
+			eventType: 'set',
+			occurredAt: availabilitySetAt,
+			setAt: availabilitySetAt,
+			correlationId: `seed-core-${SEED_DUAL_ROLE_PROFILE_ID}`
+		})
+		.onConflictDoNothing();
+
 	const photoPrimaryUrl = await seedProfilePhoto(
 		db,
 		{ userId: SEED_DUAL_ROLE_USER_ID, profileId: SEED_DUAL_ROLE_PROFILE_ID },
@@ -1151,10 +1166,8 @@ async function seedDualRoleUser(
 			providerProfileId: SEED_DUAL_ROLE_PROFILE_ID,
 			ownerId: SEED_DUAL_ROLE_USER_ID,
 			displayName: 'Jordan B.',
-			searchText: 'Swedish and deep tissue dual role provider',
-			introExtract: formatIntroExtract(
-				'Swedish and deep tissue — book as a seeker, practice as a provider.'
-			),
+			searchText: 'Swedish and deep tissue massage',
+			introExtract: formatIntroExtract(DUAL_ROLE_INTRO),
 			serviceTagIds: [tag.id],
 			languageCodes: ['en'],
 			areaId,
@@ -1301,10 +1314,8 @@ async function seedDualRoleUser(
 			providerProfileId: SEED_DUAL_ROLE_PROFILE_ID,
 			ownerId: SEED_DUAL_ROLE_USER_ID,
 			displayName: 'Jordan B.',
-			searchText: 'Swedish and deep tissue dual role provider',
-			introExtract: formatIntroExtract(
-				'Swedish and deep tissue — book as a seeker, practice as a provider.'
-			),
+			searchText: 'Swedish and deep tissue massage',
+			introExtract: formatIntroExtract(DUAL_ROLE_INTRO),
 			serviceTagIds: [tag.id],
 			languageCodes: ['en'],
 			areaId,
@@ -1328,7 +1339,8 @@ async function seedDualRoleUser(
 			set: {
 				ownerId: SEED_DUAL_ROLE_USER_ID,
 				displayName: 'Jordan B.',
-				searchText: 'Swedish and deep tissue dual role provider',
+				searchText: 'Swedish and deep tissue massage',
+				introExtract: formatIntroExtract(DUAL_ROLE_INTRO),
 				availabilityState: 'available',
 				availabilitySetAt,
 				...(photoPrimaryUrl ? { photoPrimaryUrl } : {}),

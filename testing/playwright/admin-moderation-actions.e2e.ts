@@ -58,8 +58,7 @@ test.describe('US-ADMIN-04 the only hands that take content down', () => {
 
 		await page.getByLabel('Provider profile ID').fill(SEED_CORE_PRIMARY_PROFILE_ID);
 		await page.getByLabel('Reason').fill('   ');
-		await page.getByRole('button', { name: 'Record action' }).click();
-		await expect(page.getByRole('alert')).toContainText(/reason/i);
+		await expect(page.getByRole('button', { name: 'Record action' })).toBeDisabled();
 
 		const stillLive = await request.get(`/api/provider/profile/${SEED_CORE_PRIMARY_PROFILE_ID}`);
 		expect(stillLive.ok()).toBeTruthy();
@@ -77,8 +76,9 @@ test.describe('US-ADMIN-04 the only hands that take content down', () => {
 		const unknownId = '01900000-0000-7000-8000-00000000dead';
 		await page.getByLabel('Provider profile ID').fill(unknownId);
 		await page.getByLabel('Reason').fill('Checking an ID that does not exist.');
-		await page.getByRole('button', { name: 'Record action' }).click();
+		await page.getByRole('button', { name: 'Look up this ID' }).click();
 		await expect(page.getByText('No provider profile matches this ID.')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Record action' })).toBeDisabled();
 		await expect(page.getByTestId('moderation-confirm')).toHaveCount(0);
 
 		const missingReview = await page.request.get(
@@ -98,7 +98,7 @@ test.describe('US-ADMIN-04 the only hands that take content down', () => {
 
 		await page.getByLabel('Action').selectOption('unpublish');
 		await page.getByLabel('Provider profile ID').fill(unknownId);
-		await page.getByLabel('Provider profile ID').press('Enter');
+		await page.getByRole('button', { name: 'Look up this ID' }).click();
 		await expect(page.getByText('No provider profile matches this ID.')).toBeVisible();
 		await expect(page.getByTestId('moderation-confirm')).toHaveCount(0);
 

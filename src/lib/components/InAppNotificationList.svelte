@@ -31,7 +31,7 @@
 		</Card>
 	{:else}
 		<ul class="notification-list" data-testid="in-app-notifications-list">
-			{#each expanded ? notifications : notifications.slice(0, 5) as notification (notification.id)}
+			{#each expanded ? notifications : notifications.slice(0, 3) as notification (notification.id)}
 				<li>
 					<Card href={notification.openHref} reload>
 						<article
@@ -53,7 +53,7 @@
 				</li>
 			{/each}
 		</ul>
-		{#if notifications.length > 5 && !expanded}
+		{#if notifications.length > 3 && !expanded}
 			<button class="show-all" type="button" onclick={() => (expanded = true)}>
 				View all {notifications.length} notifications
 			</button>
@@ -76,7 +76,7 @@
 	.in-app-notifications {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-md);
+		gap: var(--space-xs);
 	}
 
 	.title {
@@ -94,11 +94,14 @@
 		padding: 0;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-md);
+		gap: var(--space-xs);
+	}
+	.notification-list :global(.card-body) {
+		padding: 0;
 	}
 
 	.notification-item {
-		padding: var(--space-lg);
+		padding: var(--space-sm) var(--space-md);
 		min-height: 44px;
 	}
 
@@ -113,7 +116,7 @@
 	}
 
 	.notification-action {
-		margin: 0 0 var(--space-sm);
+		margin: 0 0 var(--space-xs);
 		color: var(--color-peach-deep);
 		font-weight: 600;
 	}

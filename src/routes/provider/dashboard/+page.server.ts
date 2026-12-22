@@ -26,8 +26,11 @@ import {
 import { parseDashboardRange } from '$lib/server/modules/provider-analytics';
 import { getConfig } from '$lib/server/modules/platform-configuration';
 import { renewalPromptFor } from './renewal-prompt';
+import { log } from '$lib/server/shared/logger';
 
 export const _requiredRole: Role = 'provider';
+
+const DASHBOARD_INBOX_LIMIT = 30;
 
 export async function load({ locals, url }) {
 	const db = getDb();
@@ -40,6 +43,7 @@ export async function load({ locals, url }) {
 		return {
 			profile: null,
 			inbox: [],
+			inboxHasMore: false,
 			publishState: null,
 			unpublishConfirm: false,
 			availability: {
@@ -62,6 +66,7 @@ export async function load({ locals, url }) {
 		return {
 			profile: null,
 			inbox: [],
+			inboxHasMore: false,
 			publishState: ownerProfile.publishState,
 			unpublishConfirm: false,
 			availability: {
@@ -83,7 +88,8 @@ export async function load({ locals, url }) {
 	const userId = locals.auth.userId!;
 	const [inbox, transparencyResult, trialEndingNotification, verification, billing] =
 		await Promise.all([
-			listProviderInbox(db, userId),
+			// One extra row tells the summary whether more threads exist beyond this page.
+			listProviderInbox(db, userId, { limit: DASHBOARD_INBOX_LIMIT + 1 }),
 			getAvailabilityTransparencyForOwner(db, userId, new Date()),
 			findUnreadInAppNotificationByCategory(db, userId, 'billing_trial_ending'),
 			getOwnVerificationStatus(db, dashboard.profileId),
@@ -115,10 +121,11 @@ export async function load({ locals, url }) {
 		profile: dashboard,
 		publishState: ownerProfile.publishState,
 		unpublishConfirm: url.searchParams.get('unpublishConfirm') === '1',
-		inbox: inbox.map((t) => ({
+		inbox: inbox.slice(0, DASHBOARD_INBOX_LIMIT).map((t) => ({
 			...t,
 			lastActivityAt: t.lastActivityAt.toISOString()
 		})),
+		inboxHasMore: inbox.length > DASHBOARD_INBOX_LIMIT,
 		availability,
 		activeThisWeek,
 		renewalPrompt,
@@ -189,8 +196,13 @@ export const actions: Actions = {
 		const correlationId = crypto.randomUUID();
 		const current = await getAvailabilityTransparencyForOwner(db, locals.auth.userId!, now);
 		if (!current.ok) {
+			log('warn', 'availability toggle profile unavailable', { correlationId });
 			return fail(404, { message: 'We could not find your profile.' });
 		}
+		log('info', 'availability toggle requested', {
+			correlationId,
+			previousState: current.value.availability.state
+		});
 
 		const result =
 			current.value.availability.state === 'not_available'
@@ -198,8 +210,10 @@ export const actions: Actions = {
 				: await clearAvailabilityForOwner(db, locals.auth.userId!, correlationId, now);
 
 		if (!result.ok) {
+			log('warn', 'availability toggle failed', { correlationId });
 			return fail(400, { message: 'Could not update your availability.' });
 		}
+		log('info', 'availability toggle completed', { correlationId, state: result.value.state });
 		await markAvailabilityRenewalReadForOwner(db, locals.auth.userId!, now);
 
 		const refreshed = await getAvailabilityTransparencyForOwner(db, locals.auth.userId!, now);

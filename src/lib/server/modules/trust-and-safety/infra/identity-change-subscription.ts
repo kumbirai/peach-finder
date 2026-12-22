@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { Database, Transaction } from '../../../db';
 import { getOwnedProfileIdDb } from '../../provider-profile';
 import { newId, type ProviderProfileId, type UserId } from '../../../shared/ids';
@@ -12,6 +12,10 @@ import { badgeState, verificationCases } from './schema';
 
 export const BADGE_SUPPRESSION_REASON =
 	'You changed identity details we verified. Your Identity verified badge is hidden until our team quickly re-checks your name or phone. Your profile stays live — seekers can still find and message you.';
+
+/** Used when the documents behind the badge were already purged, so no re-review can be queued. */
+export const BADGE_SUPPRESSION_RESUBMIT_REASON =
+	'You changed identity details we verified. Your Identity verified badge is hidden until you submit your ID photo and a selfie again from your dashboard (Get verified). Your profile stays live — seekers can still find and message you.';
 
 type IdentityAttributesChangedPayload = {
 	userId: string;
@@ -56,15 +60,6 @@ async function suppressIdentityBadge(
 	const state = rows[0];
 	if (!state?.identityVerified || state.suppressed) return;
 
-	await tx
-		.update(badgeState)
-		.set({
-			suppressed: true,
-			suppressedReason: BADGE_SUPPRESSION_REASON,
-			updatedAt: now
-		})
-		.where(eq(badgeState.providerProfileId, providerProfileId));
-
 	const pendingCase = await tx
 		.select({ id: verificationCases.id })
 		.from(verificationCases)
@@ -76,14 +71,33 @@ async function suppressIdentityBadge(
 		)
 		.limit(1);
 
-	if (pendingCase.length === 0) {
-		await tx.insert(verificationCases).values({
-			id: newId<'VerificationCaseId'>(),
-			providerProfileId,
-			status: 'pending',
-			submittedAt: now
-		});
+	let reReviewQueued = pendingCase.length > 0;
+	if (!reReviewQueued) {
+		// Re-review needs documents to check against. Carry forward the last approved
+		// case's docs while they are retained; otherwise the provider must resubmit.
+		const docPhotoIds = await latestRetainedApprovedDocs(tx, providerProfileId);
+		if (docPhotoIds.length > 0) {
+			await tx.insert(verificationCases).values({
+				id: newId<'VerificationCaseId'>(),
+				providerProfileId,
+				status: 'pending',
+				docPhotoIds,
+				submittedAt: now
+			});
+			reReviewQueued = true;
+		}
 	}
+
+	await tx
+		.update(badgeState)
+		.set({
+			suppressed: true,
+			suppressedReason: reReviewQueued
+				? BADGE_SUPPRESSION_REASON
+				: BADGE_SUPPRESSION_RESUBMIT_REASON,
+			updatedAt: now
+		})
+		.where(eq(badgeState.providerProfileId, providerProfileId));
 
 	const revoked: DomainEvent<
 		'BadgeRevoked',
@@ -101,6 +115,25 @@ async function suppressIdentityBadge(
 		}
 	};
 	await publish(tx, revoked);
+}
+
+async function latestRetainedApprovedDocs(
+	tx: Transaction,
+	providerProfileId: ProviderProfileId
+): Promise<string[]> {
+	const rows = await tx
+		.select({ docPhotoIds: verificationCases.docPhotoIds })
+		.from(verificationCases)
+		.where(
+			and(
+				eq(verificationCases.providerProfileId, providerProfileId),
+				eq(verificationCases.status, 'approved'),
+				isNull(verificationCases.docsPurgedAt)
+			)
+		)
+		.orderBy(desc(verificationCases.decidedAt))
+		.limit(1);
+	return rows[0]?.docPhotoIds ?? [];
 }
 
 export async function ensureBadgeStateFromLegacy(

@@ -14,7 +14,7 @@
 
 <main class="page" data-testid="privacy-policy-page">
 	<header class="intro">
-		<h1 class="display">Privacy Policy</h1>
+		<h1 class="headline">Privacy Policy</h1>
 		<p class="lede label">Version {data.version}</p>
 		<p class="lede">
 			This plain-language summary explains how Peach Finder handles your information. It is not

@@ -35,7 +35,7 @@ export function formatOnlineStatus(status: PresenceBucket | string | null): stri
 		case 'this_week':
 			return 'Active this week';
 		case 'a_while_ago':
-			return 'Active a while ago';
+			return null;
 		default:
 			return null;
 	}

@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { withTestDatabase } from '../../db/test-harness';
 import { seedPlatform, loadConfigCache } from '../platform-configuration';
@@ -70,7 +70,7 @@ describe('US-ADMIN-02 identity queue integration', () => {
 				id: newId<'VerificationCaseId'>(),
 				providerProfileId: '01900000-0000-7000-8000-000000000102',
 				status: 'pending',
-				docPhotoIds: [],
+				docPhotoIds: [crypto.randomUUID()],
 				submittedAt: new Date('2026-12-14T09:22:00.000Z')
 			});
 
@@ -80,6 +80,42 @@ describe('US-ADMIN-02 identity queue integration', () => {
 				SEED_VERIF_PENDING_OLD_CASE_ID,
 				SEED_VERIF_PENDING_NEW_CASE_ID
 			]);
+		});
+	});
+
+	it('pending cases without documents are rejected by the database and hidden from the queue', async () => {
+		await withTestDatabase(async (db) => {
+			process.env.MEDIA_LOCAL_ROOT = `/tmp/peach-media-admin02-nodocs-${Date.now()}`;
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedVerification(db);
+
+			const insertDocless = db.insert(verificationCases).values({
+				id: newId<'VerificationCaseId'>(),
+				providerProfileId: '01900000-0000-7000-8000-000000000102',
+				status: 'pending',
+				docPhotoIds: [],
+				submittedAt: new Date('2026-12-14T09:22:00.000Z')
+			});
+			await expect(insertDocless).rejects.toThrow();
+
+			// Legacy rows predating the constraint are still kept out of the queue.
+			await db.execute(sql`
+				alter table trust_and_safety.verification_case
+				drop constraint verification_case_pending_has_docs
+			`);
+			await db.insert(verificationCases).values({
+				id: newId<'VerificationCaseId'>(),
+				providerProfileId: '01900000-0000-7000-8000-000000000102',
+				status: 'pending',
+				docPhotoIds: [],
+				submittedAt: new Date('2026-09-01T09:22:00.000Z')
+			});
+			const now = new Date('2026-09-06T12:00:00.000Z');
+			const queue = await listIdentityQueue(db, now);
+			expect(queue.every((item) => item.docPhotoIds.length > 0)).toBe(true);
+			expect(queue).toHaveLength(2);
+			expect((await getIdentityQueueStats(db, now)).pendingCount).toBe(2);
 		});
 	});
 

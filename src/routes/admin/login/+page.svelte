@@ -56,7 +56,7 @@
 
 <main class="page">
 	<section class="card">
-		<h1 class="display">Admin sign in</h1>
+		<h1 class="headline">Admin sign in</h1>
 		<p class="body intro">Sign in with your password, then your authenticator code.</p>
 
 		{#if form?.message && view.step === 'password'}

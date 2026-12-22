@@ -247,13 +247,16 @@
 				</p>
 				{#if data.billing.featuring.active}
 					<p class="body payment-on-file" data-testid="billing-featuring-active">
-						<span class="payment-on-file__label">Featuring active</span>
+						<span class="payment-on-file__label">✓ Featuring active</span>
 						{#if data.billing.featuring.currentPeriodEndsLabel}
-							Active until {data.billing.featuring.currentPeriodEndsLabel}. Renewal costs {data
-								.price?.featuring.amountLabel ?? 'the listed price'}/month unless cancelled.
+							Active until {data.billing.featuring.currentPeriodEndsLabel}.
 						{/if}
 						{#if !data.billing.paymentMethod.onFile}<span>
-								No payment method saved. You will not be charged automatically.
+								Add a payment method to keep featuring after this period. You will not be charged
+								automatically without one.
+							</span>{:else if data.billing.featuring.canCancelRenewal}<span>
+								Renews at {data.price?.featuring.amountLabel ?? 'the listed price'}/month unless
+								cancelled.
 							</span>{/if}
 					</p>
 				{/if}
@@ -265,7 +268,7 @@
 							</Button>
 						</form>
 					{:else if !data.billing.featuring.active}
-						<p class="body helper">
+						<p class="body helper renewal-helper">
 							{#if !data.billing.paymentMethod.onFile}
 								<a class="text-link" href="#payment-method-heading">Add a payment method</a> to turn on
 								featuring.
@@ -431,13 +434,15 @@
 	.inline-form {
 		display: contents;
 	}
+	.renewal-helper {
+		flex-basis: 100%;
+	}
 
 	.notice {
 		margin: 0;
 		padding: var(--space-md);
 		border-radius: var(--radius-lg);
 		background: color-mix(in srgb, var(--color-pine) 10%, var(--color-paper));
-		border-left: 4px solid var(--color-pine);
 		color: var(--color-ink);
 	}
 

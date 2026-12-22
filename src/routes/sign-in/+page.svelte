@@ -107,13 +107,17 @@
 		class="intro-block"
 		aria-describedby={data.actionContext ? 'sign-in-action-context-label' : undefined}
 	>
-		<h1 class="display">{mode === 'sign-up' ? 'Create your account' : 'Sign in'}</h1>
+		<h1 class="headline">{mode === 'sign-up' ? 'Create your account' : 'Sign in'}</h1>
 		{#if data.action}
 			<p class="body intro">
 				One step to {actionLabel} — you will return right where you left off.
 			</p>
 		{:else}
-			<p class="body intro">Welcome back.</p>
+			<p class="body intro">
+				{mode === 'sign-up'
+					? 'Create an account to connect with therapists near you.'
+					: 'Welcome back.'}
+			</p>
 		{/if}
 	</header>
 

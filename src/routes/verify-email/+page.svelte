@@ -24,7 +24,7 @@
 </svelte:head>
 
 <main class="page">
-	<h1 class="display">Verify your email</h1>
+	<h1 class="headline">Verify your email</h1>
 	<p class="body">Confirm your email address to send your first message.</p>
 
 	{#if form?.message}

@@ -5,7 +5,8 @@ import { assertPrimaryListingLive } from './live-backend-assert';
 import {
 	SEED_DUAL_ROLE_EMAIL,
 	SEED_DUAL_ROLE_PASSWORD,
-	SEED_DUAL_ROLE_PROVIDER_INBOX_PREVIEW
+	SEED_DUAL_ROLE_PROVIDER_INBOX_PREVIEW,
+	SEED_DUAL_ROLE_PROVIDER_INBOX_SENDER
 } from '../../scripts/seed-core';
 
 async function expectDualRoleProviderInboxPreview(page: import('@playwright/test').Page) {
@@ -13,13 +14,20 @@ async function expectDualRoleProviderInboxPreview(page: import('@playwright/test
 	const inbox = page.locator('section').filter({
 		has: page.getByRole('heading', { name: 'Messages from seekers' })
 	});
-	// Unread threads lead the three-row preview, so the seeded message sits behind View all
-	// once later suites have filled the inbox. Click only after hydration or the handler is dropped.
-	const viewAll = inbox.getByRole('button', { name: /View all .* conversations/i });
-	if (await viewAll.isVisible().catch(() => false)) {
-		await viewAll.click();
+	await expect(inbox.getByRole('link', { name: 'Open inbox →' })).toBeVisible();
+	// Earlier suites message this profile, so the seeded thread can fall outside the dashboard's
+	// recent window. Find it through the practice inbox search instead of by preview position.
+	const practiceInbox = await page.context().newPage();
+	try {
+		await practiceInbox.goto(
+			`/messages?search=${encodeURIComponent(SEED_DUAL_ROLE_PROVIDER_INBOX_SENDER)}`
+		);
+		await expect(practiceInbox.getByText(SEED_DUAL_ROLE_PROVIDER_INBOX_PREVIEW)).toBeVisible({
+			timeout: 15_000
+		});
+	} finally {
+		await practiceInbox.close();
 	}
-	await expect(inbox.getByText(/Swedish massage/i)).toBeVisible({ timeout: 15_000 });
 }
 
 async function signInDualRole(page: import('@playwright/test').Page) {

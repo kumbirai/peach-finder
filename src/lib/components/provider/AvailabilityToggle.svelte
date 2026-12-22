@@ -41,10 +41,12 @@
 	const warned = $derived((renewalDue || availability.state === 'expiry_warned') && !lapsed);
 	const live = $derived(userOverride ?? serverLive);
 	const expiresAtLabel = $derived(
-		availability.expiresAt ? formatClockTime(availability.expiresAt) : null
+		!userOverride && serverLive && availability.expiresAt
+			? formatClockTime(availability.expiresAt)
+			: null
 	);
 	const countdownSeconds = $derived(
-		live
+		live && !userOverride
 			? (remainingSeconds(availability.expiresAt, nowMs) ?? availability.expiresInSeconds ?? null)
 			: null
 	);

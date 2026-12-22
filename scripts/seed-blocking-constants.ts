@@ -11,4 +11,5 @@ export const SEED_SAFE02_AMARA_EMAIL = 'amara@example.com';
 export const SEED_SAFE02_AMARA_PASSWORD = 'password123';
 
 export const SEED_SAFE02_REVIEW_ID = '01900000-0000-7000-8000-00000000c313';
-export const SEED_SAFE02_REVIEW_BODY = 'Prior review that must remain after blocking.';
+export const SEED_SAFE02_REVIEW_BODY =
+	'The session helped my shoulders feel much looser. I appreciated the calm setting.';

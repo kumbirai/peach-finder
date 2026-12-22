@@ -29,6 +29,7 @@
 				lastActivityAt: string;
 				unreadCount: number;
 			}>;
+			inboxHasMore: boolean;
 			rangeDays: 7 | 30 | 90;
 			availability: {
 				state: 'not_available' | 'available' | 'expiry_warned';
@@ -155,7 +156,8 @@
 				<section class="section" aria-labelledby="inbox-heading">
 					<h2 id="inbox-heading" class="title">Messages from seekers</h2>
 					<p class="body muted">
-						{data.inbox.length} conversations · {page.data.unreadCounts?.providerInbox ?? 0} unread messages
+						{data.inbox.length}{data.inboxHasMore ? '+' : ''} conversations · {page.data
+							.unreadCounts?.providerInbox ?? 0} unread messages
 					</p>
 					<a class="text-link" href="/messages">Open inbox →</a>
 					{#if data.inbox.length === 0}
@@ -179,7 +181,9 @@
 						</ul>
 						{#if !showAllInbox && data.inbox.length > 3}
 							<Button variant="secondary" type="button" onclick={() => (showAllInbox = true)}>
-								View all {data.inbox.length} conversations
+								{data.inboxHasMore
+									? `View ${data.inbox.length} recent conversations`
+									: `View all ${data.inbox.length} conversations`}
 							</Button>
 						{/if}
 					{/if}
@@ -215,7 +219,7 @@
 					{#if data.publishState === 'published'}
 						<p class="body muted">Changes you save go live immediately — no review step.</p>
 						<div class="tile-actions">
-							<Button variant="primary" href="/provider/profile/edit">Edit profile</Button>
+							<Button variant="secondary" href="/provider/profile/edit">Edit profile</Button>
 							<a class="text-link" href="/provider/profile/preview">Preview as seeker</a>
 						</div>
 						{#if data.unpublishConfirm}
@@ -225,12 +229,15 @@
 									reviews stay saved — republish any time with no re-approval.
 								</p>
 								<div class="tile-actions">
-									<Button variant="primary" type="submit">Yes, hide my profile</Button>
+									<Button variant="danger" type="submit">Yes, hide my profile</Button>
 									<a class="text-link" href="/provider/dashboard">Cancel</a>
 								</div>
 							</form>
 						{:else}
-							<a class="text-link quiet-link" href="/provider/dashboard?unpublishConfirm=1">
+							<a
+								class="text-link quiet-link danger-link"
+								href="/provider/dashboard?unpublishConfirm=1"
+							>
 								Hide profile
 							</a>
 						{/if}
@@ -414,6 +421,9 @@
 		justify-self: start;
 		color: var(--color-stone);
 		font-weight: 500;
+	}
+	.danger-link {
+		color: var(--color-error);
 	}
 	.unpublish-form {
 		display: grid;

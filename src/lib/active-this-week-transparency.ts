@@ -53,8 +53,7 @@ export function isSignalMet(
 }
 
 export function formatAvailabilitySetDetail(count: number): string {
-	if (count === 1) return '1 set or renewal in the last 7 days';
-	return `${count} sets or renewals in the last 7 days`;
+	return count > 0 ? 'Availability set or renewed in the last 7 days' : '';
 }
 
 export function formatExpiryCountdown(expiresInSeconds: number): string {

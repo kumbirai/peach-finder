@@ -178,6 +178,74 @@ test.describe('US-ADMIN-03 work the reports queue to human resolution', () => {
 		expect(body.data).toContain('That report is no longer open.');
 	});
 
+	test('bulk dismiss closes every open report in the selected case, once', async ({
+		page,
+		request,
+		baseURL
+	}) => {
+		const reseedReports = await request.post('/api/dev/reseed-reports');
+		expect(reseedReports.ok(), await reseedReports.text()).toBeTruthy();
+		const postAction = (action: string, form: Record<string, string>) =>
+			page.request.post(`/admin/reports?/${action}`, {
+				headers: {
+					Accept: 'application/json',
+					'x-sveltekit-action': 'true',
+					Origin: new URL(baseURL!).origin
+				},
+				form
+			});
+		try {
+			await signInAdminViaLoginForm(page);
+			await page.goto('/admin/reports');
+			await waitForAppReady(page);
+			const row = page.locator(
+				`[data-testid="reports-queue-item"][data-report-id="${SEED_REPORT_OLD_OPEN_ID}"]`
+			);
+			// The case groups every open report on this profile, including ones earlier specs filed.
+			const openText = await row
+				.getByText(/\d+ open/)
+				.first()
+				.textContent();
+			const openCount = Number(/(\d+) open/.exec(openText ?? '')?.[1]);
+			expect(openCount).toBeGreaterThanOrEqual(3);
+			expect(openText).toMatch(/Severity \d+ · /);
+			await row.getByLabel('Select case for dismissal').check();
+			await page
+				.getByLabel('Dismissal reason for selected cases')
+				.fill('Reviewed in bulk — no policy violation.');
+			await page.getByRole('button', { name: 'Review dismissal' }).click();
+			await expect(page.getByText('Dismiss all open reports in 1 selected case?')).toBeVisible();
+			await page.getByRole('button', { name: 'Confirm dismissal' }).click();
+			await expect(
+				page.getByText(`Dismissed ${openCount} reports.`, { exact: true })
+			).toBeVisible();
+			await expect(row).toHaveCount(0);
+
+			// Every seeded member of the case is now closed: a single dismiss is refused.
+			for (const reportId of [
+				SEED_REPORT_OLD_OPEN_ID,
+				SEED_REPORT_NEW_OPEN_ID,
+				SEED_REPORT_ACT_OPEN_ID
+			]) {
+				const single = await postAction('dismiss', { reportId, note: 'Second look.' });
+				const singleBody = (await single.json()) as { type: string; status: number };
+				expect(singleBody, reportId).toMatchObject({ type: 'failure', status: 409 });
+			}
+
+			// Replaying the same selection dismisses nothing further.
+			const replay = await postAction('bulkDismiss', {
+				reportId: SEED_REPORT_OLD_OPEN_ID,
+				note: 'Second pass.'
+			});
+			const replayBody = (await replay.json()) as { type: string; data: string };
+			expect(replayBody.type).toBe('success');
+			expect(replayBody.data).toContain('Selected reports are no longer open.');
+		} finally {
+			const restore = await request.post('/api/dev/reseed-reports');
+			expect(restore.ok(), await restore.text()).toBeTruthy();
+		}
+	});
+
 	test('reports queue page has no critical or serious axe violations', async ({ page }) => {
 		await signInAdminViaLoginForm(page);
 		await page.goto('/admin/reports');

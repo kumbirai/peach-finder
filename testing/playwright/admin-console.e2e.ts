@@ -53,7 +53,10 @@ test.describe('US-ADMIN-01 hardened admin console', () => {
 		expect(background).toBe('rgb(73, 39, 57)');
 	});
 
-	test('admin console exposes section navigation after sign-in', async ({ page }) => {
+	test('admin console exposes section navigation after sign-in', async ({ page, request }) => {
+		// Earlier specs decide the SQL-seeded identity cases; restore the queue fixture this test reads.
+		const reseed = await request.post('/api/dev/reseed-verification');
+		expect(reseed.ok(), await reseed.text()).toBeTruthy();
 		await signInAdmin(page);
 		const nav = page.getByRole('navigation', { name: 'Admin console sections' });
 		await expect(nav.getByRole('link', { name: 'Identity queue' })).toBeVisible();

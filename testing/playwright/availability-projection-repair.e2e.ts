@@ -76,7 +76,8 @@ test.describe('LLD §2.4 availability projection repair', () => {
 
 		const anon = await browser.newContext();
 		const home = await anon.newPage();
-		await home.goto('/');
+		// Filtered: the unfiltered top-20 fills with UI-seeded available providers on a reused DB.
+		await home.goto('/?q=swedish');
 		const cardLink = home.locator(`a[href="/provider/${SEED_DUAL_ROLE_PROFILE_ID}"]`).first();
 		await expect(cardLink).toBeVisible({ timeout: 15_000 });
 		const cardRoot = cardLink.locator(

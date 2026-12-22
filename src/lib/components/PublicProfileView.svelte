@@ -104,6 +104,23 @@
 	}
 
 	let selectedPhotoIndex = $state(0);
+	let photoDialog = $state<HTMLDialogElement>();
+	let galleryTrigger = $state<HTMLButtonElement>();
+	let touchStartX = 0;
+	function openPhoto() {
+		photoDialog?.showModal();
+	}
+	function closePhoto() {
+		photoDialog?.close();
+		galleryTrigger?.focus();
+	}
+	function stepPhoto(direction: number) {
+		selectedPhotoIndex = (selectedPhotoIndex + direction + photos.length) % photos.length;
+	}
+	function onPhotoKeydown(event: KeyboardEvent) {
+		if (event.key === 'ArrowLeft') stepPhoto(-1);
+		if (event.key === 'ArrowRight') stepPhoto(1);
+	}
 	const failedPhotoIds = new SvelteSet<string>();
 	let galleryProfileId = $state(untrack(() => profile.id));
 
@@ -195,13 +212,21 @@
 >
 	<div class="gallery" role="group" aria-label="Photos">
 		{#if selectedPhoto && !selectedPhotoFailed}
-			<img
-				class="hero"
-				src={selectedPhoto.url}
-				alt={heroPhotoAlt}
-				data-testid="profile-hero-photo"
-				use:detectImageError={() => markPhotoFailed(selectedPhoto.id)}
-			/>
+			<button
+				type="button"
+				class="hero-trigger"
+				bind:this={galleryTrigger}
+				onclick={openPhoto}
+				aria-label="Expand photo of {profile.displayName}"
+			>
+				<img
+					class="hero"
+					src={selectedPhoto.url}
+					alt={heroPhotoAlt}
+					data-testid="profile-hero-photo"
+					use:detectImageError={() => markPhotoFailed(selectedPhoto.id)}
+				/>
+			</button>
 		{:else}
 			<div class="hero placeholder" data-testid="profile-photo-placeholder">
 				<BrandMark variant="symbol" width={54} />
@@ -240,6 +265,41 @@
 			</ul>
 		{/if}
 	</div>
+	{#if photos.length > 0}
+		<dialog
+			class="photo-dialog"
+			bind:this={photoDialog}
+			onkeydown={onPhotoKeydown}
+			onclose={() => galleryTrigger?.focus()}
+			aria-label="Photos of {profile.displayName}"
+		>
+			<div class="photo-dialog__bar">
+				<span>Photo {selectedPhotoIndex + 1} of {photos.length}</span><button
+					type="button"
+					onclick={closePhoto}
+					aria-label="Close photos"
+				>
+					Close
+				</button>
+			</div>
+			{#if selectedPhoto && !selectedPhotoFailed}<img
+					src={selectedPhoto.url}
+					alt={heroPhotoAlt}
+					ontouchstart={(event) => (touchStartX = event.changedTouches[0]?.screenX ?? 0)}
+					ontouchend={(event) => {
+						const distance = (event.changedTouches[0]?.screenX ?? touchStartX) - touchStartX;
+						if (Math.abs(distance) > 50 && photos.length > 1) stepPhoto(distance < 0 ? 1 : -1);
+					}}
+				/>{/if}
+			{#if photos.length > 1}<div class="photo-dialog__controls">
+					<button type="button" onclick={() => stepPhoto(-1)} aria-label="Previous photo">
+						Previous
+					</button><button type="button" onclick={() => stepPhoto(1)} aria-label="Next photo">
+						Next
+					</button>
+				</div>{/if}
+		</dialog>
+	{/if}
 
 	<div class="profile-content">
 		<header class="profile-header">
@@ -458,12 +518,7 @@
 	</div>
 	{#if !readOnly && !previewMode && (showMessage || callHref)}
 		<aside class="desktop-contact" aria-label="Contact {profile.displayName}">
-			<h2 class="title">Book a conversation</h2>
-			{#if availableNow}
-				<AvailabilityPill expiresAt={profile.availability.expiresAt ?? null} />
-			{:else}
-				<p class="muted">Away right now</p>
-			{/if}
+			<h2 class="title">Contact {profile.displayName}</h2>
 			{#if startingPrice !== null}<p class="contact-price">From {formatRand(startingPrice)}</p>{/if}
 			{#if responseLabel}<p class="muted">{responseLabel}</p>{/if}
 			{@render contact(false)}
@@ -497,27 +552,39 @@
 	@media (min-width: 960px) {
 		.profile-view:not([data-preview]) {
 			display: grid;
-			grid-template-columns: minmax(0, 2fr) minmax(17rem, 1fr);
+			grid-template-columns: minmax(0, 28rem) minmax(0, 1fr);
 			gap: var(--space-lg);
 			align-items: start;
 		}
+		.profile-view.hasDesktopContact:not([data-preview]) {
+			grid-template-columns: minmax(0, clamp(19rem, 30vw, 25rem)) minmax(0, 1fr) minmax(
+					15rem,
+					17rem
+				);
+		}
 		.profile-view:not([data-preview]) .gallery {
-			grid-column: 1 / -1;
+			grid-column: 1;
+			grid-row: 1;
 			padding: 0;
 		}
 		.profile-view:not([data-preview]) .gallery .hero {
-			aspect-ratio: 16 / 7;
+			aspect-ratio: 4 / 5;
 			object-position: center 25%;
+		}
+		.profile-view:not([data-preview]) .profile-content {
+			grid-column: 2;
+			grid-row: 1;
+		}
+		.profile-view.hasDesktopContact:not([data-preview]) .desktop-contact {
+			grid-column: 3;
+			grid-row: 1;
 		}
 		.profile-view.hasDesktopContact .inline-contact {
 			display: none;
 		}
-		.profile-view:not(.hasDesktopContact) .profile-content {
-			grid-column: 1 / -1;
-		}
 		.desktop-contact {
 			position: sticky;
-			top: var(--space-lg);
+			top: 96px;
 			display: grid;
 			gap: var(--space-md);
 			padding: var(--space-lg);
@@ -559,6 +626,58 @@
 		display: block;
 		background: var(--color-blush);
 		border-radius: var(--radius-lg);
+	}
+	.hero-trigger {
+		display: block;
+		width: 100%;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-lg);
+		background: transparent;
+		cursor: zoom-in;
+	}
+	.hero-trigger:focus-visible {
+		outline: 2px solid var(--color-peach-deep);
+		outline-offset: 3px;
+	}
+	.photo-dialog {
+		position: fixed;
+		inset: 0;
+		max-width: 100vw;
+		max-height: 100dvh;
+		width: 100vw;
+		height: 100dvh;
+		padding: var(--space-md);
+		border: 0;
+		background: var(--color-ink);
+		color: var(--color-paper);
+	}
+	.photo-dialog::backdrop {
+		background: rgb(0 0 0 / 85%);
+	}
+	.photo-dialog img {
+		display: block;
+		max-width: 100%;
+		max-height: calc(100dvh - 9rem);
+		margin: auto;
+		object-fit: contain;
+	}
+	.photo-dialog__bar,
+	.photo-dialog__controls {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-md);
+	}
+	.photo-dialog button {
+		min-height: 44px;
+		padding: 0 var(--space-md);
+		border: 1px solid var(--color-paper);
+		border-radius: var(--radius-pill);
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
 	}
 	.gallery .hero.placeholder {
 		display: flex;

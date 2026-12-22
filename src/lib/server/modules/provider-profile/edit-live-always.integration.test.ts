@@ -129,6 +129,17 @@ describe('US-PONB-05 edit live always integration', () => {
 
 			const ownerId = await registerVerifiedProvider(db, areaId, 'ponb-05b');
 			const profile = await publishMinimalProfile(db, ownerId, areaId);
+			// Re-review carries forward the approved case's documents.
+			const approvedDocs = [crypto.randomUUID(), crypto.randomUUID()];
+			await db.execute(sql`
+				insert into trust_and_safety.verification_case
+					(id, provider_profile_id, status, doc_photo_ids, submitted_at, decided_at)
+				values (
+					${crypto.randomUUID()}::uuid, ${profile.profileId}::uuid, 'approved',
+					${`{${approvedDocs.join(',')}}`}::uuid[], now() - interval '2 minutes',
+					now() - interval '1 minute'
+				)
+			`);
 			await grantIdentityBadgeDev(db, profile.profileId, new Date());
 
 			const beforeBadge = await loadBadgeDisplayState(db, profile.profileId);
@@ -167,13 +178,15 @@ describe('US-PONB-05 edit live always integration', () => {
 			expect(afterPublic.value.displayName).toBe('Renamed Provider');
 			expect(afterPublic.value.badges.identityVerified).toBe(false);
 
-			const pendingCase = await db.execute<{ count: number }>(sql`
-				select count(*)::int as count
+			const pendingCase = await db.execute<{ doc_photo_ids: string[] }>(sql`
+				select doc_photo_ids
 				from trust_and_safety.verification_case
 				where provider_profile_id = ${profile.profileId}::uuid
 				  and status = 'pending'
 			`);
-			expect((pendingCase as unknown as Array<{ count: number }>)[0]?.count).toBe(1);
+			const pendingRows = pendingCase as unknown as Array<{ doc_photo_ids: string[] }>;
+			expect(pendingRows).toHaveLength(1);
+			expect(pendingRows[0]?.doc_photo_ids).toEqual(approvedDocs);
 
 			const searchBadge = await db.execute<{ badge_identity_verified: boolean }>(sql`
 				select badge_identity_verified

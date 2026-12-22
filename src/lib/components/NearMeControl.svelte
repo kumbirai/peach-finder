@@ -224,13 +224,14 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		border: none;
-		background: transparent;
+		border: 1px solid var(--color-divider);
+		border-radius: var(--radius-pill);
+		background: var(--color-paper);
 		color: var(--color-stone);
 		font: inherit;
 		font-weight: 600;
 		letter-spacing: 0.02em;
-		padding: 0;
+		padding: 0 var(--space-md);
 		min-height: 44px;
 		cursor: pointer;
 	}
@@ -252,8 +253,9 @@
 	}
 	.clear-link {
 		margin-left: auto;
-		border: none;
-		background: transparent;
+		border: 1px solid var(--color-divider);
+		border-radius: var(--radius-pill);
+		background: var(--color-paper);
 		color: var(--color-peach-deep);
 		font: inherit;
 		font-weight: 600;

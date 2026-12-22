@@ -29,7 +29,10 @@ test.describe('homepage smoke', () => {
 		expect(html).toContain('Find a massage therapist, right now');
 		await assertPrimaryListingLive(page.request);
 		await assertSearchContainsProfile(page.request, NOMSA_PROFILE_ID, '?q=Nomsa');
-		await showMoreUntil(page, page.getByRole('heading', { name: 'More therapists' }));
+		await showMoreUntil(
+			page,
+			page.getByRole('heading', { name: /^(More therapists|Therapists)$/ })
+		);
 		await expect(page.locator('article.card').filter({ hasText: 'Amara T.' })).toBeVisible();
 		await page.goto('/?q=Nomsa');
 		await expect(page.locator('article.card').filter({ hasText: 'Nomsa P.' })).toBeVisible({

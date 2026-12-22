@@ -38,7 +38,11 @@
 					<time class="time label" datetime={lastActivityAt}>{activityLabel}</time>
 				</div>
 				<div class="row preview-row">
-					<p class="preview">{lastMessageFromViewer ? 'You: ' : ''}{lastMessagePreview}</p>
+					<p class="preview">
+						{lastMessagePreview
+							? `${lastMessageFromViewer ? 'You: ' : ''}${lastMessagePreview}`
+							: 'No messages yet'}
+					</p>
 					{#if isUnread}
 						<UnreadBadge count={unreadCount} label={unreadMessagesBadgeLabel(unreadCount)} />
 					{/if}
@@ -51,6 +55,19 @@
 <style>
 	.thread-item {
 		min-inline-size: 0;
+		position: relative;
+	}
+	.thread-item.unread::before {
+		content: '';
+		position: absolute;
+		z-index: 1;
+		left: -8px;
+		top: 50%;
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: var(--color-ink);
+		transform: translateY(-50%);
 	}
 	.row {
 		display: flex;
@@ -109,6 +126,10 @@
 	}
 	.thread-item.unread .counterpart {
 		color: var(--color-ink);
+		font-weight: 700;
+	}
+	.thread-item.unread :global(a.card) {
+		background: var(--color-paper);
 	}
 	.thread-item.unread .preview {
 		color: var(--color-ink);

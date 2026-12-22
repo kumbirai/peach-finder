@@ -2,8 +2,8 @@
 	import { enhance } from '$app/forms';
 	import { onMount, tick } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
+	import AdminSelect from '$lib/components/AdminSelect.svelte';
 	import AdminReasonField from '$lib/components/AdminReasonField.svelte';
-	import OverdueChip from '$lib/components/OverdueChip.svelte';
 	import PublicProfileView from '$lib/components/PublicProfileView.svelte';
 	import { actionResultMessage, bannerFormMessage, fieldError } from '$lib/admin/action-result';
 	import { openDetailsInitially } from '$lib/admin/open-details-initially';
@@ -69,6 +69,9 @@
 		return () => media.removeEventListener('change', apply);
 	});
 	let dismissing = $state(false);
+	let selectedReportIds = $state<string[]>([]);
+	let bulkConfirming = $state(false);
+	let bulkNote = $state('');
 
 	const title = $derived(adminDocumentTitle('Reports queue', data.stats.openCount));
 	const queueBanner = $derived(bannerFormMessage(form, ['note', 'reason', 'action']));
@@ -140,7 +143,9 @@
 <main class="admin-panel admin-panel--top" data-testid="admin-reports-queue">
 	<h1 class="headline">Reports queue</h1>
 	<p class="statline">
-		{data.totalReports} of {data.stats.openCount} open reports
+		{data.totalReports} of {data.stats.openCount} open reports · {data.cases.filter(
+			(item) => item.overdue
+		).length} overdue on this page
 		{#if data.filter.reason || data.filter.search}
 			· <a href={reportsQueueClearHref(data.filter.sort)}>Clear filter</a>
 		{/if}
@@ -162,27 +167,26 @@
 		method="GET"
 		action="/admin/reports"
 	>
-		<label>
-			Reason
-			<select name="reason" onchange={(event) => event.currentTarget.form?.requestSubmit()}>
-				<option value="">All reasons</option>
-				{#each data.reasonOptions as option (option.value)}
-					<option value={option.value} selected={data.filter.reason === option.value}>
-						{option.label}
-					</option>
-				{/each}
-			</select>
-		</label>
-		<label>
-			Order
-			<select name="sort" onchange={(event) => event.currentTarget.form?.requestSubmit()}>
-				<option value="oldest" selected={data.filter.sort === 'oldest'}>Oldest first</option>
-				<option value="newest" selected={data.filter.sort === 'newest'}>Newest first</option>
-				<option value="severity" selected={data.filter.sort === 'severity'}>
-					Highest severity
-				</option>
-			</select>
-		</label>
+		<AdminSelect
+			id="report-reason"
+			name="reason"
+			label="Reason"
+			value={data.filter.reason ?? ''}
+			options={[{ value: '', label: 'All reasons' }, ...data.reasonOptions]}
+			onchange={(event) => (event.currentTarget as HTMLSelectElement).form?.requestSubmit()}
+		/>
+		<AdminSelect
+			id="report-sort"
+			name="sort"
+			label="Order"
+			value={data.filter.sort}
+			options={[
+				{ value: 'oldest', label: 'Oldest first' },
+				{ value: 'newest', label: 'Newest first' },
+				{ value: 'severity', label: 'Highest severity' }
+			]}
+			onchange={(event) => (event.currentTarget as HTMLSelectElement).form?.requestSubmit()}
+		/>
 		<label>
 			Search
 			<input
@@ -199,6 +203,39 @@
 	{#if queueBanner}
 		<p class="form-message" role="alert">{queueBanner}</p>
 	{/if}
+	{#if data.cases.length > 0}
+		<form id="bulk-dismiss" method="POST" action="?/bulkDismiss" class="bulk-dismiss">
+			<label for="bulk-dismiss-note">Dismissal reason for selected cases</label>
+			<input id="bulk-dismiss-note" name="note" bind:value={bulkNote} maxlength="2000" required />
+			{#if bulkConfirming}
+				<p role="status">
+					Dismiss all open reports in {selectedReportIds.length} selected case{selectedReportIds.length ===
+					1
+						? ''
+						: 's'}?
+				</p>
+				<Button
+					type="submit"
+					variant="danger"
+					disabled={selectedReportIds.length === 0 || !bulkNote.trim()}
+				>
+					Confirm dismissal
+				</Button>
+				<Button type="button" variant="ghost" onclick={() => (bulkConfirming = false)}>
+					Cancel
+				</Button>
+			{:else}
+				<Button
+					type="button"
+					variant="secondary"
+					disabled={selectedReportIds.length === 0 || !bulkNote.trim()}
+					onclick={() => (bulkConfirming = true)}
+				>
+					Review dismissal
+				</Button>
+			{/if}
+		</form>
+	{/if}
 
 	<div class="queue-list">
 		{#if data.cases.length === 0}
@@ -212,6 +249,21 @@
 				data-testid="reports-queue-item"
 				data-report-id={reportCase.primaryReportId}
 			>
+				<label class="bulk-select">
+					<input
+						form="bulk-dismiss"
+						type="checkbox"
+						name="reportId"
+						value={reportCase.primaryReportId}
+						checked={selectedReportIds.includes(reportCase.primaryReportId)}
+						onchange={(event) => {
+							selectedReportIds = event.currentTarget.checked
+								? [...selectedReportIds, reportCase.primaryReportId]
+								: selectedReportIds.filter((id) => id !== reportCase.primaryReportId);
+							bulkConfirming = false;
+						}}
+					/>Select case for dismissal
+				</label>
 				<details
 					class="queue-row__details"
 					use:openDetailsInitially={Boolean(
@@ -225,12 +277,19 @@
 						<span class="summary-copy">
 							<span class="who">{reportCase.targetLabel}</span>
 							<span class="meta">
-								{reportCase.openCount} open · {reportCase.reasonLabels.join(', ')} ·
+								Severity {Math.round(reportCase.severity)} · {reportCase.openCount} open · {reportCase.reasonLabels.join(
+									', '
+								)} ·
 								{reportCase.historySummary}
+							</span>
+							<span class="meta">
+								Reported by {reportCase.members[0]?.reporterDisplayName ?? 'Unknown'}{reportCase
+									.members[0]?.freeText
+									? ` · ${reportCase.members[0].freeText.slice(0, 100)}`
+									: ''}
 							</span>
 						</span>
 						<span class="age">
-							{#if reportCase.overdue}<OverdueChip />{/if}
 							{reportCase.queueAgeLabel}
 						</span>
 					</summary>
@@ -526,7 +585,6 @@
 		font-weight: 700;
 		cursor: pointer;
 	}
-	.toolbar select,
 	.toolbar input,
 	.decision select {
 		min-height: 44px;
@@ -537,10 +595,48 @@
 		background: var(--color-paper);
 		font: inherit;
 	}
+	.decision select {
+		appearance: none;
+		padding-right: 2.5rem;
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%23501F3B' stroke-width='2'/%3E%3C/svg%3E");
+		background-repeat: no-repeat;
+		background-size: 1rem;
+		background-position: right 0.75rem center;
+	}
 	.queue-list {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-md);
+	}
+	.bulk-dismiss {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-sm);
+		padding: var(--space-md);
+		background: var(--color-paper);
+		border-radius: var(--radius-md);
+	}
+	.bulk-dismiss input {
+		min-height: 44px;
+		flex: 1 1 16rem;
+		min-width: 0;
+		padding: 0 var(--space-sm);
+		border: 1px solid var(--color-stone);
+		border-radius: var(--radius-md);
+		font: inherit;
+	}
+	.bulk-select {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-xs);
+		min-height: 44px;
+		padding: 0 var(--space-md);
+		font-size: 0.875rem;
+	}
+	.bulk-select input {
+		width: 20px;
+		height: 20px;
 	}
 	.queue-row {
 		background: var(--color-paper);
@@ -630,7 +726,6 @@
 	blockquote {
 		margin: 0 0 var(--space-md);
 		padding: var(--space-md);
-		border-left: 4px solid var(--color-peach-deep);
 		background: var(--color-blush);
 		max-width: 100%;
 		overflow-wrap: anywhere;

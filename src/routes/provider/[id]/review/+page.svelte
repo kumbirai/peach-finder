@@ -157,7 +157,7 @@
 
 <main class="page">
 	<header class="page-header">
-		<h1 class="display">{(clientReview ?? data.ownReview) ? 'Your review' : 'Write a review'}</h1>
+		<h1 class="headline">{(clientReview ?? data.ownReview) ? 'Your review' : 'Write a review'}</h1>
 		<p class="intro">{data.displayName}</p>
 	</header>
 
@@ -230,7 +230,7 @@
 					</Button>
 				</span>
 				<span data-testid="review-delete-button">
-					<Button variant="ghost" disabled={busy} onclick={() => void removeReview()}>
+					<Button variant="danger" disabled={busy} onclick={() => void removeReview()}>
 						{deleteConfirming ? 'Confirm delete' : 'Delete review'}
 					</Button>
 				</span>

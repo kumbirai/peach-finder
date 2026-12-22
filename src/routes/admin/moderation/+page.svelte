@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { tick, untrack } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
+	import AdminSelect from '$lib/components/AdminSelect.svelte';
 	import Input from '$lib/components/Input.svelte';
 	import AdminReasonField from '$lib/components/AdminReasonField.svelte';
 	import { adminDocumentTitle } from '$lib/admin/admin-document-title';
@@ -243,18 +244,15 @@
 			};
 		}}
 	>
-		<label class="field-label" for="moderation-action">Action</label>
-		<select
+		<AdminSelect
 			id="moderation-action"
 			name="action"
-			class="field-select"
+			label="Action"
+			options={data.actions}
 			bind:value={action}
 			onchange={invalidatePreview}
-		>
-			{#each data.actions as option (option.value)}
-				<option value={option.value}>{option.label}</option>
-			{/each}
-		</select>
+			invalid={Boolean(fieldErrors.action)}
+		/>
 		{#if fieldErrors.action}
 			<p class="field-error" role="alert">{fieldErrors.action}</p>
 		{/if}
@@ -262,7 +260,7 @@
 		{#if searchableTarget}
 			<div class="account-search">
 				<label class="field-label" for="moderation-account-search">
-					Find account by name or email
+					Find target by name, email or ID
 				</label>
 				<div class="account-search__row">
 					<input
@@ -284,7 +282,7 @@
 						disabled={accountSearchLoading}
 						onclick={searchTargets}
 					>
-						{accountSearchLoading ? 'Searching…' : 'Search accounts'}
+						{accountSearchLoading ? 'Searching…' : 'Search targets'}
 					</button>
 				</div>
 				{#if accountSearchError}<p class="field-error" role="status">{accountSearchError}</p>{/if}
@@ -364,7 +362,9 @@
 				<Button type="button" variant="ghost" onclick={() => (confirming = false)}>Back</Button>
 			</div>
 		{:else}
-			<Button type="submit" variant="danger">Record action</Button>
+			<Button type="submit" variant="danger" disabled={!preview || !reason.trim()}>
+				Record action
+			</Button>
 		{/if}
 	</form>
 </main>
@@ -438,15 +438,6 @@
 		font-weight: 700;
 		font-size: 0.8125rem;
 	}
-	.field-select {
-		min-height: 48px;
-		padding: 12px 16px;
-		border-radius: var(--radius-md);
-		border: 1px solid var(--color-stone);
-		background: var(--color-paper);
-		font: inherit;
-	}
-	.field-select:focus-visible,
 	.lookup:focus-visible {
 		outline: 2px solid var(--color-peach-deep);
 		outline-offset: 2px;

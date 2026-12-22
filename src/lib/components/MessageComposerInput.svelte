@@ -5,7 +5,8 @@
 		value = $bindable(''),
 		disabled = false,
 		rows = 2,
-		error = null
+		error = null,
+		onSubmitShortcut
 	}: {
 		id: string;
 		label: string;
@@ -14,6 +15,7 @@
 		/** Starting height in lines; the field still grows with the draft. */
 		rows?: number;
 		error?: string | null;
+		onSubmitShortcut?: () => void;
 	} = $props();
 
 	function fitDraft(node: HTMLTextAreaElement, _value: string) {
@@ -36,6 +38,12 @@
 		maxlength="4000"
 		{disabled}
 		bind:value
+		onkeydown={(event) => {
+			if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+				event.preventDefault();
+				onSubmitShortcut?.();
+			}
+		}}
 		use:fitDraft={value}
 		aria-invalid={error ? 'true' : undefined}
 		aria-describedby={error ? `${id}-error` : undefined}></textarea>

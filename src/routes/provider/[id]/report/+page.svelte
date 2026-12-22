@@ -61,7 +61,7 @@
 
 <main class="page">
 	<header class="page-header">
-		<h1 class="display">Report profile</h1>
+		<h1 class="headline">Report profile</h1>
 		<p class="intro">{data.displayName}</p>
 	</header>
 

@@ -73,6 +73,11 @@
 			</span>
 		</div>
 	{/if}
+	{#if showMessage}
+		<Button href={messageHref} variant="primary" {messageDraftKey}>
+			<span class="contact-label"><BrandIcon name="message" size={18} />{messageLabel}</span>
+		</Button>
+	{/if}
 	{#if callHref}
 		<Button
 			href={callHref}
@@ -82,11 +87,6 @@
 			}}
 		>
 			<span class="contact-label"><BrandIcon name="call" size={18} />Call</span>
-		</Button>
-	{/if}
-	{#if showMessage}
-		<Button href={messageHref} variant="primary" {messageDraftKey}>
-			<span class="contact-label"><BrandIcon name="message" size={18} />{messageLabel}</span>
 		</Button>
 	{/if}
 </div>

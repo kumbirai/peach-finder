@@ -14,6 +14,7 @@ import { hashSessionToken, newSessionToken, SEEKER_IDLE_MS } from './infra/sessi
 import { ADMIN_SESSION_IDLE_MS } from './domain/session-policy';
 
 export { LEGAL_DOCUMENT_VERSIONS } from './domain/legal-documents';
+export { validateProviderRegistration } from './infra/otp-commands';
 export { exportFor } from './infra/export-for';
 export { buildSignInUrl, gatedActionHref } from './app/sign-in-url';
 export { resolveProfileActionHrefs, type ProfileActionHrefs } from './app/profile-action-hrefs';

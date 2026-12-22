@@ -67,7 +67,8 @@ export function createVerificationClaimUseCases(dependencies: Dependencies) {
 		input: ClaimInput,
 		mode: 'submit' | 'resubmit'
 	): Promise<Result<VerificationCaseDto, UseCaseError>> {
-		if (!input.docPhotoIds.length) {
+		// The checklist is a government ID photo and a selfie: two distinct documents (US-VERIF-01).
+		if (new Set(input.docPhotoIds).size !== 2) {
 			return Err(
 				validationIssue('docPhotoIds', 'Upload both your government ID photo and a selfie.')
 			);

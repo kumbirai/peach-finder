@@ -135,7 +135,7 @@
 		font-size: var(--font-label-size);
 		font-weight: var(--font-label-weight);
 		letter-spacing: var(--font-label-letter-spacing);
-		border-radius: var(--radius-sm);
+		border-radius: var(--radius-pill);
 		padding: 4px 7px;
 		position: relative;
 	}
@@ -165,11 +165,12 @@
 		outline-offset: 2px;
 	}
 	.badge-verified {
-		background: var(--color-blush);
-		color: var(--color-ink);
+		background: var(--color-ink);
+		color: var(--color-paper);
 	}
 	.badge-active-week {
-		background: var(--color-cream);
+		background: transparent;
+		border: 1px solid var(--color-stone);
 		color: var(--color-stone);
 	}
 	.badge-available {

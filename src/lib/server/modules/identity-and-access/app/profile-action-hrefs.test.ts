@@ -9,7 +9,7 @@ const PROFILE_PATH = `/provider/${PROFILE_ID}`;
 describe('resolveProfileActionHrefs', () => {
 	it('routes anonymous viewers through sign-in for gated actions', () => {
 		const hrefs = resolveProfileActionHrefs(PROFILE_ID, PROFILE_PATH, anonymousAuth('127.0.0.1'));
-		expect(hrefs.message).toContain('/sign-in?');
+		expect(hrefs.message).toMatch(/^\/sign-in\?/);
 		expect(hrefs.message).toContain('action=message');
 		expect(hrefs.review).toContain('action=review');
 		expect(hrefs.report).toContain('action=report');

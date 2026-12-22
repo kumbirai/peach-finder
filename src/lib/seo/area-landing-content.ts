@@ -17,7 +17,7 @@ export type AreaLandingContentInput = {
 /** Unique intro copy per seeded metro; unknown slugs use {@link buildDefaultAreaLandingIntro}. */
 const INTRO_BY_SLUG: Record<string, string> = {
 	johannesburg:
-		'Johannesburg has hundreds of independent massage therapists across the metro. On Peach Finder you can narrow by suburb, see who is available now, and message a therapist directly to agree time and venue — there is no salon calendar in the middle.',
+		'Explore independent massage therapists in Johannesburg. On Peach Finder you can narrow by suburb, see who is available now, and message a therapist directly to agree time and venue — there is no salon calendar in the middle.',
 	sandton:
 		'Sandton draws therapists who work with office-hours and evening clients around the financial district. Compare verified profiles, turn on Available now when you want someone free today, and message to book an incall session.',
 	rosebank:

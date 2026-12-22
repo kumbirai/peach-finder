@@ -105,18 +105,15 @@
 				<Badge kind="verified" />
 			</span>
 		{/if}
+		{#if card.availability.state !== 'available' && card.badges.activeThisWeek}
+			<span class="card-status" data-testid="card-status"><Badge kind="active-week" /></span>
+		{/if}
 	</div>
-	{#if card.availability.state !== 'available'}
+	{#if card.availability.state !== 'available' && !card.badges.activeThisWeek}
 		<div class="status-strip">
-			{#if card.badges.activeThisWeek}
-				<span class="card-status" data-testid="card-status">
-					<Badge kind="active-week" />
-				</span>
-			{:else}
-				<span class="card-status quiet-status" data-testid="card-status">
-					<span class="text">Away right now</span>
-				</span>
-			{/if}
+			<span class="card-status quiet-status" data-testid="card-status">
+				<span class="text">Away right now</span>
+			</span>
 		</div>
 	{/if}
 	<p class="meta">
@@ -142,7 +139,7 @@
 		</div>
 	{/if}
 	<div class="actions">
-		<Button href={card.messageHref} variant="primary" ariaLabel={messageLabel}>Message</Button>
+		<Button href={card.messageHref} variant="secondary" ariaLabel={messageLabel}>Message</Button>
 	</div>
 </Card>
 
@@ -198,20 +195,21 @@
 		align-self: flex-start;
 	}
 	.sponsored {
-		align-self: flex-end;
+		align-self: flex-start;
 		margin-top: auto;
 		padding: 2px 8px;
 		border-radius: var(--radius-pill);
-		background: color-mix(in srgb, var(--color-ink) 72%, transparent);
-		color: var(--color-paper);
+		background: var(--color-paper);
+		color: var(--color-stone);
 		font-size: 0.6875rem;
 		font-weight: 600;
 		letter-spacing: 0.02em;
 	}
 	.trust-row {
-		min-height: 28px;
 		display: flex;
-		align-items: start;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 6px;
 		margin-bottom: var(--space-xs);
 	}
 	.title-verified {

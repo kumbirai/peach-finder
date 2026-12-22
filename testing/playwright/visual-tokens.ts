@@ -12,12 +12,17 @@ export async function assertOneSerifAndNoAdminInk(page: Page): Promise<void> {
 	await expect(page.locator('[data-admin-ink-strip]')).toHaveCount(0);
 }
 
-export async function assertPrimaryTouchTarget(page: Page): Promise<void> {
-	const message = page.locator('a.btn-primary:visible, button.btn-primary:visible').first();
-	await expect(message).toBeVisible();
-	const box = await message.boundingBox();
+// Result-card CTAs are secondary so the profile's Message stays the single primary action.
+export async function assertPillCtaTouchTarget(page: Page): Promise<void> {
+	const cta = page
+		.locator(
+			'a.btn-primary:visible, button.btn-primary:visible, a.btn-secondary:visible, button.btn-secondary:visible'
+		)
+		.first();
+	await expect(cta).toBeVisible();
+	const box = await cta.boundingBox();
 	expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
-	const radius = await message.evaluate((el) => getComputedStyle(el).borderRadius);
+	const radius = await cta.evaluate((el) => getComputedStyle(el).borderRadius);
 	expect(parseFloat(radius) >= 999 || radius.includes('999')).toBe(true);
 }
 
@@ -31,6 +36,7 @@ export async function assertWarmCardShadow(page: Page): Promise<void> {
 
 export async function assertMulberryFocusRing(page: Page): Promise<void> {
 	const target = page.locator('a.btn-primary:visible, button.btn-primary:visible').first();
+	if ((await target.count()) === 0) return;
 	await target.focus();
 	const outline = await target.evaluate((el) => getComputedStyle(el).outlineColor);
 	expect(isMulberryFocusColor(outline), outline).toBe(true);
@@ -45,7 +51,7 @@ export async function assertNeverColorAloneOnPills(page: Page): Promise<void> {
 export async function assertSeekSurfaceTokens(page: Page): Promise<void> {
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 	await assertOneSerifAndNoAdminInk(page);
-	await assertPrimaryTouchTarget(page);
+	await assertPillCtaTouchTarget(page);
 	await assertWarmCardShadow(page);
 	await assertMulberryFocusRing(page);
 	await assertNeverColorAloneOnPills(page);

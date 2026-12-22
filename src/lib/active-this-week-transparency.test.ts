@@ -36,8 +36,8 @@ describe('isSignalMet', () => {
 
 describe('formatAvailabilitySetDetail', () => {
 	it('pluralizes set counts', () => {
-		expect(formatAvailabilitySetDetail(1)).toBe('1 set or renewal in the last 7 days');
-		expect(formatAvailabilitySetDetail(3)).toBe('3 sets or renewals in the last 7 days');
+		expect(formatAvailabilitySetDetail(1)).toBe('Availability set or renewed in the last 7 days');
+		expect(formatAvailabilitySetDetail(3)).toBe('Availability set or renewed in the last 7 days');
 	});
 });
 

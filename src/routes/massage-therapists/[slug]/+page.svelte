@@ -6,6 +6,7 @@
 	import { tick } from 'svelte';
 	import AreaLandingFaq from '$lib/components/AreaLandingFaq.svelte';
 	import DiscoverResults from '$lib/components/DiscoverResults.svelte';
+	import Disclosure from '$lib/components/Disclosure.svelte';
 	import JsonLd from '$lib/components/JsonLd.svelte';
 	import NearMeControl from '$lib/components/NearMeControl.svelte';
 	import SearchBar from '$lib/components/SearchBar.svelte';
@@ -393,19 +394,20 @@
 				{availableToggleHref}
 			/>
 		</div>
-		<details class="filter-drawer filters-mobile" data-testid="mobile-filter-drawer">
-			<summary class="filter-drawer__summary label">Filters</summary>
-			<SearchFilters
-				verified={data.verified}
-				available={data.available}
-				langs={data.langs}
-				minRating={data.minRating}
-				minReviews={data.minReviews}
-				priceMax={data.priceMax}
-				{manualFilterHrefs}
-				{availableToggleHref}
-			/>
-		</details>
+		<div class="filter-drawer filters-mobile">
+			<Disclosure summary="Filters" testId="mobile-filter-drawer">
+				<SearchFilters
+					verified={data.verified}
+					available={data.available}
+					langs={data.langs}
+					minRating={data.minRating}
+					minReviews={data.minReviews}
+					priceMax={data.priceMax}
+					{manualFilterHrefs}
+					{availableToggleHref}
+				/>
+			</Disclosure>
+		</div>
 	</div>
 
 	<DiscoverResults
@@ -463,13 +465,16 @@
 
 <style>
 	.page {
-		max-width: 56rem;
+		max-width: 75rem;
 		margin: 0 auto;
 		padding: var(--space-lg) var(--space-md) 6rem;
 		display: grid;
 		gap: var(--space-lg);
 	}
 	@media (max-width: 767px) {
+		.search-options {
+			grid-template-columns: minmax(0, 1fr);
+		}
 		.page--filtered-mobile .intro {
 			order: 12;
 		}
@@ -528,37 +533,10 @@
 		}
 		.filters-mobile {
 			display: block;
+			grid-column: 1 / -1;
 		}
 	}
 	.filter-drawer {
 		min-width: 0;
-	}
-	.filter-drawer__summary {
-		min-height: 44px;
-		display: flex;
-		align-items: center;
-		gap: var(--space-xs);
-		cursor: pointer;
-		color: var(--color-stone);
-		list-style: none;
-	}
-	.filter-drawer__summary::-webkit-details-marker {
-		display: none;
-	}
-	.filter-drawer__summary::after {
-		content: '';
-		width: 0.45em;
-		height: 0.45em;
-		border: solid currentColor;
-		border-width: 0 1.5px 1.5px 0;
-		transform: rotate(45deg);
-	}
-	.filter-drawer[open] > .filter-drawer__summary::after {
-		transform: rotate(225deg);
-	}
-	.filter-drawer__summary:focus-visible {
-		outline: 2px solid var(--color-peach-deep);
-		outline-offset: 2px;
-		border-radius: var(--radius-sm);
 	}
 </style>

@@ -14,6 +14,7 @@ import { listAreas } from '$lib/server/modules/platform-configuration';
 import {
 	createSession,
 	registerProvider,
+	validateProviderRegistration,
 	setSessionCookie,
 	verifyOtp
 } from '$lib/server/modules/identity-and-access';
@@ -49,13 +50,25 @@ export const actions: Actions = {
 
 		const areaId = String(data.get('areaId') ?? '');
 		const areaResult = await requireActiveRegistrationArea(db, areaId);
+		const fieldIssues = validateProviderRegistration({
+			email: String(data.get('email') ?? ''),
+			password: String(data.get('password') ?? ''),
+			displayName: String(data.get('displayName') ?? ''),
+			phone: String(data.get('phone') ?? ''),
+			acceptedTerms: data.get('acceptedTerms') === 'on'
+		});
+		if (fieldIssues.length || (!areaResult.ok && areaResult.error.kind === 'validation_failed')) {
+			return fail(422, {
+				issues: [
+					...(!areaResult.ok && areaResult.error.kind === 'validation_failed'
+						? areaResult.error.issues
+						: []),
+					...fieldIssues
+				],
+				values: formValues(data)
+			});
+		}
 		if (!areaResult.ok) {
-			if (areaResult.error.kind === 'validation_failed') {
-				return fail(422, {
-					issues: areaResult.error.issues,
-					values: formValues(data)
-				});
-			}
 			return fail(400, { message: 'Registration failed.', values: formValues(data) });
 		}
 

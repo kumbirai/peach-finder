@@ -76,7 +76,10 @@ test.describe('US-DISC-01 homepage available now', () => {
 		await expectDiscoveryResultsSummary(page);
 		await expect(page.locator('article.card').first()).toBeVisible();
 		await expect(page.getByRole('heading', { level: 2, name: /available now/i })).toBeVisible();
-		await showMoreUntil(page, page.getByRole('heading', { level: 2, name: /^More therapists$/ }));
+		await showMoreUntil(
+			page,
+			page.getByRole('heading', { level: 2, name: /^(More therapists|Therapists)$/ })
+		);
 		await expect(page.getByTestId('empty-search-state')).toHaveCount(0);
 	});
 

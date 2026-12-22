@@ -3,9 +3,11 @@ import { z } from 'zod';
 import type { Role } from '$lib/server/shared/auth-context';
 import { getDb } from '$lib/server/db';
 import { runActiveThisWeekJob, handleBadgeFlagEvent } from '$lib/server/modules/trust-and-safety';
-import { claimUndispatched } from '$lib/server/shared/outbox';
+import { claimUndispatched, markDispatched } from '$lib/server/shared/outbox';
 
 export const _requiredRole: Role = 'anonymous';
+
+const BADGE_EVENTS = ['BadgeGranted', 'BadgeRevoked'] as const;
 
 const BodySchema = z.object({
 	now: z.string().datetime().optional()
@@ -26,18 +28,19 @@ export const POST: RequestHandler = async ({ request }) => {
 	const correlationId = crypto.randomUUID();
 	const result = await runActiveThisWeekJob(db, now, correlationId);
 
-	const rows = await claimUndispatched(db, 200);
+	// Badge events have one subscriber (discovery-search.badge-flag), so they can be fully
+	// dispatched here. Claiming any other event would spend the worker's attempt budget.
+	const rows = await claimUndispatched(db, 200, BADGE_EVENTS);
 	for (const row of rows) {
-		if (row.eventName === 'BadgeGranted' || row.eventName === 'BadgeRevoked') {
-			await handleBadgeFlagEvent(db, {
-				eventId: row.eventId,
-				eventName: row.eventName,
-				version: row.version,
-				occurredAt: row.occurredAt.toISOString(),
-				correlationId: row.correlationId,
-				payload: row.payload
-			} as never);
-		}
+		await handleBadgeFlagEvent(db, {
+			eventId: row.eventId,
+			eventName: row.eventName,
+			version: row.version,
+			occurredAt: row.occurredAt.toISOString(),
+			correlationId: row.correlationId,
+			payload: row.payload
+		} as never);
+		await markDispatched(db, row.eventId);
 	}
 
 	return json({

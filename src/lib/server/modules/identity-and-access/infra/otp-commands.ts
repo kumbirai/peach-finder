@@ -30,16 +30,12 @@ export type RegisterProviderResult = {
 	accountCreated: boolean;
 };
 
-export async function registerProvider(
-	db: Database,
-	input: RegisterProviderInput,
-	now: Date,
-	correlationId: string
-): Promise<Result<RegisterProviderResult, UseCaseError>> {
+export function validateProviderRegistration(
+	input: RegisterProviderInput
+): Array<{ path: string; message: string }> {
 	const issues: Array<{ path: string; message: string }> = [];
-	if (!input.acceptedTerms) {
+	if (!input.acceptedTerms)
 		issues.push({ path: 'acceptedTerms', message: 'You must accept the terms.' });
-	}
 	const emailErr = validateEmail(input.email);
 	if (emailErr) issues.push({ path: 'email', message: emailErr });
 	const passwordErr = validatePassword(input.password);
@@ -48,6 +44,16 @@ export async function registerProvider(
 	if (nameErr) issues.push({ path: 'displayName', message: nameErr });
 	const phoneErr = validatePhone(input.phone);
 	if (phoneErr) issues.push({ path: 'phone', message: phoneErr });
+	return issues;
+}
+
+export async function registerProvider(
+	db: Database,
+	input: RegisterProviderInput,
+	now: Date,
+	correlationId: string
+): Promise<Result<RegisterProviderResult, UseCaseError>> {
+	const issues = validateProviderRegistration(input);
 	if (issues.length) return Err({ kind: 'validation_failed', issues });
 
 	const normalizedEmail = input.email.trim().toLowerCase();

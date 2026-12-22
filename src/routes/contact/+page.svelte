@@ -37,7 +37,7 @@
 
 <main class="page" data-testid="contact-page">
 	<header class="intro">
-		<h1 class="display">Contact us</h1>
+		<h1 class="headline">Contact us</h1>
 		<p class="lede body">
 			Questions about Peach Finder, your data, or these policies? Send a message and we will reply
 			to the email you provide.

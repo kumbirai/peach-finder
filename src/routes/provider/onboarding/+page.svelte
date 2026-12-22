@@ -228,7 +228,7 @@
 </svelte:head>
 
 <main class="page" data-form-ready={formReady ? 'true' : undefined}>
-	<h1 class="display">{heading}</h1>
+	<h1 class="headline">{heading}</h1>
 	{#if isLive}
 		<p class="body intro">Seekers can find and message you. Edit any part of it at any time.</p>
 		<p class="body">{RESPONSE_TIME_DISCLOSURE_ONBOARDING}</p>

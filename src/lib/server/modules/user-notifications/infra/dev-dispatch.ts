@@ -234,40 +234,46 @@ async function dispatchRecentMessageSentNotifications(db: Database, limit = 30):
 	return handled;
 }
 
+/**
+ * Events whose every subscriber is a notification subscriber. Only these can be fully
+ * dispatched here; claiming any other event would spend the worker's attempt budget on
+ * subscribers this helper never runs, and the worker would dead-letter it unprocessed.
+ */
+export function notificationOnlyEventNames(
+	catalog: Record<string, readonly string[]> = EVENT_SUBSCRIBERS
+): string[] {
+	return Object.entries(catalog)
+		.filter(
+			([, subscribers]) =>
+				subscribers.length > 0 &&
+				subscribers.every((subscriber) => subscriber.startsWith(NOTIF_SUBSCRIBER_PREFIX))
+		)
+		.map(([eventName]) => eventName);
+}
+
 export async function dispatchUndispatchedNotificationSubscribers(
 	db: Database,
 	limit = 50
 ): Promise<number> {
+	// Mixed-subscriber events get their notification work here without being claimed.
 	await dispatchClaimedNotificationSubscribers(db, limit);
 	let totalHandled = await dispatchRecentMessageSentNotifications(db, limit);
 
+	const notificationOnlyEvents = notificationOnlyEventNames();
+	if (notificationOnlyEvents.length === 0) return totalHandled;
+
 	for (let round = 0; round < 10; round++) {
-		const rows = await claimUndispatched(db, limit);
+		const rows = await claimUndispatched(db, limit, notificationOnlyEvents);
 		if (rows.length === 0) break;
 
-		let roundHandled = 0;
 		for (const row of rows) {
-			const allSubscribers = subscribersFor(row.eventName);
-			const notifSubscribers = allSubscribers.filter((name) =>
-				name.startsWith(NOTIF_SUBSCRIBER_PREFIX)
-			);
-			if (notifSubscribers.length === 0) continue;
-
-			for (const subscriber of notifSubscribers) {
+			for (const subscriber of subscribersFor(row.eventName)) {
 				await dispatchNotificationSubscriber(db, subscriber, row);
 			}
-
-			const notificationOnlyEvent = allSubscribers.every((name) =>
-				name.startsWith(NOTIF_SUBSCRIBER_PREFIX)
-			);
-			if (!notificationOnlyEvent) continue;
-
 			await markDispatched(db, row.eventId);
-			roundHandled += 1;
 		}
 
-		totalHandled += roundHandled;
-		if (roundHandled === 0) break;
+		totalHandled += rows.length;
 	}
 
 	return totalHandled;

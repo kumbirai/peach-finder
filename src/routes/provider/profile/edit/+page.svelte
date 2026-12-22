@@ -87,10 +87,11 @@
 </svelte:head>
 
 <main class="page" data-form-ready={formReady ? 'true' : undefined}>
+	<a class="back-link" href="/provider/dashboard">← Back to dashboard</a>
 	<h1 class="headline">Edit your profile</h1>
 	<p class="body intro">
 		{published
-			? 'Saved changes appear on your live listing immediately.'
+			? 'Photos and phone visibility save when changed. Save your introduction below; use the Edit links for services, languages and area.'
 			: 'Update your listing before you make it visible again.'}
 	</p>
 
@@ -303,6 +304,8 @@
 	}
 	.textarea {
 		width: 100%;
+		color: var(--color-ink);
+		background: var(--color-paper);
 		padding: var(--space-md);
 		border: 1px solid var(--color-divider);
 		border-radius: 14px;

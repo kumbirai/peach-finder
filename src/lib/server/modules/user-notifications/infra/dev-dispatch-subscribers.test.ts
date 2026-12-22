@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pendingNotificationSubscriberPairs } from './dev-dispatch';
+import { notificationOnlyEventNames, pendingNotificationSubscriberPairs } from './dev-dispatch';
 
 describe('pendingNotificationSubscriberPairs', () => {
 	it('keeps notification subscribers for a mixed moderation event', () => {
@@ -24,5 +24,18 @@ describe('pendingNotificationSubscriberPairs', () => {
 				ProviderPublished: ['listing-billing.start-trial']
 			})
 		).toEqual([]);
+	});
+});
+
+describe('notificationOnlyEventNames', () => {
+	it('keeps only events whose every subscriber is a notification subscriber', () => {
+		expect(
+			notificationOnlyEventNames({
+				ReportFiled: ['user-notifications.report-receipt'],
+				UserBlocked: ['direct-messaging.block-cache', 'user-notifications.block-silence'],
+				RatingAggregateChanged: ['discovery-search.projection-field'],
+				TrialStarted: []
+			})
+		).toEqual(['ReportFiled']);
 	});
 });

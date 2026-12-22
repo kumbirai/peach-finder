@@ -141,9 +141,14 @@ describe('dev notification dispatch helper', () => {
 
 			const handled = await dispatchUndispatchedNotificationSubscribers(db);
 			expect(handled).toBe(0);
+			// Repeated helper calls must not spend the worker's attempt budget (ceiling is 5).
+			for (let call = 0; call < 5; call++) {
+				await dispatchUndispatchedNotificationSubscribers(db);
+			}
 
 			const [row] = await db.select().from(outbox).where(eq(outbox.eventId, eventId));
 			expect(row?.dispatchedAt).toBeNull();
+			expect(row?.attemptCount).toBe(0);
 
 			const notifRows = await db
 				.select()

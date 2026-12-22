@@ -66,7 +66,7 @@ export async function load({ params, locals, cookies }) {
 		profile: result.value,
 		providerProfileId: params.id,
 		shareUrl: canonical,
-		actions: resolveProfileActionHrefs(params.id, profilePath, locals.auth, origin),
+		actions: resolveProfileActionHrefs(params.id, profilePath, locals.auth),
 		showMessage,
 		reviewEligibility,
 		viewerIsAnonymous: locals.auth.userId == null,

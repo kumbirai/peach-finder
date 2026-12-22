@@ -138,10 +138,6 @@
 	{#if form?.message && !rejectOpenFor}
 		<p class="form-message" role="alert">{form.message}</p>
 	{/if}
-	{#if docError}
-		<p class="form-message" role="alert">{docError}</p>
-	{/if}
-
 	<div class="queue-list">
 		{#if data.queue.length === 0}
 			<p class="body admin-empty">Identity queue is empty. Nothing pending review.</p>
@@ -150,6 +146,7 @@
 				{@const profile = item.profile as PublicProfile}
 				<article class="queue-row" data-testid="identity-queue-case" data-case-id={item.caseId}>
 					<div class="queue-row__top">
+						<Avatar name={item.displayName} />
 						<div>
 							<div class="queue-row__who">{item.displayName}</div>
 							<div class="queue-row__meta">ID photo + selfie submitted</div>
@@ -163,13 +160,16 @@
 					<div class="queue-row__body">
 						<Button
 							type="button"
-							variant="ghost"
+							variant="secondary"
 							ariaExpanded={docsNoteFor === item.caseId}
 							onclick={() => openDocuments(item.caseId, item.docPhotoIds)}
 							ariaLabel={`View submitted documents for ${item.displayName}`}
 						>
 							{docLoading === item.caseId ? 'Opening…' : 'View submitted documents'}
 						</Button>
+						{#if docError && docsNoteFor === item.caseId}
+							<p class="form-message" role="alert" data-testid="identity-doc-error">{docError}</p>
+						{/if}
 						{#if docsNoteFor === item.caseId}
 							<p class="verify-copy admin-inline-note">
 								These links expire after 5 minutes. Opening them is recorded in the audit log.

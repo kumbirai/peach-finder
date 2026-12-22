@@ -4,7 +4,10 @@ import { assertPrimaryListingLive } from './live-backend-assert';
 import { signInAdminViaLoginForm } from './admin-session';
 
 test.describe('US-ADMIN-08 see the scaling wall coming', () => {
-	test('TC-ADMIN-08a: ops dashboard reflects real queue state', async ({ page }) => {
+	test('TC-ADMIN-08a: ops dashboard reflects real queue state', async ({ page, request }) => {
+		// Earlier specs decide the SQL-seeded identity cases; restore the queue fixture this test reads.
+		const reseed = await request.post('/api/dev/reseed-verification');
+		expect(reseed.ok(), await reseed.text()).toBeTruthy();
 		await signInAdminViaLoginForm(page);
 
 		const [identityRes, reportsRes, kpisRes] = await Promise.all([

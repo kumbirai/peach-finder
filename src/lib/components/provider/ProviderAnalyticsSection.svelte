@@ -128,13 +128,12 @@
 		<p class="stat-value headline" data-testid={`analytics-${tile.key}`}>
 			{tile.metric.currentTotal}
 		</p>
-		<p
-			class="comparison label"
-			class:comparison--muted={tile.metric.priorPeriodComparison.direction === 'insufficient'}
-			data-testid={`analytics-${tile.key}-comparison`}
-		>
-			{tile.metric.priorPeriodComparison.changeLabel}
-		</p>
+		{#if tile.metric.priorPeriodComparison.direction !== 'insufficient'}<p
+				class="comparison label"
+				data-testid={`analytics-${tile.key}-comparison`}
+			>
+				{tile.metric.priorPeriodComparison.changeLabel}
+			</p>{/if}
 		{#if hasEnoughTrendActivity(tile.metric.trend)}
 			<svg
 				class="sparkline"
@@ -169,7 +168,7 @@
 					</g>
 				{/each}
 			</svg>
-		{:else}
+		{:else if tile.metric.priorPeriodComparison.direction === 'insufficient'}
 			<p class="chart-empty label">
 				Trend appears after at least 7 days with enough activity to protect seeker privacy.
 			</p>
@@ -415,9 +414,7 @@
 	.comparison.mine {
 		color: var(--color-pine);
 	}
-	.comparison--muted {
-		font-style: italic;
-	}
+
 	.sparkline {
 		display: block;
 		max-width: 100%;

@@ -13,11 +13,10 @@ function hrefForAction(
 	action: GatedAction,
 	providerProfileId: string,
 	profilePath: string,
-	viewer: AuthContext,
-	origin: string
+	viewer: AuthContext
 ): string {
 	if (!viewer.userId) {
-		return gatedActionHref(action, profilePath, providerProfileId, origin);
+		return gatedActionHref(action, profilePath, providerProfileId);
 	}
 	if (action === 'message' && viewer.hasRole('seeker')) {
 		return `/messages/compose/${providerProfileId}`;
@@ -31,19 +30,18 @@ function hrefForAction(
 	if (action === 'report') {
 		return `/provider/${providerProfileId}/report`;
 	}
-	return gatedActionHref(action, profilePath, providerProfileId, origin);
+	return gatedActionHref(action, profilePath, providerProfileId);
 }
 
 export function resolveProfileActionHrefs(
 	providerProfileId: string,
 	profilePath: string,
-	viewer: AuthContext,
-	origin = ''
+	viewer: AuthContext
 ): ProfileActionHrefs {
 	return {
-		message: hrefForAction('message', providerProfileId, profilePath, viewer, origin),
-		review: hrefForAction('review', providerProfileId, profilePath, viewer, origin),
-		report: hrefForAction('report', providerProfileId, profilePath, viewer, origin),
-		block: hrefForAction('block', providerProfileId, profilePath, viewer, origin)
+		message: hrefForAction('message', providerProfileId, profilePath, viewer),
+		review: hrefForAction('review', providerProfileId, profilePath, viewer),
+		report: hrefForAction('report', providerProfileId, profilePath, viewer),
+		block: hrefForAction('block', providerProfileId, profilePath, viewer)
 	};
 }

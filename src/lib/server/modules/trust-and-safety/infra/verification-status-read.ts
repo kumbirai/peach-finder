@@ -69,7 +69,9 @@ export async function getOwnVerificationStatus(
 		};
 	}
 
-	if (latest?.status === 'approved') {
+	// A suppressed badge with no re-review case (docs already purged) needs fresh
+	// documents, so the provider must be able to submit again.
+	if (latest?.status === 'approved' && !badge?.suppressed) {
 		return {
 			status: 'approved',
 			submittedAt: latest.submittedAt.toISOString(),

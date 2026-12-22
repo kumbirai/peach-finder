@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import type { Database } from '../../../db';
 import { anonymousAuth } from '../../../shared/auth-context';
 import type { ProviderProfileId, VerificationCaseId } from '../../../shared/ids';
@@ -6,6 +6,12 @@ import { getProfileOwnerDisplayName, getPublicProfile } from '../../provider-pro
 import type { PublicProfile } from '../../provider-profile';
 import { formatQueueAge, isQueueAgeOverdue, queueAgeHours } from '../domain/queue-age';
 import { verificationCases } from './schema';
+
+/** Pending cases an admin can actually review — a case without documents never reaches the queue. */
+const reviewablePending = and(
+	eq(verificationCases.status, 'pending'),
+	sql`cardinality(${verificationCases.docPhotoIds}) > 0`
+);
 
 export type IdentityQueueItem = {
 	caseId: VerificationCaseId;
@@ -37,7 +43,7 @@ export async function listIdentityQueue(db: Database, now: Date): Promise<Identi
 	const rows = await db
 		.select()
 		.from(verificationCases)
-		.where(eq(verificationCases.status, 'pending'))
+		.where(reviewablePending)
 		.orderBy(asc(verificationCases.submittedAt));
 
 	const items: IdentityQueueItem[] = [];
@@ -70,7 +76,7 @@ export async function getIdentityQueueStats(db: Database, now: Date): Promise<Id
 	const rows = await db
 		.select({ submittedAt: verificationCases.submittedAt })
 		.from(verificationCases)
-		.where(eq(verificationCases.status, 'pending'));
+		.where(reviewablePending);
 
 	if (rows.length === 0) {
 		return { pendingCount: 0, avgAgeHours: null, maxAgeHours: null, overdueCount: 0 };
@@ -99,7 +105,7 @@ export async function listIdentityAttention(
 			submittedAt: verificationCases.submittedAt
 		})
 		.from(verificationCases)
-		.where(eq(verificationCases.status, 'pending'))
+		.where(reviewablePending)
 		.orderBy(asc(verificationCases.submittedAt))
 		.limit(limit);
 

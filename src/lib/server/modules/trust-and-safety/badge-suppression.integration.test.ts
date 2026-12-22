@@ -23,13 +23,15 @@ import {
 } from '../provider-profile';
 import {
 	BADGE_SUPPRESSION_REASON,
+	BADGE_SUPPRESSION_RESUBMIT_REASON,
 	grantIdentityBadgeDev,
 	handleBadgeFlagEvent,
 	handleIdentityAttributesChanged,
+	getOwnVerificationStatus,
 	loadBadgeDisplayState,
 	loadOwnerBadgeNotice
 } from './index';
-import { badgeState } from './infra/schema';
+import { badgeState, verificationCases } from './infra/schema';
 
 async function registerVerifiedProvider(
 	db: Parameters<typeof withTestDatabase>[0] extends (db: infer D) => unknown ? D : never,
@@ -87,6 +89,25 @@ async function registerVerifiedProvider(
 	return { ownerId, profileId: profile.profileId };
 }
 
+async function seedApprovedCase(
+	db: Parameters<typeof withTestDatabase>[0] extends (db: infer D) => unknown ? D : never,
+	profileId: ProviderProfileId,
+	options: { docsPurged?: boolean } = {}
+): Promise<string[]> {
+	const docPhotoIds = [crypto.randomUUID(), crypto.randomUUID()];
+	const decidedAt = new Date(Date.now() - 60_000);
+	await db.insert(verificationCases).values({
+		id: newId<'VerificationCaseId'>(),
+		providerProfileId: profileId,
+		status: 'approved',
+		docPhotoIds,
+		submittedAt: new Date(decidedAt.getTime() - 60_000),
+		decidedAt,
+		docsPurgedAt: options.docsPurged ? decidedAt : null
+	});
+	return docPhotoIds;
+}
+
 function phoneChangeEvent(userId: UserId, correlationId: string, now: Date) {
 	return {
 		eventId: newId<'OutboxEventId'>(),
@@ -109,6 +130,7 @@ describe('US-VERIF-03 badge suppression on identity-relevant changes', () => {
 			const areaId = areas.find((a) => a.slug === 'rosebank')!.id as AreaId;
 
 			const { ownerId, profileId } = await registerVerifiedProvider(db, areaId, 'verif-03a');
+			const approvedDocs = await seedApprovedCase(db, profileId);
 			await grantIdentityBadgeDev(db, profileId, new Date());
 
 			const beforeBadge = await loadBadgeDisplayState(db, profileId);
@@ -155,13 +177,51 @@ describe('US-VERIF-03 badge suppression on identity-relevant changes', () => {
 			if (!afterPublic.ok) return;
 			expect(afterPublic.value.badges.identityVerified).toBe(false);
 
+			const pending = await db.execute<{ doc_photo_ids: string[] }>(sql`
+				select doc_photo_ids
+				from trust_and_safety.verification_case
+				where provider_profile_id = ${profileId}::uuid
+				  and status = 'pending'
+			`);
+			const pendingRows = pending as unknown as Array<{ doc_photo_ids: string[] }>;
+			expect(pendingRows).toHaveLength(1);
+			expect(pendingRows[0]?.doc_photo_ids).toEqual(approvedDocs);
+		});
+	});
+
+	it('TC-VERIF-03a: without retained documents no re-review case is queued and the provider can resubmit', async () => {
+		await withTestDatabase(async (db) => {
+			process.env.ALLOW_DEV_HELPERS = '1';
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await seedCore(db);
+			const areas = await listAreas(db);
+			const areaId = areas.find((a) => a.slug === 'rosebank')!.id as AreaId;
+
+			const { ownerId, profileId } = await registerVerifiedProvider(db, areaId, 'verif-03a-nodocs');
+			await seedApprovedCase(db, profileId, { docsPurged: true });
+			await grantIdentityBadgeDev(db, profileId, new Date());
+
+			const now = new Date();
+			await applyIdentityAttributesChangedSync(
+				db,
+				phoneChangeEvent(ownerId, 'corr-verif-03a-nodocs', now),
+				now
+			);
+
 			const pendingCase = await db.execute<{ count: number }>(sql`
 				select count(*)::int as count
 				from trust_and_safety.verification_case
 				where provider_profile_id = ${profileId}::uuid
 				  and status = 'pending'
 			`);
-			expect((pendingCase as unknown as Array<{ count: number }>)[0]?.count).toBe(1);
+			expect((pendingCase as unknown as Array<{ count: number }>)[0]?.count).toBe(0);
+			expect((await loadBadgeDisplayState(db, profileId)).suppressed).toBe(true);
+			expect((await getOwnVerificationStatus(db, profileId)).status).toBe('never_submitted');
+			// The owner is told to resubmit, not to wait for a re-check that was never queued.
+			expect((await loadOwnerBadgeNotice(db, profileId)).message).toBe(
+				BADGE_SUPPRESSION_RESUBMIT_REASON
+			);
 		});
 	});
 
@@ -225,6 +285,7 @@ describe('US-VERIF-03 badge suppression on identity-relevant changes', () => {
 			const areaId = areas.find((a) => a.slug === 'rosebank')!.id as AreaId;
 
 			const { ownerId, profileId } = await registerVerifiedProvider(db, areaId, 'verif-03a-idem');
+			await seedApprovedCase(db, profileId);
 			await grantIdentityBadgeDev(db, profileId, new Date());
 
 			const now = new Date();

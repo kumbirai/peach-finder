@@ -78,11 +78,16 @@ import {
 import { log } from '../lib/server/shared/logger';
 import { pingHealthcheck } from '../lib/server/shared/healthcheck';
 import { dispatchUndispatched, type OutboxJob } from './dispatch';
+import {
+	OUTBOX_SUBSCRIBER_BATCH_SIZE,
+	runSubscriberBatch,
+	type SubscriberJob
+} from './subscriber-batch';
 
 const QUEUE = 'outbox-subscriber';
 const MAX_ATTEMPTS = 5;
 
-async function handleJob(job: { data: OutboxJob; retrycount?: number }): Promise<void> {
+async function handleJob(job: SubscriberJob): Promise<void> {
 	const { event, subscriber } = job.data;
 	const db = getDb();
 	try {
@@ -363,7 +368,7 @@ async function handleJob(job: { data: OutboxJob; retrycount?: number }): Promise
 		}
 	} catch (error) {
 		const reason = error instanceof Error ? error.message : 'unknown';
-		if ((job.retrycount ?? 0) >= MAX_ATTEMPTS - 1) {
+		if (job.retryCount >= MAX_ATTEMPTS - 1) {
 			await deadLetter(
 				db,
 				{
@@ -388,12 +393,24 @@ const boss = new PgBoss({ connectionString: databaseUrl() });
 logQueueErrors(boss);
 await boss.start();
 await boss.createQueue(QUEUE);
-await boss.work(QUEUE, async (jobs) => {
-	const list = Array.isArray(jobs) ? jobs : [jobs];
-	for (const job of list) {
-		await handleJob(job as never);
+await boss.work<OutboxJob>(
+	QUEUE,
+	{ batchSize: OUTBOX_SUBSCRIBER_BATCH_SIZE, includeMetadata: true },
+	async (jobs) => {
+		await runSubscriberBatch(jobs, handleJob, async (job, error) => {
+			const reason = error instanceof Error ? error.message : 'unknown';
+			log('error', 'outbox subscriber failed', {
+				eventId: job.data.event.eventId,
+				eventName: job.data.event.eventName,
+				subscriber: job.data.subscriber,
+				retryCount: job.retryCount,
+				correlationId: job.data.event.correlationId,
+				err: reason
+			});
+			await boss.fail(QUEUE, job.id, { message: reason });
+		});
 	}
-});
+);
 
 await bootApp();
 

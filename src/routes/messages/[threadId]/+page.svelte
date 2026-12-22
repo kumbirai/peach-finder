@@ -48,6 +48,8 @@
 		min-height: calc(100dvh - 5rem);
 		display: flex;
 		flex-direction: column;
-		padding: var(--space-md) 0 0;
+		padding: var(--space-md) max(var(--space-md), env(safe-area-inset-left))
+			max(var(--space-md), env(safe-area-inset-bottom))
+			max(var(--space-md), env(safe-area-inset-right));
 	}
 </style>

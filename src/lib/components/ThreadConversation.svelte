@@ -435,6 +435,12 @@
 	{#each messages as message (message.id)}
 		<MessageBubble {message} {viewerId} />
 	{/each}
+	{#if messages.length === 0}
+		<div class="empty-thread">
+			<Avatar name={counterpart.name} photoUrl={counterpart.photoUrl} />
+			<p>Start the conversation with {counterpartName}.</p>
+		</div>
+	{/if}
 </div>
 
 {#if newMessagesBelow}
@@ -479,6 +485,7 @@
 		label="Write a message"
 		bind:value={body}
 		disabled={composerClosed}
+		onSubmitShortcut={() => void sendMessage()}
 	/>
 	{#if !blockedByViewer && statusMessage && statusTone === 'alert'}
 		<div class="composer-alert" aria-live="polite">
@@ -618,6 +625,20 @@
 		gap: var(--space-md);
 		padding-top: var(--space-md);
 		border-top: 1px solid var(--color-divider);
+	}
+	@media (min-width: 768px) {
+		.composer :global(button[type='submit']) {
+			justify-self: end;
+			min-width: 7rem;
+		}
+	}
+	.empty-thread {
+		margin: auto;
+		text-align: center;
+		color: var(--color-stone);
+		display: grid;
+		justify-items: center;
+		gap: var(--space-sm);
 	}
 	.composer-alert {
 		display: grid;

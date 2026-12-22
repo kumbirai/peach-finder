@@ -180,6 +180,8 @@
 			label="Your message"
 			rows={5}
 			bind:value={body}
+			onSubmitShortcut={() =>
+				document.querySelector<HTMLFormElement>('form.composer')?.requestSubmit()}
 			error={status === 'error' ? statusMessage : null}
 		/>
 		<Button type="submit" variant="primary" disabled={status === 'sending' || !body.trim()}>
@@ -253,6 +255,11 @@
 	.composer {
 		display: grid;
 		gap: var(--space-md);
+	}
+	@media (min-width: 768px) {
+		.composer :global(button[type='submit']) {
+			justify-self: end;
+		}
 	}
 	.status {
 		color: var(--color-stone);

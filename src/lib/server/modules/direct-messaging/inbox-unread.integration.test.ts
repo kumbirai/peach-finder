@@ -82,6 +82,33 @@ describe('US-MSG-04 inbox unread integration', () => {
 			const providerInbox = await listProviderInbox(db, providerOwnerId);
 			const providerThread = providerInbox.find((t) => t.threadId === olderThread.threadId);
 			expect(providerThread?.unreadCount).toBe(1);
+			const firstPage = await listProviderInbox(db, providerOwnerId, { limit: 1 });
+			const secondPage = await listProviderInbox(db, providerOwnerId, { limit: 1, offset: 1 });
+			expect(firstPage).toHaveLength(1);
+			expect(secondPage).toHaveLength(1);
+			expect(firstPage[0]?.threadId).toBe(providerInbox[0]?.threadId);
+			expect(secondPage[0]?.threadId).toBe(providerInbox[1]?.threadId);
+			const matching = await listProviderInbox(db, providerOwnerId, { search: 'Inbox Seeker' });
+			expect(matching.map((item) => item.threadId)).toContain(olderThread.threadId);
+			const unread = await listProviderInbox(db, providerOwnerId, { unreadOnly: true });
+			expect(unread.map((item) => item.threadId)).toContain(olderThread.threadId);
+			expect(unread.every((item) => item.unreadCount > 0)).toBe(true);
+
+			// LIKE metacharacters in a name are matched literally, not as wildcards.
+			const literalSeekerId = asId<'UserId'>('01900000-0000-7000-8000-00000000a402');
+			await seedSeeker(db, literalSeekerId, 'Pat_Lee 100%');
+			const literal = await sendOrHoldMessage(db, {
+				seekerId: literalSeekerId,
+				providerProfileId: profileA,
+				body: 'Literal name opener',
+				now: new Date('2026-09-05T13:00:00Z'),
+				correlationId: 'corr-msg04-literal'
+			});
+			if (!literal.ok || literal.value.kind !== 'sent') throw new Error('literal send failed');
+			const literalMatch = await listProviderInbox(db, providerOwnerId, { search: 'Pat_Lee 100%' });
+			expect(literalMatch.map((item) => item.threadId)).toEqual([literal.value.threadId]);
+			const wildcardOnly = await listProviderInbox(db, providerOwnerId, { search: 'Inbox_Seeker' });
+			expect(wildcardOnly).toEqual([]);
 		});
 	});
 });

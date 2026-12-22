@@ -81,12 +81,27 @@ test.describe('US-DISC-03 suggestions as I type', () => {
 			page.getByTestId('search-suggestion').filter({ hasText: /deep tissue/i })
 		).toBeVisible();
 		const input = page.getByRole('combobox', { name: 'Search therapists' });
-		const skeletonAppeared = page.waitForSelector('.suggestions-skeleton', {
-			state: 'attached',
-			timeout: 5_000
+		// The skeleton can live for only the 50 ms debounce; record it with a MutationObserver so a
+		// busy browser cannot miss it between selector polls.
+		await page.evaluate(() => {
+			const flags = window as unknown as { __sawSuggestionsSkeleton?: boolean };
+			flags.__sawSuggestionsSkeleton = false;
+			const observer = new MutationObserver(() => {
+				if (!document.querySelector('.suggestions-skeleton')) return;
+				flags.__sawSuggestionsSkeleton = true;
+				observer.disconnect();
+			});
+			observer.observe(document.body, { childList: true, subtree: true });
 		});
 		await input.fill('ama');
-		await skeletonAppeared;
+		await expect
+			.poll(() =>
+				page.evaluate(
+					() =>
+						(window as unknown as { __sawSuggestionsSkeleton?: boolean }).__sawSuggestionsSkeleton
+				)
+			)
+			.toBe(true);
 		await expect(
 			page.getByTestId('search-suggestion').filter({ hasText: /deep tissue/i })
 		).toHaveCount(0);

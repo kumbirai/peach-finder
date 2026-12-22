@@ -442,9 +442,17 @@ export async function listSeekerThreads(db: Database, seekerId: UserId): Promise
 	return summaries;
 }
 
-export async function listProviderInbox(db: Database, ownerId: UserId): Promise<ThreadSummary[]> {
+export async function listProviderInbox(
+	db: Database,
+	ownerId: UserId,
+	options: { limit?: number; offset?: number; unreadOnly?: boolean; search?: string } = {}
+): Promise<ThreadSummary[]> {
 	const profileId = await getOwnedProfileIdDb(db, ownerId);
 	if (!profileId) return [];
+	const limit = Math.min(100, Math.max(1, options.limit ?? 30));
+	const offset = Math.max(0, options.offset ?? 0);
+	const search = options.search?.trim().slice(0, 100) ?? '';
+	const searchPattern = `%${search.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')}%`;
 	const result = await db.execute<{
 		thread_id: string;
 		counterpart_name: string;
@@ -469,7 +477,10 @@ export async function listProviderInbox(db: Database, ownerId: UserId): Promise<
 			WHERE m.thread_id = t.id ORDER BY m.sent_at DESC LIMIT 1
 		) latest ON TRUE
 		WHERE t.provider_profile_id = ${profileId}::uuid
-		ORDER BY t.last_activity_at DESC
+		${options.unreadOnly ? sql`AND EXISTS (SELECT 1 FROM direct_messaging.message unread WHERE unread.thread_id = t.id AND unread.sender_id <> ${ownerId}::uuid AND unread.read_at IS NULL)` : sql``}
+		${search ? sql`AND u.display_name ILIKE ${searchPattern} ESCAPE '\\'` : sql``}
+		ORDER BY t.last_activity_at DESC, t.id DESC
+		LIMIT ${limit} OFFSET ${offset}
 	`);
 	return result.map((row) => ({
 		threadId: row.thread_id as ThreadId,

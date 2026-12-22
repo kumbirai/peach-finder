@@ -42,7 +42,7 @@
 </svelte:head>
 
 <main class="page">
-	<h1 class="display">Reset your password</h1>
+	<h1 class="headline">Reset your password</h1>
 	<p class="body intro">
 		Enter the email on your account. If it exists, we will email a single-use link that expires in
 		one hour.

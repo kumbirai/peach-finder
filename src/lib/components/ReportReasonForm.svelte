@@ -56,6 +56,7 @@
 	<span class="report-form__submit" data-testid={thread ? 'thread-report-submit' : 'report-submit'}>
 		<Button type="submit" disabled={busy || !localReason}>Submit report</Button>
 	</span>
+	{#if !localReason}<p class="label" role="status">Choose a reason to continue.</p>{/if}
 </form>
 
 <style>

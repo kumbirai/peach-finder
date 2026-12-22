@@ -14,7 +14,7 @@
 	} = $props();
 
 	const showBrowseAreas = $derived(variant === 'full' && browseAreas.length > 0);
-	const showSafetyLink = $derived(variant !== 'minimal');
+	const showSafetyLink = true;
 </script>
 
 <footer
@@ -73,7 +73,7 @@
 		min-height: 44px;
 	}
 	.browse-areas {
-		max-width: 56rem;
+		max-width: 75rem;
 		margin: 0 auto;
 		width: 100%;
 	}
@@ -92,7 +92,7 @@
 		gap: var(--space-xs) var(--space-sm);
 	}
 	.footer-nav {
-		max-width: 56rem;
+		max-width: 75rem;
 		margin: 0 auto;
 		display: flex;
 		flex-wrap: wrap;

@@ -14,7 +14,7 @@
 
 <main class="page" data-testid="safety-page">
 	<header class="intro">
-		<h1 class="display">Safety information</h1>
+		<h1 class="headline">Safety information</h1>
 		<p class="lede">
 			We show clear trust signals, but no badge replaces your own judgment. Here is what each badge
 			means, how visits at the therapist&apos;s listed location work, and how to report concerns.

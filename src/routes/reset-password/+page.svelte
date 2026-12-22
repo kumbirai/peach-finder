@@ -50,7 +50,7 @@
 </svelte:head>
 
 <main class="page">
-	<h1 class="display">
+	<h1 class="headline">
 		{showTerminal ? 'This reset link is no longer usable' : 'Choose a new password'}
 	</h1>
 
