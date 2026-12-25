@@ -6,7 +6,7 @@ import {
 } from './featuring-state';
 
 describe('featuring-state', () => {
-	it('allows purchase only on active listing states with payment method', () => {
+	it('allows purchase only on active listing states with a way to pay', () => {
 		expect(isFeaturableListingState('paid_listed')).toBe(true);
 		expect(isFeaturableListingState('grace')).toBe(false);
 
@@ -14,15 +14,23 @@ describe('featuring-state', () => {
 			canPurchaseFeaturing({
 				listingState: 'paid_listed',
 				hasActiveFeaturing: false,
-				hasPaymentMethod: true
+				hasWayToPay: true
 			})
 		).toBe(true);
 
 		expect(
 			canPurchaseFeaturing({
+				listingState: 'paid_listed',
+				hasActiveFeaturing: false,
+				hasWayToPay: false
+			})
+		).toBe(false);
+
+		expect(
+			canPurchaseFeaturing({
 				listingState: 'unpublished',
 				hasActiveFeaturing: false,
-				hasPaymentMethod: true
+				hasWayToPay: true
 			})
 		).toBe(false);
 	});

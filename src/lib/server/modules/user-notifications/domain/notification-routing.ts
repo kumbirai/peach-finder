@@ -54,6 +54,7 @@ export function actionLabelForCategory(
 		case 'billing_grace':
 		case 'billing_unpublished':
 		case 'billing_trial_ending':
+		case 'billing_top_up_due':
 			return 'Manage billing';
 		case 'identity_outcome':
 			return context?.verificationDecision === 'rejected'
@@ -114,32 +115,72 @@ export function reviewReceivedCopy(rating: number): { title: string; body: strin
 	};
 }
 
-export function billingPaymentCopy(succeeded: boolean): { title: string; body: string } {
-	if (succeeded) {
+export type BillingLineItem = 'listing' | 'featuring';
+
+export type BillingGraceReason =
+	'payment_failed' | 'trial_ended' | 'top_up_due' | 'renewal_cancelled' | 'holiday_ended';
+
+export function billingPaymentCopy(input: { succeeded: boolean; lineItem: BillingLineItem }): {
+	title: string;
+	body: string;
+} {
+	const what = input.lineItem === 'featuring' ? 'featuring' : 'listing';
+	if (input.succeeded) {
 		return {
 			title: 'Payment received',
-			body: 'Your listing payment went through. View the receipt on billing.'
+			body: `Your ${what} payment went through. View the receipt on billing.`
 		};
 	}
 	return {
 		title: 'Payment failed',
-		body: 'Update your payment method on billing to stay published.'
+		body: `We couldn't charge your card for your ${what}. Update your card or pay another way on billing.`
 	};
 }
 
-export function billingGraceCopy(
+const GRACE_STARTED_COPY: Record<
+	BillingGraceReason,
+	(graceLabel: string) => { title: string; body: string }
+> = {
+	payment_failed: (graceLabel) => ({
+		title: 'Payment failed — grace period started',
+		body: `We couldn't charge your card. Your listing stays visible in search until ${graceLabel}. Update your card or pay another way on billing.`
+	}),
+	trial_ended: (graceLabel) => ({
+		title: 'Free period ended — grace period started',
+		body: `Your free listing period has ended. Your listing stays visible in search until ${graceLabel} — pay for a month on billing to keep it.`
+	}),
+	top_up_due: (graceLabel) => ({
+		title: 'Time to top up — grace period started',
+		body: `Your paid month has ended. Your listing stays visible in search until ${graceLabel} — top up on billing to keep it.`
+	}),
+	renewal_cancelled: (graceLabel) => ({
+		title: 'Paid month ended — grace period started',
+		body: `You cancelled renewal, so your paid month has ended. Your listing stays visible in search until ${graceLabel} if you want to pay for another month.`
+	}),
+	holiday_ended: (graceLabel) => ({
+		title: 'Grace period restarted',
+		body: `Billing is running again. You have a full grace period, until ${graceLabel}, to pay — your listing stays visible in search until then.`
+	})
+};
+
+/** Copy for the start of a grace period, by why it started (billing LLD §11 GraceEntered.reason). */
+export function billingGraceStartedCopy(
 	graceLabel: string,
-	reminderDay?: number
+	reason: BillingGraceReason
 ): { title: string; body: string } {
-	if (reminderDay !== undefined) {
-		return {
-			title: 'Grace period reminder',
-			body: `Day ${reminderDay} of your billing grace period — add payment by ${graceLabel} to keep your profile visible in search.`
-		};
-	}
+	return GRACE_STARTED_COPY[reason](graceLabel);
+}
+
+/** Dunning reminder on a day of the grace period; prepaid listings top up, card listings fix the card. */
+export function billingGraceReminderCopy(input: {
+	graceLabel: string;
+	dayInGrace: number;
+	renewalMode: 'card' | 'prepaid';
+}): { title: string; body: string } {
+	const action = input.renewalMode === 'prepaid' ? 'top up' : 'update your card or pay another way';
 	return {
-		title: 'Grace period started',
-		body: `Your listing is in a grace period until ${graceLabel}. Manage billing to avoid being unpublished.`
+		title: 'Grace period reminder',
+		body: `Day ${input.dayInGrace} of your billing grace period — ${action} by ${input.graceLabel} to keep your profile visible in search.`
 	};
 }
 
@@ -153,7 +194,33 @@ export function billingUnpublishedCopy(): { title: string; body: string } {
 export function billingTrialEndingCopy(endsLabel: string): { title: string; body: string } {
 	return {
 		title: 'Free trial ending soon',
-		body: `Your free listing trial ends on ${endsLabel}. Add a payment method on billing to stay published.`
+		body: `Your free listing trial ends on ${endsLabel}. Save a card or top up on billing to stay published.`
+	};
+}
+
+export function billingTopUpDueCopy(input: { lineItem: BillingLineItem; dueLabel: string }): {
+	title: string;
+	body: string;
+} {
+	if (input.lineItem === 'featuring') {
+		return {
+			title: 'Featuring top-up due soon',
+			body: `Your featuring boost is paid until ${input.dueLabel}. Top up another month on billing to keep it.`
+		};
+	}
+	return {
+		title: 'Top-up due soon',
+		body: `Your listing is paid until ${input.dueLabel}. Top up another month on billing to stay listed.`
+	};
+}
+
+export function billingCreditAddedCopy(input: { amountLabel: string; balanceLabel: string }): {
+	title: string;
+	body: string;
+} {
+	return {
+		title: 'Account credit added',
+		body: `${input.amountLabel} was added to your account credit (balance ${input.balanceLabel}). It pays your next bill automatically.`
 	};
 }
 

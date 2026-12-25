@@ -2,8 +2,12 @@ import { json, type RequestHandler } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { Role } from '$lib/server/shared/auth-context';
 import { getDb } from '$lib/server/db';
-import { listings } from '$lib/server/modules/listing-billing/infra/schema';
-import { eq } from 'drizzle-orm';
+import {
+	creditEntries,
+	invoices,
+	listings
+} from '$lib/server/modules/listing-billing/infra/schema';
+import { and, eq } from 'drizzle-orm';
 import { SEED_DUAL_ROLE_PROFILE_ID } from '../../../../scripts/seed-core';
 
 export const _requiredRole: Role = 'anonymous';
@@ -13,7 +17,9 @@ const BodySchema = z.object({
 	trialEndsAt: z.string().datetime().optional(),
 	graceEndsAt: z.string().datetime().optional(),
 	currentPeriodEndsAt: z.string().datetime().optional(),
-	paymentMethod: z.boolean().optional()
+	paymentMethod: z.boolean().optional(),
+	/** Start from a clean slate: no account credit and no open bills (non-card rail E2E). */
+	resetPayments: z.boolean().optional()
 });
 
 /** Dev-only: seed listing lifecycle state for US-BILL-04 Playwright. */
@@ -34,11 +40,13 @@ export const POST: RequestHandler = async ({ request }) => {
 	const includePaymentMethod = body.success ? body.data.paymentMethod !== false : true;
 	if (includePaymentMethod) {
 		updates.pspCustomerRef = 'CUS_dev_seed';
+		updates.pspCustomerEmail = 'dev-seed@peachfinder.local';
 		updates.pspAuthorizationCode = 'AUTH_dev_seed';
 		updates.cardLast4 = '4242';
 		updates.cardBrand = 'Visa';
 	} else {
 		updates.pspCustomerRef = null;
+		updates.pspCustomerEmail = null;
 		updates.pspAuthorizationCode = null;
 		updates.cardLast4 = null;
 		updates.cardBrand = null;
@@ -58,6 +66,21 @@ export const POST: RequestHandler = async ({ request }) => {
 		.update(listings)
 		.set(updates)
 		.where(eq(listings.providerProfileId, SEED_DUAL_ROLE_PROFILE_ID));
+
+	if (body.success && body.data.resetPayments) {
+		await db
+			.delete(creditEntries)
+			.where(eq(creditEntries.providerProfileId, SEED_DUAL_ROLE_PROFILE_ID));
+		await db
+			.update(invoices)
+			.set({ status: 'void' })
+			.where(
+				and(
+					eq(invoices.providerProfileId, SEED_DUAL_ROLE_PROFILE_ID),
+					eq(invoices.status, 'pending')
+				)
+			);
+	}
 
 	return json({
 		data: {

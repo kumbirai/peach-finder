@@ -19,6 +19,50 @@ export function success<T>(data: T, meta?: SuccessEnvelope<T>['meta']): SuccessE
 	return meta ? { data, meta } : { data };
 }
 
+type CodedReason = { code: ErrorCode; message: string };
+
+/** Machine reasons a use case can return, mapped to their stable API code and user copy. */
+const CONFLICT_CODES: Record<string, CodedReason> = {
+	VERIFICATION_ALREADY_PENDING: {
+		code: ERROR_CODES.VERIFICATION_ALREADY_PENDING,
+		message: 'You already have a verification submission under review.'
+	},
+	REVIEW_ALREADY_EXISTS: {
+		code: ERROR_CODES.REVIEW_ALREADY_EXISTS,
+		message: 'You already reviewed this provider.'
+	},
+	REPLY_ALREADY_EXISTS: {
+		code: ERROR_CODES.REPLY_ALREADY_EXISTS,
+		message: 'You already replied to this review.'
+	},
+	EFT_LINE_ALREADY_APPLIED: {
+		code: ERROR_CODES.EFT_LINE_ALREADY_APPLIED,
+		message: 'That statement line has already been resolved.'
+	}
+};
+
+const PRECONDITION_CODES: Record<string, CodedReason> = {
+	PAYMENT_METHOD_REQUIRED: {
+		code: ERROR_CODES.PAYMENT_METHOD_REQUIRED,
+		message: 'Add a card, or choose another way to pay.'
+	},
+	REVIEW_INELIGIBLE: {
+		code: ERROR_CODES.REVIEW_INELIGIBLE,
+		message: 'You can review after your conversation is 24 hours old.'
+	},
+	RAIL_DISABLED: {
+		code: ERROR_CODES.RAIL_DISABLED,
+		message: 'That way to pay is not available right now. Choose another.'
+	},
+	VOUCHER_REJECTED: {
+		code: ERROR_CODES.VOUCHER_REJECTED,
+		message: 'That voucher could not be used. Check the PIN and the voucher type, then try again.'
+	}
+};
+
+/** Dependencies whose outage is a payment-provider outage (PSP_UNAVAILABLE). */
+const PAYMENT_DEPENDENCIES = new Set(['paystack', 'open_banking', 'voucher_issuer']);
+
 export function useCaseErrorToHttp(error: UseCaseError): { status: number; body: ErrorEnvelope } {
 	switch (error.kind) {
 		case 'forbidden':
@@ -47,33 +91,19 @@ export function useCaseErrorToHttp(error: UseCaseError): { status: number; body:
 					}
 				}
 			};
-		case 'conflict':
+		case 'conflict': {
+			const coded = CONFLICT_CODES[error.reason];
 			return {
 				status: 409,
 				body: {
 					error: {
-						code:
-							error.reason === 'VERIFICATION_ALREADY_PENDING'
-								? ERROR_CODES.VERIFICATION_ALREADY_PENDING
-								: error.reason === 'REVIEW_ALREADY_EXISTS'
-									? ERROR_CODES.REVIEW_ALREADY_EXISTS
-									: error.reason === 'REPLY_ALREADY_EXISTS'
-										? ERROR_CODES.REPLY_ALREADY_EXISTS
-										: ERROR_CODES.CONFLICT,
-						message: friendlyOr(
-							error.reason,
-							error.reason === 'VERIFICATION_ALREADY_PENDING'
-								? 'You already have a verification submission under review.'
-								: error.reason === 'REVIEW_ALREADY_EXISTS'
-									? 'You already reviewed this provider.'
-									: error.reason === 'REPLY_ALREADY_EXISTS'
-										? 'You already replied to this review.'
-										: 'That change could not be saved.'
-						),
+						code: coded?.code ?? ERROR_CODES.CONFLICT,
+						message: friendlyOr(error.reason, coded?.message ?? 'That change could not be saved.'),
 						fields: null
 					}
 				}
 			};
+		}
 		case 'validation_failed':
 			return {
 				status: 422,
@@ -90,7 +120,10 @@ export function useCaseErrorToHttp(error: UseCaseError): { status: number; body:
 				status: 429,
 				body: {
 					error: {
-						code: ERROR_CODES.RATE_LIMITED,
+						code:
+							error.reason === ERROR_CODES.VOUCHER_ATTEMPTS_EXCEEDED
+								? ERROR_CODES.VOUCHER_ATTEMPTS_EXCEEDED
+								: ERROR_CODES.RATE_LIMITED,
 						message: rateLimitMessage(error),
 						fields: null
 					}
@@ -101,36 +134,27 @@ export function useCaseErrorToHttp(error: UseCaseError): { status: number; body:
 				status: 503,
 				body: {
 					error: {
-						code:
-							error.dependency === 'paystack'
-								? ERROR_CODES.PSP_UNAVAILABLE
-								: ERROR_CODES.UNAVAILABLE,
+						code: PAYMENT_DEPENDENCIES.has(error.dependency)
+							? ERROR_CODES.PSP_UNAVAILABLE
+							: ERROR_CODES.UNAVAILABLE,
 						message: 'A service we need is temporarily unavailable. Try again shortly.',
 						fields: null
 					}
 				}
 			};
-		case 'precondition_failed':
+		case 'precondition_failed': {
+			const coded = PRECONDITION_CODES[error.reason];
 			return {
 				status: 412,
 				body: {
 					error: {
-						code:
-							error.reason === 'PAYMENT_METHOD_REQUIRED'
-								? ERROR_CODES.PAYMENT_METHOD_REQUIRED
-								: error.reason === 'REVIEW_INELIGIBLE'
-									? ERROR_CODES.REVIEW_INELIGIBLE
-									: ERROR_CODES.PRECONDITION_FAILED,
-						message: friendlyOr(
-							error.reason,
-							error.reason === 'REVIEW_INELIGIBLE'
-								? 'You can review after your conversation is 24 hours old.'
-								: 'That is not available yet.'
-						),
+						code: coded?.code ?? ERROR_CODES.PRECONDITION_FAILED,
+						message: friendlyOr(error.reason, coded?.message ?? 'That is not available yet.'),
 						fields: null
 					}
 				}
 			};
+		}
 	}
 }
 

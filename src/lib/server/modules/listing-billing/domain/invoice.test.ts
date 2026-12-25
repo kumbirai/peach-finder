@@ -14,6 +14,7 @@ describe('invoice domain', () => {
 			amountCents: 9900,
 			currency: 'ZAR',
 			status: 'paid',
+			rail: 'voucher',
 			issuedAt: '2026-09-01T10:00:00.000Z',
 			paidAt: '2026-09-01T10:01:00.000Z',
 			pspInvoiceRef: 'TX_123'
@@ -21,6 +22,7 @@ describe('invoice domain', () => {
 		expect(view.lineItemLabel).toBe('Listing subscription');
 		expect(view.amountLabel).toBe('R99');
 		expect(view.pspInvoiceRef).toBe('TX_123');
+		expect(view.railLabel).toBe('Prepaid voucher');
 	});
 
 	it('TC-BILL-03c: allows cancel renewal only for active paid periods', () => {

@@ -1,9 +1,12 @@
 import type { ConfigKey } from '$lib/server/modules/platform-configuration';
 
 export type ConfigSectionId =
-	'billing' | 'availability' | 'reviews' | 'messaging' | 'notifications' | 'platform';
+	'billing' | 'payments' | 'availability' | 'reviews' | 'messaging' | 'notifications' | 'platform';
 
-export type ConfigInputType = 'number' | 'rands' | 'text' | 'textarea' | 'dunning';
+export type ConfigInputType =
+	'number' | 'rands' | 'text' | 'textarea' | 'dunning' | 'choice' | 'list';
+
+export type ConfigOption = { value: string; label: string };
 
 export type ConfigFieldMeta = {
 	key: ConfigKey;
@@ -12,10 +15,29 @@ export type ConfigFieldMeta = {
 	inputType: ConfigInputType;
 	help?: string;
 	readOnly?: boolean;
+	/** For `choice` (pick one) and `list` (comma-separated, each from these values). */
+	options?: readonly ConfigOption[];
+	/** Text fields that may be left empty (e.g. bank details before EFT is switched on). */
+	optional?: boolean;
 };
+
+const PAYMENT_RAIL_OPTIONS: readonly ConfigOption[] = [
+	{ value: 'card', label: 'Saved card' },
+	{ value: 'paystack_eft', label: 'Paystack instant EFT / Capitec Pay' },
+	{ value: 'open_banking', label: 'Open-banking instant EFT' },
+	{ value: 'voucher', label: 'Prepaid vouchers' },
+	{ value: 'manual_eft', label: 'Bank transfer (EFT)' }
+];
+
+const VOUCHER_ISSUER_OPTIONS: readonly ConfigOption[] = [
+	{ value: '1voucher', label: '1Voucher' },
+	{ value: 'ott', label: 'OTT Voucher' },
+	{ value: 'bluvoucher', label: 'BluVoucher' }
+];
 
 export const CONFIG_SECTION_LABELS: Record<ConfigSectionId, string> = {
 	billing: 'Billing & pricing',
+	payments: 'Ways to pay',
 	availability: 'Availability',
 	reviews: 'Highly rated threshold',
 	messaging: 'Response time',
@@ -57,6 +79,92 @@ export const CONFIG_FIELDS: ConfigFieldMeta[] = [
 		section: 'billing',
 		inputType: 'dunning',
 		help: 'Comma-separated days; each must be less than the grace period.'
+	},
+	{
+		key: 'listing-billing.lapse_paused',
+		label: 'Billing holiday',
+		section: 'billing',
+		inputType: 'choice',
+		options: [
+			{ value: 'false', label: 'Off — billing runs normally' },
+			{ value: 'true', label: 'On — nobody lapses for non-payment' }
+		],
+		help: 'Turn on when a payment provider is lost. Turning it off gives everyone in grace a full new grace period.'
+	},
+	{
+		key: 'listing-billing.enabled_rails',
+		label: 'Ways to pay offered',
+		section: 'payments',
+		inputType: 'list',
+		options: PAYMENT_RAIL_OPTIONS,
+		help: 'Comma-separated: card, paystack_eft, open_banking, voucher, manual_eft. A way to pay only shows when this deployment can also take money on it.'
+	},
+	{
+		key: 'listing-billing.voucher_issuers',
+		label: 'Voucher types accepted',
+		section: 'payments',
+		inputType: 'list',
+		options: VOUCHER_ISSUER_OPTIONS,
+		help: 'Comma-separated: 1voucher, ott, bluvoucher. Leave empty while vouchers are off.'
+	},
+	{
+		key: 'listing-billing.eft_bank_name',
+		label: 'EFT bank name',
+		section: 'payments',
+		inputType: 'text',
+		optional: true
+	},
+	{
+		key: 'listing-billing.eft_account_name',
+		label: 'EFT account name',
+		section: 'payments',
+		inputType: 'text',
+		optional: true
+	},
+	{
+		key: 'listing-billing.eft_account_number',
+		label: 'EFT account number',
+		section: 'payments',
+		inputType: 'text',
+		optional: true,
+		help: 'Digits only.'
+	},
+	{
+		key: 'listing-billing.eft_branch_code',
+		label: 'EFT branch code',
+		section: 'payments',
+		inputType: 'text',
+		optional: true,
+		help: 'Six digits.'
+	},
+	{
+		key: 'listing-billing.eft_account_type',
+		label: 'EFT account type',
+		section: 'payments',
+		inputType: 'choice',
+		options: [
+			{ value: 'current', label: 'Current / cheque' },
+			{ value: 'savings', label: 'Savings' }
+		]
+	},
+	{
+		key: 'listing-billing.eft_reference_validity_days',
+		label: 'EFT reference valid for (days)',
+		section: 'payments',
+		inputType: 'number',
+		help: 'An unpaid EFT bill closes after this. A late payment still lands as account credit.'
+	},
+	{
+		key: 'listing-billing.top_up_reminder_days',
+		label: 'Top-up reminder (days before month ends)',
+		section: 'payments',
+		inputType: 'number'
+	},
+	{
+		key: 'listing-billing.voucher_max_attempts_per_hour',
+		label: 'Voucher attempts per provider per hour',
+		section: 'payments',
+		inputType: 'number'
 	},
 	{
 		key: 'provider-availability.expiry_minutes',
@@ -158,8 +266,15 @@ export const LEXICON_ENTRY_TYPE_LABELS: Record<string, string> = {
 	synonym: 'Synonym'
 };
 
+function fieldFor(key: ConfigKey): ConfigFieldMeta | undefined {
+	return CONFIG_FIELDS.find((field) => field.key === key);
+}
+
 export function configValueToFormString(key: ConfigKey, value: unknown): string {
-	if (key === 'listing-billing.dunning_offset_days' && Array.isArray(value)) {
+	if (
+		(key === 'listing-billing.dunning_offset_days' || fieldFor(key)?.inputType === 'list') &&
+		Array.isArray(value)
+	) {
 		return value.join(', ');
 	}
 	if (key === 'platform-configuration.safety_info_html' && typeof value === 'string') {
@@ -176,6 +291,29 @@ export function parseConfigFormValue(
 	raw: string
 ): { ok: true; value: unknown } | { ok: false; message: string } {
 	const trimmed = raw.trim();
+	const field = fieldFor(key);
+	if (field?.inputType === 'list') {
+		const allowed = new Set((field.options ?? []).map((option) => option.value));
+		const parts = trimmed
+			? trimmed
+					.split(',')
+					.map((part) => part.trim())
+					.filter(Boolean)
+			: [];
+		const unknown = parts.find((part) => !allowed.has(part));
+		if (unknown) return { ok: false, message: `"${unknown}" is not one of the options.` };
+		return { ok: true, value: parts };
+	}
+	if (field?.inputType === 'choice') {
+		if (!(field.options ?? []).some((option) => option.value === trimmed)) {
+			return { ok: false, message: 'Choose one of the options.' };
+		}
+		if (trimmed === 'true' || trimmed === 'false') return { ok: true, value: trimmed === 'true' };
+		return { ok: true, value: trimmed };
+	}
+	if (field?.optional && field.inputType === 'text') {
+		return { ok: true, value: trimmed };
+	}
 	if (key === 'listing-billing.dunning_offset_days') {
 		if (!trimmed) {
 			return { ok: false, message: 'Enter at least one day offset.' };

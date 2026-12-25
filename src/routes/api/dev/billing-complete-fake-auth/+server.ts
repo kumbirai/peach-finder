@@ -1,7 +1,7 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { Role } from '$lib/server/shared/auth-context';
-import { getFakePaymentGateway } from '$lib/server/modules/listing-billing';
+import { getFakePaymentGateway } from '$lib/server/modules/listing-billing/infra/fake-payment-gateway';
 import { publicAppOrigin } from '$lib/server/env';
 
 export const _requiredRole: Role = 'anonymous';

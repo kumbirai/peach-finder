@@ -1,15 +1,19 @@
 import { redirect, type Actions } from '@sveltejs/kit';
 import type { Role } from '$lib/server/shared/auth-context';
 import { getDb } from '$lib/server/db';
+import { publicAppOrigin } from '$lib/server/env';
 import {
+	cancelFeaturingRenewalForOwner,
+	cancelListingRenewalForOwner,
+	createPaymentAdapters,
 	getBillingHistoryForOwner,
 	getBillingPriceForOwner,
 	getSelfServeBillingForOwner,
-	cancelFeaturingRenewalForOwner,
-	cancelListingRenewalForOwner
+	purchaseFeaturingForOwner,
+	removePaymentMethodForOwner
 } from '$lib/server/modules/listing-billing';
-import { executeFeaturingPurchaseForOwner } from '$lib/server/modules/listing-billing/infra/featuring-purchase-orchestration';
 import { failFromUseCase } from '$lib/server/modules/listing-billing/app/use-case-form-failure';
+import { noticeForProgress } from './payment-notice';
 
 export const _requiredRole: Role = 'provider';
 
@@ -47,18 +51,29 @@ export const actions: Actions = {
 	},
 
 	purchaseFeaturing: async ({ locals }) => {
-		const db = getDb();
-		const now = new Date();
-		const result = await executeFeaturingPurchaseForOwner(
-			db,
+		const appOrigin = publicAppOrigin();
+		const result = await purchaseFeaturingForOwner(
+			getDb(),
+			createPaymentAdapters(appOrigin),
 			locals.auth.userId!,
-			locals.correlationId,
-			now
+			{ rail: 'card', appOrigin, now: new Date(), correlationId: locals.correlationId }
 		);
 		if (!result.ok) {
 			return failFromUseCase(result.error);
 		}
-		redirect(303, '/provider/billing?notice=featuring_active');
+		if (result.value.kind !== 'settled') {
+			return failFromUseCase({ kind: 'precondition_failed', reason: 'PAYMENT_METHOD_REQUIRED' });
+		}
+		const notice = noticeForProgress(result.value.progress, { wasUnpublished: false });
+		redirect(303, `/provider/billing?notice=${notice === 'paid' ? 'featuring_active' : notice}`);
+	},
+
+	removePaymentMethod: async ({ locals }) => {
+		const result = await removePaymentMethodForOwner(getDb(), locals.auth.userId!, new Date());
+		if (!result.ok) {
+			return failFromUseCase(result.error);
+		}
+		redirect(303, '/provider/billing?notice=card_removed');
 	},
 
 	cancelFeaturingRenewal: async ({ locals }) => {

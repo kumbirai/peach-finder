@@ -1,6 +1,6 @@
 ---
 title: DDD — US-VIEW-02 — Honest presence, not surveillance
-updated: 2026-09-04
+updated: 2026-12-23
 ---
 
 # US-VIEW-02 — Honest presence, not surveillance
@@ -14,7 +14,7 @@ As a seeker, I want to see whether the provider is online or roughly when they w
 
 ## 2. Acceptance criteria
 
-- Online status shows "online" (recent heartbeat) or coarse buckets only: "today", "this week", "a while ago". Exact last-seen timestamps are never exposed by UI or API (server-side coarsening, SR-APP-06).
+- Online status shows "online" (recent heartbeat) or coarse buckets only: "today", "this week", "a while ago". Exact last-seen timestamps are never exposed by UI or API (server-side coarsening, SR-APP-06). The UI renders one scale everywhere — "Active today" → "Active this week" → no label; the "a while ago" bucket shows nothing rather than a stale-sounding claim (FR-PROF-06).
 - Response time appears in honest buckets ("usually replies within 30 minutes / within a few hours / within a day"); providers with too little data show no claim rather than a fabricated one.
 
 ## 3. Traces
@@ -57,3 +57,7 @@ This delivery's driving mission is a top-10-app bar on visual look, premium feel
 - **Seed:** `seedView02PresenceFixtures` gives Thandi M. a message from two days ago (coarse presence, not online) with no first-reply samples (no response-time claim). Amara retains three samples for positive-path coverage.
 - **Tests:** `presence-contract.test.ts`, extended bucket/display/serializer tests, `presence-read.integration.test.ts`, `presence-honesty.integration.test.ts` (TC-VIEW-02a/b), Playwright TC-VIEW-02a/b in `search-to-contact.e2e.ts`.
 - **Assumption:** Daily `response_time_stat` materialized rollup and WebSocket `presence.heartbeat` delivery remain US-MSG scope; profile reads use live computation and message/heartbeat data until those land.
+
+### Pre-release UX audit remediation (2026-12-23)
+
+Source: audit finding #34. `formatOnlineStatus` (`src/lib/profile-display.ts`) returns no label for the "a while ago" bucket; the API bucket is unchanged (SR-APP-06).

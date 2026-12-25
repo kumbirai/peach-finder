@@ -2,14 +2,13 @@ import { and, eq } from 'drizzle-orm';
 import type { Transaction } from '../../../db';
 import { writeAudit } from '../../../shared/audit';
 import type { DomainEvent } from '../../../shared/events';
-import { newId, type ProviderProfileId } from '../../../shared/ids';
-import { asInstant } from '../../../shared/clock';
+import { newId, type InvoiceId, type ProviderProfileId } from '../../../shared/ids';
 import { publish } from '../../../shared/outbox';
-import { getConfig } from '../../platform-configuration';
-import type { FeaturingLapseReason } from '../domain/featuring-state';
-import { paidPeriodEndsAt } from '../domain/subscription-state';
-import { insertInvoice } from './invoice-read';
-import { featuringAddons } from './schema';
+import { isFeaturableListingState, type FeaturingLapseReason } from '../domain/featuring-state';
+import { periodEndAfterPayment } from '../domain/payment-allocation';
+import type { SettlementRail } from '../domain/payment-rails';
+import { featuringActivatedEvent, featuringLapsedEvent } from './billing-events';
+import { featuringAddons, listings } from './schema';
 
 export type FeaturingTransitionResult = {
 	applied: boolean;
@@ -17,48 +16,68 @@ export type FeaturingTransitionResult = {
 	events: DomainEvent[];
 };
 
-export async function activateFeaturing(
-	tx: Transaction,
-	input: {
-		providerProfileId: ProviderProfileId;
-		now: Date;
-		correlationId: string;
-		pspInvoiceRef: string | null;
-		amountCents?: number;
-	}
-): Promise<FeaturingTransitionResult> {
-	const existing = await tx
-		.select({ id: featuringAddons.id })
+async function lockActiveFeaturing(tx: Transaction, providerProfileId: ProviderProfileId) {
+	const rows = await tx
+		.select()
 		.from(featuringAddons)
 		.where(
 			and(
-				eq(featuringAddons.providerProfileId, input.providerProfileId),
+				eq(featuringAddons.providerProfileId, providerProfileId),
 				eq(featuringAddons.state, 'active')
 			)
 		)
-		.limit(1);
+		.for('update');
+	return rows[0] ?? null;
+}
 
-	if (existing.length > 0) {
+/**
+ * A paid featuring invoice, on any rail: renews the active add-on from the end of its current
+ * month (paying early never loses days) or activates a new one. Featuring needs a live listing;
+ * nothing hidden can be featured (FR-MONET-05), so otherwise nothing is applied.
+ */
+export async function applyFeaturingPayment(
+	tx: Transaction,
+	input: {
+		providerProfileId: ProviderProfileId;
+		invoiceId: InvoiceId;
+		rail: SettlementRail;
+		now: Date;
+		correlationId: string;
+	}
+): Promise<FeaturingTransitionResult> {
+	const listingRows = await tx
+		.select({ state: listings.state })
+		.from(listings)
+		.where(eq(listings.providerProfileId, input.providerProfileId))
+		.for('update');
+	const listingState = listingRows[0]?.state;
+	if (!listingState || !isFeaturableListingState(listingState)) {
 		return { applied: false, providerProfileId: input.providerProfileId, events: [] };
 	}
 
-	const featuringPriceCents =
-		input.amountCents ?? getConfig('listing-billing.featuring_price_cents');
-	const periodEnd = paidPeriodEndsAt(input.now);
-	const featuringId = newId();
-	const invoiceId = newId<'InvoiceId'>();
-
-	await insertInvoice(tx, {
-		id: invoiceId,
-		providerProfileId: input.providerProfileId,
-		lineItem: 'featuring',
-		amountCents: featuringPriceCents,
-		status: 'paid',
-		pspInvoiceRef: input.pspInvoiceRef,
-		issuedAt: input.now,
-		paidAt: input.now
+	const active = await lockActiveFeaturing(tx, input.providerProfileId);
+	const periodEnd = periodEndAfterPayment({
+		now: input.now,
+		coveredUntil: active?.currentPeriodEndsAt ?? null
 	});
 
+	if (active) {
+		await tx
+			.update(featuringAddons)
+			.set({ currentPeriodEndsAt: periodEnd, cancelAtPeriodEnd: false, updatedAt: input.now })
+			.where(eq(featuringAddons.id, active.id));
+		await auditFeaturing(tx, {
+			featuringId: active.id,
+			from: 'active',
+			to: 'active',
+			kind: 'featuring_renewal',
+			metadata: { invoiceId: input.invoiceId, rail: input.rail },
+			correlationId: input.correlationId
+		});
+		return { applied: true, providerProfileId: input.providerProfileId, events: [] };
+	}
+
+	const featuringId = newId();
 	await tx.insert(featuringAddons).values({
 		id: featuringId,
 		providerProfileId: input.providerProfileId,
@@ -68,107 +87,17 @@ export async function activateFeaturing(
 		createdAt: input.now,
 		updatedAt: input.now
 	});
-
-	const event = buildFeaturingActivatedEvent(
-		input.providerProfileId,
-		input.correlationId,
-		input.now
-	);
-
-	await writeAudit(tx, {
-		actorId: null,
-		actorRole: 'system',
-		action: 'listing-billing.state_transition',
-		targetType: 'featuring_addon',
-		targetId: featuringId,
-		metadata: {
-			from: 'none',
-			to: 'active',
-			kind: 'featuring_purchase',
-			invoiceId
-		},
+	await auditFeaturing(tx, {
+		featuringId,
+		from: 'none',
+		to: 'active',
+		kind: 'featuring_purchase',
+		metadata: { invoiceId: input.invoiceId, rail: input.rail },
 		correlationId: input.correlationId
 	});
-
+	const event = featuringActivatedEvent(input.providerProfileId, input.correlationId, input.now);
 	await publish(tx, event);
-
-	return {
-		applied: true,
-		providerProfileId: input.providerProfileId,
-		events: [event]
-	};
-}
-
-export async function renewFeaturing(
-	tx: Transaction,
-	input: {
-		providerProfileId: ProviderProfileId;
-		now: Date;
-		correlationId: string;
-		pspInvoiceRef: string | null;
-		amountCents?: number;
-	}
-): Promise<FeaturingTransitionResult> {
-	const locked = await tx
-		.select()
-		.from(featuringAddons)
-		.where(
-			and(
-				eq(featuringAddons.providerProfileId, input.providerProfileId),
-				eq(featuringAddons.state, 'active')
-			)
-		)
-		.for('update');
-	const row = locked[0];
-	if (!row) {
-		return { applied: false, providerProfileId: input.providerProfileId, events: [] };
-	}
-
-	const featuringPriceCents =
-		input.amountCents ?? getConfig('listing-billing.featuring_price_cents');
-	const invoiceId = newId<'InvoiceId'>();
-	const periodEnd = paidPeriodEndsAt(input.now);
-
-	await insertInvoice(tx, {
-		id: invoiceId,
-		providerProfileId: input.providerProfileId,
-		lineItem: 'featuring',
-		amountCents: featuringPriceCents,
-		status: 'paid',
-		pspInvoiceRef: input.pspInvoiceRef,
-		issuedAt: input.now,
-		paidAt: input.now
-	});
-
-	await tx
-		.update(featuringAddons)
-		.set({
-			currentPeriodEndsAt: periodEnd,
-			cancelAtPeriodEnd: false,
-			updatedAt: input.now
-		})
-		.where(eq(featuringAddons.id, row.id));
-
-	await writeAudit(tx, {
-		actorId: null,
-		actorRole: 'system',
-		action: 'listing-billing.state_transition',
-		targetType: 'featuring_addon',
-		targetId: row.id,
-		metadata: {
-			from: 'active',
-			to: 'active',
-			kind: 'featuring_renewal',
-			invoiceId
-		},
-		correlationId: input.correlationId
-	});
-
-	return {
-		applied: true,
-		providerProfileId: input.providerProfileId,
-		events: []
-	};
+	return { applied: true, providerProfileId: input.providerProfileId, events: [event] };
 }
 
 export async function forceLapseFeaturing(
@@ -180,17 +109,7 @@ export async function forceLapseFeaturing(
 		reason: FeaturingLapseReason;
 	}
 ): Promise<FeaturingTransitionResult> {
-	const locked = await tx
-		.select()
-		.from(featuringAddons)
-		.where(
-			and(
-				eq(featuringAddons.providerProfileId, input.providerProfileId),
-				eq(featuringAddons.state, 'active')
-			)
-		)
-		.for('update');
-	const row = locked[0];
+	const row = await lockActiveFeaturing(tx, input.providerProfileId);
 	if (!row) {
 		return { applied: false, providerProfileId: input.providerProfileId, events: [] };
 	}
@@ -204,75 +123,42 @@ export async function forceLapseFeaturing(
 			updatedAt: input.now
 		})
 		.where(eq(featuringAddons.id, row.id));
-
-	const event = buildFeaturingLapsedEvent(
+	await auditFeaturing(tx, {
+		featuringId: row.id,
+		from: 'active',
+		to: 'lapsed',
+		kind: 'featuring_lapsed',
+		metadata: { reason: input.reason },
+		correlationId: input.correlationId
+	});
+	const event = featuringLapsedEvent(
 		input.providerProfileId,
+		input.reason,
 		input.correlationId,
-		input.now,
-		input.reason
+		input.now
 	);
+	await publish(tx, event);
+	return { applied: true, providerProfileId: input.providerProfileId, events: [event] };
+}
 
+async function auditFeaturing(
+	tx: Transaction,
+	input: {
+		featuringId: string;
+		from: string;
+		to: string;
+		kind: string;
+		metadata: Record<string, unknown>;
+		correlationId: string;
+	}
+): Promise<void> {
 	await writeAudit(tx, {
 		actorId: null,
 		actorRole: 'system',
 		action: 'listing-billing.state_transition',
 		targetType: 'featuring_addon',
-		targetId: row.id,
-		metadata: {
-			from: 'active',
-			to: 'lapsed',
-			kind: 'featuring_lapsed',
-			reason: input.reason
-		},
+		targetId: input.featuringId,
+		metadata: { from: input.from, to: input.to, kind: input.kind, ...input.metadata },
 		correlationId: input.correlationId
 	});
-
-	await publish(tx, event);
-
-	return {
-		applied: true,
-		providerProfileId: input.providerProfileId,
-		events: [event]
-	};
-}
-
-function buildFeaturingActivatedEvent(
-	providerProfileId: ProviderProfileId,
-	correlationId: string,
-	now: Date
-): DomainEvent<'FeaturingActivated', { subscriptionId: string; providerProfileId: string }> {
-	return {
-		eventId: newId<'OutboxEventId'>(),
-		eventName: 'FeaturingActivated',
-		version: 1,
-		occurredAt: asInstant(now.toISOString()),
-		correlationId,
-		payload: {
-			subscriptionId: providerProfileId,
-			providerProfileId
-		}
-	};
-}
-
-function buildFeaturingLapsedEvent(
-	providerProfileId: ProviderProfileId,
-	correlationId: string,
-	now: Date,
-	reason: FeaturingLapseReason
-): DomainEvent<
-	'FeaturingLapsed',
-	{ subscriptionId: string; providerProfileId: string; reason: FeaturingLapseReason }
-> {
-	return {
-		eventId: newId<'OutboxEventId'>(),
-		eventName: 'FeaturingLapsed',
-		version: 1,
-		occurredAt: asInstant(now.toISOString()),
-		correlationId,
-		payload: {
-			subscriptionId: providerProfileId,
-			providerProfileId,
-			reason
-		}
-	};
 }

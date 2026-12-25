@@ -254,10 +254,21 @@ Per HLD §6.1, the **`provider-availability` module owns the "available now" sig
 | 3 | Report in queue | admin opens | shows reporter, reported party, content-in-context, **reported party's report/moderation history** (`report_target_history_idx`, `moderation_target_idx`) | FR-ADM-03 |
 | 4 | Open report | admin **dismiss(note)** | `status='dismissed'`, `resolved_by`, `resolution_note` (required); audit `report.dismiss`; outbox `ReportResolved(dismissed)` | every report → human resolution |
 | 5 | Open report | admin **act** | `status='acted'`; performs a moderation action (§7) linked via `moderation_action.report_id`; audit `report.act`; outbox `ReportResolved(acted)` + the action's `ModerationActionTaken` | takedown is a reasoned human act (FR-ADM-05) |
-| 6 | Any open report | time passes / more reports arrive | **nothing** — no auto-resolve, no auto-expire, no escalation heuristic | §1 |
+| 6 | Any open report | time passes / more reports arrive | **nothing** — no auto-resolve, no auto-expire, no escalation heuristic. The case severity score (below) only changes the order an admin *chooses* to view; it never changes report state | §1 |
 | 7 | Acted → unpublish | reported provider | provider may **edit and republish themself** — republish is not admin-gated | FR-ADM-05; user-stories §19.5 |
+| 8 | 1–25 open cases selected | admin **bulk dismiss(note)**, confirmed | every open member report of each case goes through row 4 individually (own audit `report.dismiss`, own `ReportResolved(dismissed)`); a member already resolved (`not_found`) is skipped and not counted; any other failure stops the batch with an error | FR-ADM-03a; no bulk *act* exists |
 
-**Queue ordering.** The reports queue is **oldest-first** (`report_queue_idx on created_at where status='open'`) — confirmed to match the identity queue's oldest-first policy (FR-ADM-02). FR-ADM-03 does not state an order explicitly; oldest-first is chosen for consistency and to bound worst-case wait (fairness + the manual-review-scaling visibility goal, BRD risk #2).
+**Queue ordering.** The reports queue is **oldest-first** by default (`report_queue_idx on created_at where status='open'`) — confirmed to match the identity queue's oldest-first policy (FR-ADM-02). FR-ADM-03 does not state an order explicitly; oldest-first is chosen for consistency and to bound worst-case wait (fairness + the manual-review-scaling visibility goal, BRD risk #2). The admin may instead choose newest-first or highest severity.
+
+**Report cases (FR-ADM-03).** The console works open reports as **cases** — one decision against one party — keyed by `domain/report-case-key.ts`:
+
+| Target | Case key | Why |
+|---|---|---|
+| `thread` | `thread:<threadId>:by:<reporterId>` | a thread report targets the participant who is not the reporter, so a two-person thread splits by reporter |
+| `review` | `review:<reviewId>:<review\|reply>` (`metadata.part`) | the seeker's review and the provider's reply have different authors |
+| `profile`, `photo` | `<targetType>:<targetId>` | one party per target |
+
+Case **severity** (`domain/report-case-severity.ts`) = `n × max(Σ weight, 1) × (1 + age_days)`, where `n` is the number of open reports in the case, `age_days` is measured from the oldest open member, and reason weights are `safety_concern` 5, `harassment` 4, `fake_profile_photos` 3, `spam_scam` 3, `other` 1. The console displays it rounded. Severity ties break oldest-first. Cases are listed 25 per page and can be filtered by reason and searched (report id, target id, report text, reported party's or reporter's display name). A case is **overdue** when its oldest open report is ≥ 48 h old (`domain/queue-age.ts`, shared with the identity queue).
 
 ---
 
@@ -341,6 +352,7 @@ Envelope/errors/pagination/idempotency/rate-limits per `api-conventions.md`. Adm
 | `POST /admin/api/trust/verification/:caseId/reject` | `rejectVerification` (reason required) | case→rejected, audit `identity.reject`, `VerificationDecided(rejected)` |
 | `POST /admin/api/trust/reports/:reportId/dismiss` | `dismissReport` (note required) | report→dismissed, audit `report.dismiss`, `ReportResolved(dismissed)` |
 | `POST /admin/api/trust/reports/:reportId/act` | `actOnReport` (invokes a moderation action, reason required) | report→acted, `moderation_action`, audit `report.act`, `ReportResolved(acted)` + `ModerationActionTaken` |
+| `POST /admin/reports?/bulkDismiss` (console form action; fields `reportId` ×1–25, `note` 1–2000 chars) | `findOpenReportCaseByMember` per id, then `dismissReport` once per open member report | per report: report→dismissed, audit `report.dismiss`, `ReportResolved(dismissed)` (§6.2 row 8); `422` on an empty/oversized selection, missing note, or malformed id |
 | `POST /admin/api/trust/moderation/remove-photo` | `removePhoto` | §7 |
 | `POST /admin/api/trust/moderation/remove-review` | `removeReview` | §7 |
 | `POST /admin/api/trust/moderation/unpublish` | `unpublishProfile` | §7 |

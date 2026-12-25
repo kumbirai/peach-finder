@@ -1,5 +1,6 @@
 -- listing-billing: the listing lifecycle (building → free period → paid, grace, lapse),
--- payment-method references, invoices, the featuring add-on, webhook and dunning ledgers.
+-- payment-method references, invoices, the featuring add-on and the dunning ledger.
+-- Payment idempotency and the non-card rails are in 0017_billing_payment_rails.sql.
 
 CREATE TABLE IF NOT EXISTS listing_billing.listing (
   provider_profile_id    uuid PRIMARY KEY
@@ -65,12 +66,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS featuring_one_active_idx
 CREATE INDEX IF NOT EXISTS featuring_renewal_due_idx
   ON listing_billing.featuring_addon (current_period_ends_at)
   WHERE state = 'active';
-
--- Payment-provider webhook idempotency.
-CREATE TABLE IF NOT EXISTS listing_billing.processed_webhooks (
-  psp_event_id text PRIMARY KEY,
-  processed_at timestamptz NOT NULL DEFAULT now()
-);
 
 -- One grace-period reminder per listing per day.
 CREATE TABLE IF NOT EXISTS listing_billing.dunning_dispatches (

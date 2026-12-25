@@ -1,6 +1,6 @@
 ---
 title: DDD — US-ADMIN-04 — The only hands that take content down
-updated: 2026-09-04
+updated: 2026-12-23
 ---
 
 # US-ADMIN-04 — The only hands that take content down
@@ -16,6 +16,7 @@ As an admin, I want the explicit moderation actions — remove photo, remove rev
 
 - These actions are the only mechanisms in the product that remove content; each requires an explicit reason; each notifies the affected party per E12; each is audit-logged in the same transaction (SR-APP-12).
 - Admin unpublish is *not* a republish gate: the provider may edit and republish themself.
+- The target is found by name, email, or ID and confirmed from a resolved preview; Record action stays disabled until a target is resolved and a reason entered, and the confirmation step remains.
 
 ## 3. Traces
 
@@ -55,3 +56,7 @@ This delivery's driving mission is a top-10-app bar on visual look, premium feel
 **Deviation:** `actOnReport` invokes standalone moderation commands then resolves the report in a follow-up transaction (moderation commits first). Profile unpublish side effects are event-driven via `provider-profile.moderation-effect` rather than the synchronous `unpublishProfileForOwner` path US-ADMIN-03 used for the unpublish-only act shortcut.
 
 **Follow-ups:** US-ADMIN-07 audit viewer; extend `e2e-review-lifecycle` once review submit flow lands in provider-reviews commands.
+
+### Pre-release UX audit remediation (2026-12-23)
+
+Source: audit finding #26. The moderation panel searches targets by name, email or ID (`/admin/api/trust/moderation/search`), shows a resolved target preview, and keeps **Record action** disabled until a preview and a reason exist; the action select uses the shared `AdminSelect`.

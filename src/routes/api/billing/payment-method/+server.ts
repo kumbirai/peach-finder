@@ -5,7 +5,8 @@ import { getDb } from '$lib/server/db';
 import {
 	completePaymentMethodForOwner,
 	createPaymentGateway,
-	initializePaymentMethodForOwner
+	initializePaymentMethodForOwner,
+	removePaymentMethodForOwner
 } from '$lib/server/modules/listing-billing';
 import { publicAppOrigin } from '$lib/server/env';
 import { success, useCaseErrorToHttp } from '$lib/server/shared/api';
@@ -93,5 +94,15 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
 		return json(http.body, { status: http.status });
 	}
 
+	return json(success(result.value));
+};
+
+/** Remove the saved card: renewals become prepaid top-ups (FR-MONET-10). */
+export const DELETE: RequestHandler = async ({ locals }) => {
+	const result = await removePaymentMethodForOwner(getDb(), locals.auth.userId!, new Date());
+	if (!result.ok) {
+		const http = useCaseErrorToHttp(result.error);
+		return json(http.body, { status: http.status });
+	}
 	return json(success(result.value));
 };

@@ -28,6 +28,8 @@ import {
 	handlePaymentSucceeded,
 	handlePaymentFailed,
 	handleGraceEntered,
+	handleTopUpDueSoon,
+	handleCreditChanged,
 	handleListingLapsed
 } from './event-handlers';
 
@@ -157,6 +159,12 @@ async function dispatchNotificationSubscriber(
 	}
 	if (subscriber === 'user-notifications.dunning' && row.eventName === 'GraceEntered') {
 		await handleGraceEntered(db, event);
+	}
+	if (subscriber === 'user-notifications.top-up-reminder' && row.eventName === 'TopUpDueSoon') {
+		await handleTopUpDueSoon(db, event);
+	}
+	if (subscriber === 'user-notifications.credit-notice' && row.eventName === 'CreditChanged') {
+		await handleCreditChanged(db, event);
 	}
 	if (subscriber === 'user-notifications.lapsed-notice' && row.eventName === 'ListingLapsed') {
 		await handleListingLapsed(db, event);

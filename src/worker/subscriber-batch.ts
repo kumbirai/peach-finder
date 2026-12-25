@@ -6,6 +6,19 @@ import type { OutboxJob } from './dispatch';
  */
 export const OUTBOX_SUBSCRIBER_BATCH_SIZE = 50;
 
+/** Delivery attempts per subscriber job before it is dead-lettered (shared-kernel §6.3). */
+export const OUTBOX_SUBSCRIBER_MAX_ATTEMPTS = 5;
+
+/**
+ * pg-boss retries a failed job on the next poll unless backoff is on, so a transient fault
+ * would spend every attempt within seconds and dead-letter the event. Exponential backoff
+ * spreads the retries out (shared-kernel §6.3).
+ */
+export const OUTBOX_SUBSCRIBER_SEND_OPTIONS = {
+	retryLimit: OUTBOX_SUBSCRIBER_MAX_ATTEMPTS - 1,
+	retryBackoff: true
+} as const;
+
 export type SubscriberJob = {
 	id: string;
 	data: OutboxJob;

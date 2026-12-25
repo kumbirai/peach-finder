@@ -79,6 +79,23 @@ export function productionSmtpDeliveryIssue(
 	return null;
 }
 
+/**
+ * Paystack webhooks are verified with the webhook signing secret (`whsec_…`), not the API key; a
+ * live key without it would leave every payment webhook unverifiable.
+ */
+export function productionPaystackIssue(env: Record<string, string | undefined>): string | null {
+	const apiKey = env.PAYSTACK_SECRET_KEY?.trim();
+	const signingSecret = env.PAYSTACK_WEBHOOK_SECRET?.trim();
+	if (!apiKey) return null;
+	if (!signingSecret) {
+		return 'PAYSTACK_WEBHOOK_SECRET (the whsec_ webhook signing secret from Paystack Developers > API configuration) must be set when PAYSTACK_SECRET_KEY is set';
+	}
+	if (!signingSecret.startsWith('whsec_')) {
+		return 'PAYSTACK_WEBHOOK_SECRET must be the whsec_ webhook signing secret, not the API secret key';
+	}
+	return null;
+}
+
 export function productionConfigIssues(
 	env: Record<string, string | undefined> = process.env
 ): string[] {
@@ -95,6 +112,8 @@ export function productionConfigIssues(
 	if (smtpFromIssue) issues.push(smtpFromIssue);
 	const smtpDeliveryIssue = productionSmtpDeliveryIssue(env);
 	if (smtpDeliveryIssue) issues.push(smtpDeliveryIssue);
+	const paystackIssue = productionPaystackIssue(env);
+	if (paystackIssue) issues.push(paystackIssue);
 	return issues;
 }
 

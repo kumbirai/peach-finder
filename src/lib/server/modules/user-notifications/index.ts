@@ -32,6 +32,8 @@ import {
 	handlePaymentSucceeded,
 	handlePaymentFailed,
 	handleGraceEntered,
+	handleTopUpDueSoon,
+	handleCreditChanged,
 	handleListingLapsed,
 	dispatchTrialEndingReminders,
 	dispatchGraceDunningReminder
@@ -64,6 +66,8 @@ export {
 	handlePaymentSucceeded,
 	handlePaymentFailed,
 	handleGraceEntered,
+	handleTopUpDueSoon,
+	handleCreditChanged,
 	handleListingLapsed,
 	dispatchTrialEndingReminders,
 	dispatchGraceDunningReminder,

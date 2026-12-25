@@ -6,6 +6,7 @@ import {
 	SEED_DUAL_ROLE_PROFILE_ID
 } from '../../scripts/seed-core';
 import { waitForAppReady } from './app-ready';
+import { restoreSeedBilling } from './billing-seed';
 import { assertPrimaryListingLive, assertSearchContainsProfile } from './live-backend-assert';
 
 async function resetJordanListing(page: import('@playwright/test').Page): Promise<void> {
@@ -33,6 +34,14 @@ async function signInAsSeedProvider(page: import('@playwright/test').Page) {
 }
 
 test.describe('US-BILL-04 billing lifecycle (live stack)', () => {
+	test.afterAll(async ({ playwright }, testInfo) => {
+		const request = await playwright.request.newContext({
+			baseURL: testInfo.project.use.baseURL
+		});
+		await restoreSeedBilling(request);
+		await request.dispose();
+	});
+
 	test('TC-BILL-04a-g: grace stays live, lapse copy is billing-framed, pay republishes', async ({
 		page
 	}) => {
@@ -134,14 +143,10 @@ test.describe('US-BILL-04 billing lifecycle (live stack)', () => {
 		test.setTimeout(90_000);
 		await signInAsSeedProvider(page);
 
-		const chargeRes = await page.request.post('/api/dev/billing-simulate-webhook', {
-			data: {
-				reference: 'missing-ref',
-				eventId: 'evt_missing',
-				event: 'charge.success'
-			}
+		const unknown = await page.request.post('/api/dev/billing-simulate-webhook', {
+			data: { reference: 'pf-unknown-reference' }
 		});
-		expect(chargeRes.status()).toBe(404);
+		expect(unknown.status()).toBe(404);
 
 		const paidSeed = await page.request.post('/api/dev/billing-paid-listing', { data: {} });
 		expect(paidSeed.ok(), await paidSeed.text()).toBeTruthy();
@@ -150,58 +155,61 @@ test.describe('US-BILL-04 billing lifecycle (live stack)', () => {
 		});
 		expect(seed.ok(), await seed.text()).toBeTruthy();
 
-		await page.reload();
-		await expect(page.getByTestId('billing-pay-listing')).toBeVisible();
 		const payRes = await page.request.post('/api/billing/subscription/pay');
 		expect(payRes.ok(), await payRes.text()).toBeTruthy();
-		const payBody = (await payRes.json()) as { data: { reference: string } };
+		const payBody = (await payRes.json()) as {
+			data: { kind: string; progress: { outcome: string; invoiceId: string } };
+		};
+		expect(payBody.data).toMatchObject({ kind: 'settled', progress: { outcome: 'paid' } });
 
-		const statusBeforeWebhook = await page.request.get('/api/billing/status');
-		expect(statusBeforeWebhook.ok()).toBeTruthy();
-		const beforeWebhook = (await statusBeforeWebhook.json()) as { data: { state: string } };
-
-		const webhookRes = await page.request.post('/api/dev/billing-simulate-webhook', {
-			data: {
-				reference: payBody.data.reference,
-				eventId: 'evt_replay_test',
-				event: 'charge.failed'
-			}
-		});
-		expect(webhookRes.ok(), await webhookRes.text()).toBeTruthy();
-
-		const statusAfterFailed = await page.request.get('/api/billing/status');
-		expect(statusAfterFailed.ok()).toBeTruthy();
-		const afterFailed = (await statusAfterFailed.json()) as { data: { state: string } };
+		const history = await page.request.get('/api/billing/history?limit=5');
+		const historyBody = (await history.json()) as {
+			data: Array<{ id: string; pspInvoiceRef: string | null }>;
+		};
+		const reference = historyBody.data.find(
+			(row) => row.id === payBody.data.progress.invoiceId
+		)?.pspInvoiceRef;
+		expect(reference).toBeTruthy();
 
 		const replay = await page.request.post('/api/dev/billing-simulate-webhook', {
-			data: {
-				reference: payBody.data.reference,
-				eventId: 'evt_replay_test',
-				event: 'charge.failed'
-			}
+			data: { reference }
 		});
-		const replayBody = (await replay.json()) as { data: { status: string } };
-		expect(replayBody.data.status).toBe('duplicate');
+		expect(replay.ok(), await replay.text()).toBeTruthy();
+		const replayBody = (await replay.json()) as {
+			data: { status: string; settlement: string; webhookBody: string; signature: string };
+		};
+		expect(replayBody.data).toMatchObject({ status: 'processed', settlement: 'duplicate' });
 
-		const statusAfterReplay = await page.request.get('/api/billing/status');
-		expect(statusAfterReplay.ok()).toBeTruthy();
-		const afterReplay = (await statusAfterReplay.json()) as { data: { state: string } };
-		expect(afterReplay.data.state).toBe(afterFailed.data.state);
+		const publicReplay = await page.request.post('/api/billing/webhooks/paystack', {
+			headers: {
+				'paystack-signature': replayBody.data.signature,
+				'content-type': 'application/json'
+			},
+			data: replayBody.data.webhookBody
+		});
+		expect(publicReplay.ok()).toBeTruthy();
+		expect(((await publicReplay.json()) as { data: { settlement: string } }).data.settlement).toBe(
+			'duplicate'
+		);
+
+		const afterReplay = await page.request.get('/api/billing/history?limit=50');
+		const afterBody = (await afterReplay.json()) as { data: Array<{ id: string }> };
+		expect(afterBody.data.filter((row) => row.id === payBody.data.progress.invoiceId)).toHaveLength(
+			1
+		);
 
 		const badSignature = await page.request.post('/api/billing/webhooks/paystack', {
 			headers: {
-				'x-paystack-signature': 'invalid-signature',
+				'paystack-signature': `t=${Math.floor(Date.now() / 1000)},v1=whk_fake:invalid`,
 				'content-type': 'application/json'
 			},
-			data: '{"id":"evt_bad","event":"charge.success","data":{}}'
+			data: '{"event":"charge.success","data":{}}'
 		});
 		expect(badSignature.status()).toBe(401);
 
-		const statusAfterBadSig = await page.request.get('/api/billing/status');
-		const afterBadSig = (await statusAfterBadSig.json()) as { data: { state: string } };
-		expect(afterBadSig.data.state).toBe(afterReplay.data.state);
-		expect(afterBadSig.data.state).toBeTruthy();
-		expect(beforeWebhook.data.state).toBeTruthy();
+		const status = await page.request.get('/api/billing/status');
+		const statusBody = (await status.json()) as { data: { state: string } };
+		expect(statusBody.data.state).toBe('paid_listed');
 
 		await page.reload();
 		await expect(page.getByTestId('listing-billing-what-happens-next')).toBeVisible();

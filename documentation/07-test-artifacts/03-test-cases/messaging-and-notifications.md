@@ -47,6 +47,11 @@ updated: 2026-09-04
 | TC ID | Scenario | Steps | Expected result |
 |---|---|---|---|
 | TC-MSG-04a | Thread list ordering and unread state | Multiple threads with varying last-activity times, one with an unread message | List ordered by latest activity; unread thread visually flagged; unread count shown in app chrome |
+| TC-MSG-04b | Every row has a preview; empty threads invite a first message | Open an inbox containing a thread with messages and a thread with none; open the empty thread | Rows show "You: …"/counterpart preview or "No messages yet"; unread rows differ from read rows by dot, weight and surface (not colour alone); the empty thread shows the counterpart avatar and "Start the conversation with {name}" |
+| TC-MSG-04c | Practice inbox pages 30 at a time, stably | Provider with 31+ threads (two sharing a `last_activity_at`) opens `/messages?inbox=practice`, then "Older conversations", then "Newer conversations" | Page 1 shows 30 threads and an "Older conversations" link; page 2 shows the rest with no duplicates or gaps; a non-numeric, zero/negative or > 10 000 `page` falls back to page 1 |
+| TC-MSG-04d | Unread filter and name search persist across pages | Choose "Unread", then search a seeker name; page through results; clear the search | Only threads with unread counterpart messages appear; search is case-insensitive substring on seeker name; filter and search stay in the page links; no match shows "No conversations match this filter." |
+| TC-MSG-04e | Search wildcards match literally | Seed seekers named `Pat_Lee 100%` and `PatXLee`; search `Pat_Lee 100%`, then `Pat_Lee` | Only the literal name matches; `_` and `%` never act as wildcards (integration: `inbox-unread.integration.test.ts`) |
+| TC-MSG-04f | One unread badge, on Messages | Provider with unread messages views the top nav and mobile tab bar | The unread count appears on Messages only; Dashboard shows no message count |
 
 **Traces:** FR-MSG-06, FR-MSG-07, FR-NOTIF-01/03.
 

@@ -126,6 +126,7 @@ SRS D-6 is **owner-confirmed (2026-07-22)**: South Africa launch market, POPIA r
 | Port | Selected | Alternates kept warm | Notes |
 |---|---|---|---|
 | Payments (SR-INT-03) | **Paystack** | PayFast, Peach Payments, Yoco | Stripe does not onboard ZA-domiciled merchants, so the short-list is SA-capable PSPs. Paystack (Stripe-owned) **verified by owner (2026-07-22)**: ZA recurring billing, signed webhooks, SAQ-A hosted capture confirmed — billing integration is unblocked. (Brand note: "Peach Payments" is a real SA PSP — a naming-collision consideration for the product, tracked in BRD risks.) |
+| Non-card rails (SR-INT-08) | **Manual EFT** (no vendor) · **1Voucher / OTT / BluVoucher** (direct issuer integrations) · **Paystack** instant EFT + Capitec Pay · open-banking PSP **TBD — Ozow vs Stitch** | Peach Payments (cards + 1Voucher in one integration) | See HLD-DEC-13. Voucher and open-banking adapters ship as fakes until merchant agreements and API credentials exist. |
 | SMS OTP (SR-INT-02) | **Clickatell** | BulkSMS, Twilio | SA-local aggregators beat Twilio on ZA delivery rates and price; verify deliverability across ZA networks in staging |
 | Transactional email (SR-INT-01) | **Amazon SES** | Postmark, Resend | Cheapest at volume; SPF/DKIM/DMARC configured regardless of vendor |
 | OAuth (SR-INT-04) | Google (M), Apple (S) | — | Commodity; per SRS D-7 |
@@ -134,6 +135,24 @@ SRS D-6 is **owner-confirmed (2026-07-22)**: South Africa launch market, POPIA r
 
 Every one of these is a port with exactly one production adapter and one fake adapter (for tests/staging). A provider swap is an adapter + config change — the SR-INT preamble is an enforced property, not an aspiration.
 
+
+### HLD-DEC-13 — Payment-rail resilience: non-card rails out of the box (2026-12-23)
+
+**Context.** Card acquirers commonly treat massage as a restricted category and may decline or off-board the platform after launch (account freeze, reserve, termination). Paystack is a single point of failure for revenue *and* — because grace and unpublish run on timestamps — for every card-mode provider's listing.
+
+**Decision.** Ship four non-card rails beside Paystack card at launch (FR-MONET-10), behind one payment-rail port:
+
+| Rail | Depends on | Renewal | Settlement signal |
+|---|---|---|---|
+| Card (existing) | Paystack | automatic (stored authorization) | Paystack webhook |
+| Paystack instant EFT / Capitec Pay | Paystack | prepaid top-up | Paystack webhook (same endpoint) |
+| Open-banking instant EFT | Ozow or Stitch (TBD) | prepaid top-up | that PSP's signed webhook |
+| Vouchers (1Voucher, OTT, BluVoucher) | each issuer | prepaid top-up | synchronous redemption response |
+| Manual EFT | the platform's bank account only | prepaid top-up | admin reconciliation of statement lines |
+
+Manual EFT is the deliberate floor: it survives the loss of every PSP and issuer. Rails are enabled per platform configuration, and the FR-MONET-12 billing holiday stops mass lapse while a rail is replaced.
+
+**Consequences.** Billing gains a `renewal_mode` (card | prepaid), a credit ledger (FR-MONET-11), a rail-keyed idempotency ledger, and an admin reconciliation surface (FR-ADM-10). Prepaid providers renew by hand, so expect lower renewal conversion than card; the top-up reminder exists to limit that. Voucher and open-banking adapters need merchant agreements, which carry their own underwriting — they are resilience, not a way around a PSP's category decision. Detailed design: billing LLD §13.
 ---
 
 ## 4. System Context (C4 Level 1)
@@ -333,7 +352,7 @@ End-to-end delivery to an online counterpart ≤ 2 s p95 (SR-PERF-04); the WS pu
 
 ### 7.3 Billing webhook (idempotent money path)
 
-Paystack webhook → `web` endpoint: verify signature → look up event ID in `listing_billing.processed_webhooks` (idempotency ledger) — duplicate: 200 and stop → TX: subscription state transition + invoice record + audit-log entry + outbox (`PaymentSucceeded`/`PaymentFailed`) → commit → 200. Grace/lapse/dunning progression is driven by the daily billing job re-deriving state from stored facts (SR-APP-10), so a missed webhook heals. A PSP outage blocks new purchases but never unpublishes anyone (SR-AVL-06).
+Paystack webhook → `web` endpoint: verify signature → look up `(rail, event ID)` in `listing_billing.processed_payment_events` (idempotency ledger, shared by every payment rail — HLD-DEC-13) — duplicate: 200 and stop → TX: subscription state transition + invoice record + audit-log entry + outbox (`PaymentSucceeded`/`PaymentFailed`) → commit → 200. Grace/lapse/dunning progression is driven by the daily billing job re-deriving state from stored facts (SR-APP-10), so a missed webhook heals. A PSP outage blocks new purchases but never unpublishes anyone (SR-AVL-06).
 
 ### 7.4 Photo upload
 

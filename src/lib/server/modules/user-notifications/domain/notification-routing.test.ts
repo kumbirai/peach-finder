@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
 	actionLabelForCategory,
 	availabilityRenewalDeepLinkPath,
+	billingCreditAddedCopy,
 	billingDeepLinkPath,
-	billingGraceCopy,
+	billingGraceReminderCopy,
+	billingGraceStartedCopy,
 	billingPaymentCopy,
+	billingTopUpDueCopy,
 	billingTrialEndingCopy,
 	billingUnpublishedCopy,
 	moderationDeepLinkPath,
@@ -73,13 +76,58 @@ describe('US-NOTIF-04 notification routing', () => {
 		expect(newMessageCopy('Amara', 3).title).toContain('3 new messages');
 		expect(verificationOutcomeCopy('rejected').body).toMatch(/resubmission/i);
 		expect(reviewReceivedCopy(5).body).toMatch(/reviews page/i);
-		expect(billingPaymentCopy(false).body).toMatch(/billing/i);
-		expect(billingGraceCopy('Sep 20').body).toMatch(/grace period/i);
+		expect(billingPaymentCopy({ succeeded: false, lineItem: 'listing' }).body).toMatch(/billing/i);
 		expect(billingUnpublishedCopy().body).toMatch(/republish/i);
-		expect(billingTrialEndingCopy('Oct 1').body).toMatch(/payment method/i);
+		expect(billingTrialEndingCopy('Oct 1').body).toMatch(/top up/i);
 		expect(reportReceiptCopy().title).toBe('Report received');
 		expect(reportResolutionCopy(true).title).toBe('Report reviewed');
 		expect(moderationOutcomeCopy('suspend', 'Policy').body).toContain('Policy');
 		expect(welcomeDeepLinkPath('provider')).toBe('/provider/onboarding');
+	});
+
+	it('names the line item in payment receipts', () => {
+		expect(billingPaymentCopy({ succeeded: true, lineItem: 'featuring' }).body).toMatch(
+			/featuring/
+		);
+		expect(billingPaymentCopy({ succeeded: true, lineItem: 'listing' }).body).toMatch(/listing/);
+	});
+
+	it.each([
+		['payment_failed', /couldn't charge your card/],
+		['trial_ended', /free listing period has ended/],
+		['top_up_due', /top up on billing/],
+		['renewal_cancelled', /cancelled renewal/],
+		['holiday_ended', /full grace period/]
+	] as const)('explains why grace started (%s)', (reason, pattern) => {
+		const copy = billingGraceStartedCopy('Sep 20', reason);
+		expect(copy.body).toMatch(pattern);
+		expect(copy.body).toMatch(/Sep 20/);
+		expect(copy.body).not.toMatch(/violation|moderation|penalty/i);
+	});
+
+	it('tells prepaid providers to top up and card providers to fix the card', () => {
+		expect(
+			billingGraceReminderCopy({ graceLabel: 'Sep 20', dayInGrace: 3, renewalMode: 'prepaid' }).body
+		).toMatch(/Day 3 .* top up by Sep 20/);
+		const card = billingGraceReminderCopy({
+			graceLabel: 'Sep 20',
+			dayInGrace: 1,
+			renewalMode: 'card'
+		}).body;
+		expect(card).toMatch(/update your card/);
+		expect(card).not.toMatch(/card failed/);
+	});
+
+	it('words top-up reminders and credit notices by line item and amount', () => {
+		expect(billingTopUpDueCopy({ lineItem: 'listing', dueLabel: 'Oct 1' }).body).toMatch(
+			/listing is paid until Oct 1/
+		);
+		expect(billingTopUpDueCopy({ lineItem: 'featuring', dueLabel: 'Oct 1' }).title).toMatch(
+			/Featuring/
+		);
+		expect(billingCreditAddedCopy({ amountLabel: 'R51', balanceLabel: 'R51' }).body).toMatch(
+			/R51 was added/
+		);
+		expect(actionLabelForCategory('billing_top_up_due')).toBe('Manage billing');
 	});
 });

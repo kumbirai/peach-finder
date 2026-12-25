@@ -118,6 +118,16 @@ Every config key referenced anywhere in the LLD set that this module is aware of
 | `listing-billing.listing_price_cents` | `number` (int cents, ZAR) | `9900` *(assumption — see §9)* | Yes | FR-MONET-07; billing §8 see-price / renewal |
 | `listing-billing.featuring_price_cents` | `number` (int cents, ZAR) | `4900` *(assumption — see §9)* | Yes | FR-MONET-07; billing §7 featuring |
 | `listing-billing.dunning_offset_days` | `number[]` (days into grace) | `[1, 3, 6]` | Yes | FR-MONET-04; billing §5 dunning schedule |
+| `listing-billing.enabled_rails` | `string[]` (`card`, `paystack_eft`, `open_banking`, `voucher`, `manual_eft`; each once) | `['card','paystack_eft']` | Yes | FR-MONET-10; billing §13.1 — offered only when also operational |
+| `listing-billing.voucher_issuers` | `string[]` (`1voucher`, `ott`, `bluvoucher`; each once) | `[]` | Yes | FR-MONET-10; billing §13.5 |
+| `listing-billing.eft_bank_name` / `eft_account_name` | `string` (≤ 80) | `''` | Yes | FR-MONET-10; billing §13.4 — required before `manual_eft` can be enabled |
+| `listing-billing.eft_account_number` | `string` — empty or 6–16 digits | `''` | Yes | as above |
+| `listing-billing.eft_branch_code` | `string` — empty or 6 digits | `''` | Yes | as above |
+| `listing-billing.eft_account_type` | `'current' \| 'savings'` | `'current'` | Yes | billing §13.4 |
+| `listing-billing.eft_reference_validity_days` | `number` (int days) | `14` | Yes | billing §5 step 7 |
+| `listing-billing.top_up_reminder_days` | `number` (int days, < 28) | `3` | Yes | FR-MONET-10; billing §5 step 6 |
+| `listing-billing.voucher_max_attempts_per_hour` | `number` (attempts per account per hour) | `5` | Yes | SR-SEC-10; billing §13.5 |
+| `listing-billing.lapse_paused` | `boolean` | `false` | Yes | FR-MONET-12; billing §13.7 |
 | `provider-availability.expiry_minutes` | `number` (int minutes) | `240` (4 h) | Yes | FR-AVAIL-03; availability sweep |
 | `provider-availability.reminder_lead_minutes` | `number` (int minutes) | `15` | Yes | FR-AVAIL-03; availability reminder |
 | `provider-availability.active_week_window_days` | `number` (int days) | `7` | No *(computed rule, FR-AVAIL-06; stored as config for the job, not surfaced in FR-ADM-06 admin set)* | FR-AVAIL-06/FR-TRUST-06 |
@@ -168,6 +178,19 @@ export const ConfigRegistry = {
   'listing-billing.listing_price_cents':        z.number().int().nonnegative(),
   'listing-billing.featuring_price_cents':      z.number().int().nonnegative(),
   'listing-billing.dunning_offset_days':        z.array(z.number().int().nonnegative()),
+  'listing-billing.enabled_rails':              uniqueList(PAYMENT_RAIL_IDS),          // + cross-key: at least one
+  'listing-billing.voucher_issuers':            uniqueList(VOUCHER_ISSUER_IDS),
+  'listing-billing.eft_bank_name':              z.string().trim().max(80),
+  'listing-billing.eft_account_name':           z.string().trim().max(80),
+  'listing-billing.eft_account_number':         optionalDigits(6, 16, 'Account number'),
+  'listing-billing.eft_branch_code':            optionalDigits(6, 6, 'Branch code'),
+  'listing-billing.eft_account_type':           z.enum(['current', 'savings']),
+  'listing-billing.eft_reference_validity_days': z.number().int().positive(),
+  'listing-billing.top_up_reminder_days':       z.number().int().positive(),
+  'listing-billing.voucher_max_attempts_per_hour': z.number().int().positive(),
+  'listing-billing.lapse_paused':               z.boolean(),
+  // cross-key (validateCrossKeys): manual_eft ⇒ all four bank details set; voucher ⇒ ≥ 1 issuer;
+  // top_up_reminder_days < 28. Rows for these keys are inserted by migration 0017 (defaults only).
   'provider-availability.expiry_minutes':        z.number().int().positive(),
   'provider-availability.reminder_lead_minutes': z.number().int().positive(),
   'provider-availability.active_week_window_days': z.number().int().positive(),

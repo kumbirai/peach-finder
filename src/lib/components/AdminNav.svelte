@@ -26,6 +26,11 @@
 			match: (path) => path.startsWith('/admin/accounts')
 		},
 		{
+			href: '/admin/billing',
+			label: 'Payments',
+			match: (path) => path.startsWith('/admin/billing')
+		},
+		{
 			href: '/admin/moderation',
 			label: 'Moderation',
 			match: (path) => path.startsWith('/admin/moderation')

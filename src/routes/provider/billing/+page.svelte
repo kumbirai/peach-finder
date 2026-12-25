@@ -4,7 +4,20 @@
 	import Button from '$lib/components/Button.svelte';
 	import Card from '$lib/components/Card.svelte';
 	import ListingBillingStatus from '$lib/components/provider/ListingBillingStatus.svelte';
+	import TopUpPanel from '$lib/components/provider/TopUpPanel.svelte';
 	import { formatBillingDate } from '$lib/format-datetime';
+	import { noticeForProgress } from './payment-notice';
+
+	type Rail = 'card' | 'paystack_eft' | 'open_banking' | 'voucher' | 'manual_eft';
+	type OpenInvoice = {
+		invoiceId: string;
+		lineItem: 'listing' | 'featuring';
+		amountDueCents: number;
+		amountDueLabel: string;
+		partlyPaid: boolean;
+		eftReference: string | null;
+		payByLabel: string | null;
+	};
 
 	let {
 		data,
@@ -39,6 +52,23 @@
 					canPurchase: boolean;
 					canCancelRenewal: boolean;
 				};
+				payment: {
+					renewalMode: 'card' | 'prepaid';
+					creditBalanceCents: number;
+					creditBalanceLabel: string;
+					rails: Array<{ id: Rail; label: string }>;
+					voucherIssuers: Array<{ id: string; label: string }>;
+					bankDetails: {
+						bankName: string;
+						accountName: string;
+						accountNumber: string;
+						branchCode: string;
+						accountType: 'current' | 'savings';
+					} | null;
+					openInvoices: OpenInvoice[];
+					canPayListing: boolean;
+					canPayFeaturing: boolean;
+				};
 			} | null;
 			price: {
 				listing: { amountLabel: string };
@@ -49,6 +79,7 @@
 				lineItemLabel: string;
 				amountLabel: string;
 				statusLabel: string;
+				railLabel: string | null;
 				status: string;
 				issuedAt: string;
 				paidAt: string | null;
@@ -60,33 +91,66 @@
 		};
 	} = $props();
 
-	function noticeMessage(code: string | null): string | null {
-		if (code === 'republish') {
-			return 'Payment received — your profile is republished instantly.';
-		}
-		if (code === 'paid') {
-			return 'Payment received — your listing billing is up to date.';
-		}
-		if (code === 'cancel_renewal') {
-			return 'Renewal cancelled. Your listing stays live until the end of your current paid period.';
-		}
-		if (code === 'featuring_active') {
-			return 'Featuring is active — your placement boost follows the fairness rules.';
-		}
-		if (code === 'featuring_renewal_cancelled') {
-			return 'Featuring renewal cancelled. Your boost stays active until the end of your current featuring period.';
-		}
-		return null;
+	const NOTICES: Record<string, string> = {
+		republish: 'Payment received — your profile is republished instantly.',
+		paid: 'Payment received — your listing billing is up to date.',
+		credited: 'Payment received and added to your account credit. It pays your next bill.',
+		partial: 'We received part of your payment. Pay the rest to complete this month.',
+		pending: 'We are confirming your payment with the bank. This page updates once it is through.',
+		cancel_renewal:
+			'Renewal cancelled. Your listing stays live until the end of your current paid period.',
+		featuring_active: 'Featuring is active — your placement boost follows the fairness rules.',
+		featuring_renewal_cancelled:
+			'Featuring renewal cancelled. Your boost stays active until the end of your current featuring period.',
+		card_removed: 'Card removed. Top up each month with any way to pay.'
+	};
+
+	const ERROR_NOTICES: Record<string, string> = {
+		declined:
+			'That payment did not go through. Nothing was charged — try again or choose another way to pay.'
+	};
+
+	const cardRails = $derived(data.billing?.payment.rails ?? []);
+	const nonCardRails = $derived(cardRails.filter((rail) => rail.id !== 'card'));
+	const listingInvoice = $derived(openInvoiceFor('listing'));
+	const featuringInvoice = $derived(openInvoiceFor('featuring'));
+	const listingOverdue = $derived(
+		data.billing?.state === 'grace' || data.billing?.state === 'unpublished'
+	);
+	const showListingTopUp = $derived(
+		Boolean(
+			data.billing?.payment.canPayListing &&
+			(listingOverdue || data.billing?.payment.renewalMode === 'prepaid')
+		)
+	);
+	const showFeaturingTopUp = $derived(
+		Boolean(
+			data.billing?.payment.canPayFeaturing &&
+			data.billing?.payment.renewalMode === 'prepaid' &&
+			!data.billing?.featuring.cancelAtPeriodEnd
+		)
+	);
+
+	function openInvoiceFor(lineItem: 'listing' | 'featuring'): OpenInvoice | null {
+		return (
+			data.billing?.payment.openInvoices.find((invoice) => invoice.lineItem === lineItem) ?? null
+		);
+	}
+
+	function eftFor(invoice: OpenInvoice | null) {
+		if (!invoice?.eftReference || !invoice.payByLabel) return null;
+		return {
+			reference: invoice.eftReference,
+			amountDueCents: invoice.amountDueCents,
+			payByLabel: invoice.payByLabel
+		};
 	}
 
 	let paymentBusy = $state(false);
-	let payBusy = $state(false);
 	let actionError = $state<string | null>(null);
-	let actionMessage = $state<string | null>(null);
 
 	async function addPaymentMethod() {
 		actionError = null;
-		actionMessage = null;
 		paymentBusy = true;
 		try {
 			const res = await fetch('/api/billing/payment-method', {
@@ -114,31 +178,15 @@
 		}
 	}
 
-	async function payForListing() {
-		actionError = null;
-		actionMessage = null;
-		payBusy = true;
-		const wasUnpublished = data.billing?.state === 'unpublished';
-		try {
-			const res = await fetch('/api/billing/subscription/pay', { method: 'POST' });
-			const body = await res.json();
-			if (!res.ok) {
-				actionError = body?.error?.message ?? 'Could not start listing payment.';
-				return;
-			}
-
-			actionMessage = wasUnpublished
-				? 'Payment received — your profile is republished instantly.'
-				: 'Payment received — your listing billing is up to date.';
-			await goto(`/provider/billing?notice=${wasUnpublished ? 'republish' : 'paid'}`, {
-				refreshAll: true,
-				replace: true
-			});
-		} catch {
-			actionError = 'Could not complete listing payment. Check your connection and try again.';
-		} finally {
-			payBusy = false;
-		}
+	async function settled(
+		progress: { outcome: 'paid' | 'partial' | 'credited' | 'declined' | 'pending' },
+		lineItem: 'listing' | 'featuring'
+	) {
+		const notice = noticeForProgress(progress, {
+			wasUnpublished: data.billing?.state === 'unpublished'
+		});
+		const code = lineItem === 'featuring' && notice === 'paid' ? 'featuring_active' : notice;
+		await goto(`/provider/billing?notice=${code}`, { refreshAll: true, replace: true });
 	}
 </script>
 
@@ -149,8 +197,8 @@
 <main class="page" data-testid="provider-billing-page">
 	<h1 class="headline">Listing billing</h1>
 	<p class="body intro">
-		Add a payment method, see prices before you buy, cancel renewal, and download itemized receipts
-		— all self-serve.
+		Pay by card, EFT, Capitec Pay or voucher, see prices before you buy, cancel renewal, and
+		download itemized receipts — all self-serve.
 	</p>
 
 	{#if !data.billing}
@@ -159,44 +207,63 @@
 			<Button variant="primary" href="/provider/onboarding">Continue setup</Button>
 		</Card>
 	{:else}
-		{#if noticeMessage(data.notice) ?? actionMessage}
+		{#if data.notice && NOTICES[data.notice]}
 			<p class="notice body" role="status" data-testid="billing-action-message">
-				{noticeMessage(data.notice) ?? actionMessage}
+				{NOTICES[data.notice]}
 			</p>
 		{/if}
 		{#if form?.message}
 			<p class="error label" role="alert" data-testid="billing-action-error">{form.message}</p>
 		{:else if actionError}
 			<p class="error label" role="alert" data-testid="billing-action-error">{actionError}</p>
+		{:else if data.notice && ERROR_NOTICES[data.notice]}
+			<p class="error label" role="alert" data-testid="billing-action-error">
+				{ERROR_NOTICES[data.notice]}
+			</p>
+		{/if}
+
+		{#if data.billing.payment.creditBalanceCents > 0}
+			<p class="body credit" data-testid="billing-credit-balance">
+				<span class="payment-on-file__label">
+					Account credit {data.billing.payment.creditBalanceLabel}
+				</span>
+				It pays your next listing or featuring bill automatically.
+			</p>
 		{/if}
 
 		{#if data.billing.dashboard}
 			<ListingBillingStatus billing={data.billing.dashboard} />
 		{/if}
 
-		{#if data.billing.state === 'grace' || data.billing.state === 'unpublished'}
+		{#if showListingTopUp}
 			<section class="section" aria-labelledby="pay-listing-heading">
-				<h2 id="pay-listing-heading" class="title">Pay for listing</h2>
+				<h2 id="pay-listing-heading" class="title">
+					{listingOverdue ? 'Pay for listing' : 'Pay for next month'}
+				</h2>
 				<Card>
 					<p class="body helper">
-						{data.billing.state === 'unpublished'
-							? 'Pay now to republish instantly — no review step. This is billing, not moderation.'
-							: 'Pay now to stay visible in search after your grace period.'}
-					</p>
-					<div class="action-row" data-testid="billing-pay-listing">
-						<Button
-							variant="primary"
-							disabled={payBusy || !data.billing.paymentMethod.onFile}
-							onclick={payForListing}
-						>
-							{payBusy ? 'Processing…' : `Pay ${data.price?.listing.amountLabel ?? ''}/month`}
-						</Button>
-						{#if !data.billing.paymentMethod.onFile}
-							<p class="body helper">
-								<a class="text-link" href="#payment-method-heading">Add a payment method</a> first.
-							</p>
+						{#if data.billing.state === 'unpublished'}
+							Pay now to republish instantly — no review step. This is billing, not moderation.
+						{:else if data.billing.state === 'grace'}
+							Pay now to stay visible in search after your grace period.
+						{:else}
+							Paying early adds a month to the end of your current period — you never lose days.
 						{/if}
-					</div>
+						{#if listingInvoice?.partlyPaid}
+							{listingInvoice.amountDueLabel} is still due on this month.
+						{/if}
+					</p>
+					<TopUpPanel
+						lineItem="listing"
+						rails={data.billing.payment.rails}
+						voucherIssuers={data.billing.payment.voucherIssuers}
+						bankDetails={data.billing.payment.bankDetails}
+						openEftReference={eftFor(listingInvoice)}
+						priceLabel={listingInvoice?.amountDueLabel ?? data.price?.listing.amountLabel ?? ''}
+						submitLabel={`Pay ${listingInvoice?.amountDueLabel ?? data.price?.listing.amountLabel ?? ''}`}
+						testId="billing-pay-listing"
+						onSettled={(progress) => settled(progress, 'listing')}
+					/>
 				</Card>
 			</section>
 		{/if}
@@ -222,8 +289,24 @@
 						>
 							{paymentBusy ? 'Opening secure page…' : 'Update payment method'}
 						</Button>
+						<form
+							method="POST"
+							action="?/removePaymentMethod"
+							use:enhance
+							class="inline-form"
+							data-testid="billing-remove-card"
+						>
+							<Button variant="ghost" type="submit">Remove card</Button>
+						</form>
 					</div>
+					<p class="body helper">
+						Without a saved card nothing renews automatically — you top up each month instead.
+					</p>
 				{:else}
+					<p class="body helper">
+						No card saved, so nothing renews automatically. Save a card for automatic renewals, or
+						top up each month with any way to pay.
+					</p>
 					<div class="action-row" data-testid="billing-add-payment-method">
 						<Button
 							variant="primary"
@@ -251,9 +334,9 @@
 						{#if data.billing.featuring.currentPeriodEndsLabel}
 							Active until {data.billing.featuring.currentPeriodEndsLabel}.
 						{/if}
-						{#if !data.billing.paymentMethod.onFile}<span>
-								Add a payment method to keep featuring after this period. You will not be charged
-								automatically without one.
+						{#if data.billing.payment.renewalMode === 'prepaid'}<span>
+								Top up before then to keep featuring — nothing renews automatically without a saved
+								card.
 							</span>{:else if data.billing.featuring.canCancelRenewal}<span>
 								Renews at {data.price?.featuring.amountLabel ?? 'the listed price'}/month unless
 								cancelled.
@@ -261,25 +344,53 @@
 					</p>
 				{/if}
 				<div class="action-row" data-testid="billing-featuring-actions">
-					{#if data.billing.featuring.canPurchase}
+					{#if data.billing.featuring.canPurchase && data.billing.paymentMethod.onFile && cardRails.some((rail) => rail.id === 'card')}
 						<form method="POST" action="?/purchaseFeaturing" use:enhance class="inline-form">
 							<Button variant="primary" type="submit">
 								Add featuring {data.price?.featuring.amountLabel ?? ''}/month
 							</Button>
 						</form>
+					{:else if data.billing.featuring.canPurchase}
+						<TopUpPanel
+							lineItem="featuring"
+							rails={nonCardRails}
+							voucherIssuers={data.billing.payment.voucherIssuers}
+							bankDetails={data.billing.payment.bankDetails}
+							openEftReference={eftFor(featuringInvoice)}
+							priceLabel={data.price?.featuring.amountLabel ?? ''}
+							submitLabel={`Add featuring ${data.price?.featuring.amountLabel ?? ''}`}
+							testId="billing-buy-featuring"
+							onSettled={(progress) => settled(progress, 'featuring')}
+						/>
 					{:else if !data.billing.featuring.active}
 						<p class="body helper renewal-helper">
-							{#if !data.billing.paymentMethod.onFile}
-								<a class="text-link" href="#payment-method-heading">Add a payment method</a> to turn on
-								featuring.
-							{:else if data.billing.state === 'grace' || data.billing.state === 'unpublished'}
+							{#if data.billing.state === 'grace' || data.billing.state === 'unpublished'}
 								Restore your listing before adding featuring.
+							{:else if data.billing.payment.rails.length === 0}
+								No way to pay is available right now. Try again later.
 							{:else}
 								Featuring is not available for your current billing state.
 							{/if}
 						</p>
 					{/if}
 				</div>
+				{#if showFeaturingTopUp}
+					<div class="featuring-top-up">
+						<TopUpPanel
+							lineItem="featuring"
+							rails={data.billing.payment.rails}
+							voucherIssuers={data.billing.payment.voucherIssuers}
+							bankDetails={data.billing.payment.bankDetails}
+							openEftReference={eftFor(featuringInvoice)}
+							priceLabel={featuringInvoice?.amountDueLabel ??
+								data.price?.featuring.amountLabel ??
+								''}
+							submitLabel={`Pay next featuring month ${featuringInvoice?.amountDueLabel ?? data.price?.featuring.amountLabel ?? ''}`}
+							testId="billing-top-up-featuring"
+							onSettled={(progress) => settled(progress, 'featuring')}
+						/>
+					</div>
+				{/if}
 				{#if data.billing.featuring.canCancelRenewal}
 					<div class="action-row" data-testid="billing-cancel-featuring-renewal">
 						<form method="POST" action="?/cancelFeaturingRenewal" use:enhance class="inline-form">
@@ -364,6 +475,9 @@
 										<p class="history-line label">{invoice.lineItemLabel}</p>
 										<p class="body history-meta">
 											{formatBillingDate(invoice.issuedAt)}
+											{#if invoice.railLabel}
+												· {invoice.railLabel}
+											{/if}
 											{#if invoice.pspInvoiceRef}
 												· Ref {invoice.pspInvoiceRef}
 											{/if}
@@ -455,6 +569,19 @@
 		margin: 0;
 		display: grid;
 		gap: var(--space-xs);
+	}
+
+	.credit {
+		margin: 0;
+		display: grid;
+		gap: var(--space-xs);
+		padding: var(--space-md);
+		border-radius: var(--radius-lg);
+		background: var(--color-availability-surface);
+	}
+
+	.featuring-top-up {
+		margin-top: var(--space-lg);
 	}
 
 	.payment-on-file__label {

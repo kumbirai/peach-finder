@@ -16,10 +16,12 @@ import {
 	handleRepublishAfterBillingLapse
 } from '../../provider-profile';
 import {
+	handleCreditChanged,
 	handleGraceEntered,
 	handleListingLapsed,
 	handlePaymentFailed,
-	handlePaymentSucceeded
+	handlePaymentSucceeded,
+	handleTopUpDueSoon
 } from '../../user-notifications';
 
 async function dispatchRowSubscribers(db: Database, row: UndispatchedOutboxRow): Promise<void> {
@@ -55,6 +57,12 @@ async function dispatchRowSubscribers(db: Database, row: UndispatchedOutboxRow):
 		if (subscriber === 'user-notifications.lapsed-notice' && row.eventName === 'ListingLapsed') {
 			await handleListingLapsed(db, event);
 		}
+		if (subscriber === 'user-notifications.top-up-reminder' && row.eventName === 'TopUpDueSoon') {
+			await handleTopUpDueSoon(db, event);
+		}
+		if (subscriber === 'user-notifications.credit-notice' && row.eventName === 'CreditChanged') {
+			await handleCreditChanged(db, event);
+		}
 		if (subscriber === 'discovery-search.featuring' && row.eventName === 'FeaturingActivated') {
 			await db.transaction(async (tx) => {
 				await handleFeaturingActivated(tx, event, new Date(row.occurredAt));
@@ -79,7 +87,9 @@ export async function dispatchUndispatchedBillingSubscribers(
 		'PaymentFailed',
 		'GraceEntered',
 		'FeaturingActivated',
-		'FeaturingLapsed'
+		'FeaturingLapsed',
+		'TopUpDueSoon',
+		'CreditChanged'
 	] as const;
 
 	for (let round = 0; round < 10; round++) {
@@ -95,7 +105,9 @@ export async function dispatchUndispatchedBillingSubscribers(
 					'discovery-search.featuring',
 					'user-notifications.billing',
 					'user-notifications.dunning',
-					'user-notifications.lapsed-notice'
+					'user-notifications.lapsed-notice',
+					'user-notifications.top-up-reminder',
+					'user-notifications.credit-notice'
 				].includes(subscriber)
 			);
 			if (!relevant) continue;

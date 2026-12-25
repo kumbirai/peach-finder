@@ -1,6 +1,6 @@
 ---
 title: DDD — US-VIEW-01 — Everything I need to decide, on one screen
-updated: 2026-09-04
+updated: 2026-12-23
 ---
 
 # US-VIEW-01 — Everything I need to decide, on one screen
@@ -15,13 +15,15 @@ As a seeker, I want the full profile — photos, intro, services with prices, ta
 ## 2. Acceptance criteria
 
 - Profile renders the complete FR-PROF-01 field set; gallery supports 1–12 photos with the primary first.
+- Tapping or clicking the hero photo opens a full-screen photo viewer with previous/next controls, a position label, arrow-key and swipe stepping, and Escape/Close to dismiss; focus returns to the photo that opened it (FR-PROF-14).
 - Trust badges sit directly under the provider name; rating average + count near the top — trust signals are above the fold at 360 px (FR-PROF-10).
 - Services are listed with name, optional description, duration, and price.
+- At desktop widths the hero is a portrait photo (4:5) beside the profile content, not a wide crop that cuts off the face; the desktop contact card is titled "Contact {name}", stays in view while reading (sticky), and does not repeat facts already shown in the header.
 - Profile is viewable without an account, loads ≤ 2.5 s on subsequent navigations, and renders server-side with correct link-preview metadata.
 
 ## 3. Traces
 
-FR-PROF-01, FR-PROF-10, FR-ACC-01, FR-UX-02, FR-UX-08.
+FR-PROF-01, FR-PROF-10, FR-PROF-14, FR-ACC-01, FR-UX-02, FR-UX-08.
 
 ## 4. Build blueprint
 
@@ -66,3 +68,7 @@ This delivery's driving mission is a top-10-app bar on visual look, premium feel
 - `npm run test` — 159/159 unit tests passed.
 - `npm run test:integration -- provider-profile-view` — 1/1 passed (TC-VIEW-01a API field set).
 - `npm run test:e2e -- search-to-contact.e2e.ts` — 7/7 passed (TC-VIEW-01a/b/c, axe clean).
+
+### Pre-release UX audit remediation (2026-12-23)
+
+Source: pre-release UX/UI audit findings #8, #13 and #22. `PublicProfileView.svelte` renders the hero as a 4:5 portrait column beside the content at desktop widths, titles the desktop card "Contact {name}" (sticky, `top: 96px`), and opens a `<dialog>` photo viewer from the hero (arrow keys, swipe, Close/Escape, focus returned to the trigger). Covered by `testing/playwright/application-improvements.e2e.ts` ("desktop provider profile keeps contact actions available while reading", "…the photo opens a keyboard accessible viewer").

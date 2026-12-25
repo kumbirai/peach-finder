@@ -1,6 +1,6 @@
 ---
 title: DDD — US-ADMIN-03 — Work the reports queue to human resolution
-updated: 2026-09-04
+updated: 2026-12-23
 ---
 
 # US-ADMIN-03 — Work the reports queue to human resolution
@@ -15,11 +15,13 @@ As an admin, I want each report with reporter, reported party, reason, the conte
 ## 2. Acceptance criteria
 
 - Every report reaches a recorded human resolution; nothing auto-resolves or auto-expires.
+- Open reports against one party form one case. Each collapsed case row shows severity, open-report count, reasons, the reporter's name, and a one-line report excerpt. The queue sorts oldest-first (default), newest-first, or by highest severity, filters by reason, and states the page's overdue count once in the header. Severity orders the queue only and never resolves or acts on anything (FR-ADM-03).
+- Given I select up to 25 cases and enter one dismissal note, when I review and then confirm the dismissal, then every open report in those cases is dismissed individually — each with the note, its own audit entry, and its reporter notified — and the result counts the reports dismissed. Reports already resolved are skipped and never counted. There is no bulk act (FR-ADM-03a).
 - Message-content access exists *only* through a filed report's thread — the console has no general message-browsing capability.
 
 ## 3. Traces
 
-FR-ADM-03, FR-ADM-04, FR-MSG-09.
+FR-ADM-03, FR-ADM-03a, FR-ADM-04, FR-MSG-09.
 
 ## 4. Build blueprint
 
@@ -55,3 +57,7 @@ This delivery's driving mission is a top-10-app bar on visual look, premium feel
 **Deviation:** Full moderation-action picker (remove photo/review, suspend, reinstate, revoke badge) is deferred to US-ADMIN-04; the reports queue "Take action" path supports `unpublish` only, which satisfies the E2E spec-design act example and links `moderation_action.report_id`.
 
 **Follow-ups:** Wire remaining moderation commands and the moderation action panel (US-ADMIN-04); add `provider-profile.moderation-effect` worker subscriber if event-only unpublish is preferred over the synchronous facade call inside `actOnReport`.
+
+### Pre-release UX audit remediation (2026-12-23)
+
+Source: audit finding #25. Cases come from `reportCaseKey` (thread reports split by reporter; review vs reply split by author; otherwise one case per target) and are scored by `reportCaseSeverity` (`trust-and-safety/domain/report-case-severity.ts`). The `/admin/reports` form action `bulkDismiss` accepts 1–25 `reportId`s plus a 1–2000-character note, expands each to its open case via `findOpenReportCaseByMember`, and calls `dismissReport` once per member report (audit `report.dismiss` + `ReportResolved` each); `not_found` results are skipped. Covered by `admin-reports-queue.e2e.ts` ("bulk dismiss closes every open report in the selected case, once").

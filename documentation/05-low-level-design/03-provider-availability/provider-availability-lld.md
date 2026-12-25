@@ -290,6 +290,14 @@ Availability set/clear is **not** in the SR-SEC-10 enumerated buckets (security-
 
 Applied to both `POST` and `DELETE /api/availability/status`. Exceeding it returns `429 RATE_LIMITED` per api-conventions §6. *(This is the only append this module makes to §5.2; existing rows untouched.)*
 
+
+### 7.3 Dashboard toggle (delivery surface)
+
+The provider dashboard's one-tap control is a **submit button** posting the `?/toggleAvailability` form action, which calls the same set/clear commands as §7. The action is never an `aria-checked` switch.
+
+- **No double toggle.** While the request is in flight, every toggle control is `disabled` and the label reads "Updating…", so a touch-plus-click or a repeated tap cannot send a second, opposite transition.
+- **No stale expiry.** The "until HH:MM" expiry time is shown only for server-confirmed live state. It is hidden while an optimistic override is pending, so a cached `expires_at` from an earlier window is never displayed as current.
+- **Traceability.** The action logs `availability toggle requested` (with `previousState`), then `availability toggle completed` (with the new `state`) or `availability toggle failed` / `profile unavailable` (warn), all carrying the request `correlationId`. The log never includes the provider's identity or location.
 ---
 
 ## 8. Domain events published

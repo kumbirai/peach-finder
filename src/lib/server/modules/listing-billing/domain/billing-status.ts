@@ -1,4 +1,5 @@
 import { formatBillingDate } from '../../../../format-datetime';
+import type { RenewalMode } from './payment-rails';
 import type { BillingContinuity } from './trial-eligibility';
 import { formatRand } from '../../../../format-rand';
 
@@ -31,6 +32,7 @@ export function buildProviderBillingStatusView(input: {
 	gracePeriodDays: number;
 	listingPriceCents: number;
 	billingContinuity: BillingContinuity;
+	renewalMode: RenewalMode;
 }): ProviderBillingStatusView | null {
 	const listingPriceLabel = formatListingPrice(input.listingPriceCents);
 	const graceDays = input.gracePeriodDays;
@@ -51,7 +53,7 @@ export function buildProviderBillingStatusView(input: {
 			headline: 'Free listing period',
 			endDateLabel,
 			endDatePrefix: 'Free period ends',
-			whatHappensNext: `When your free period ends on ${endDateLabel}, you enter a ${graceDays}-day grace period to add billing (${listingPriceLabel}/month) before your profile is hidden from search. Your photos, services, and reviews stay saved — you can republish any time after paying.${continuityNote}`,
+			whatHappensNext: `When your free period ends on ${endDateLabel}, you enter a ${graceDays}-day grace period to pay for your listing (${listingPriceLabel}/month, by card, EFT or voucher) before your profile is hidden from search. Your photos, services, and reviews stay saved — you can republish any time after paying.${continuityNote}`,
 			listingPriceLabel,
 			gracePeriodDays: graceDays,
 			billingContinuity: input.billingContinuity
@@ -68,12 +70,20 @@ export function buildProviderBillingStatusView(input: {
 			graceEndsAt: input.graceEndsAt,
 			headline: input.cancelAtPeriodEnd
 				? 'Listing stays live until period end'
-				: 'Paid listing renewal',
+				: input.renewalMode === 'card'
+					? 'Paid listing renewal'
+					: 'Paid listing',
 			endDateLabel,
-			endDatePrefix: input.cancelAtPeriodEnd ? 'Listing stays live until' : 'Current period ends',
+			endDatePrefix: input.cancelAtPeriodEnd
+				? 'Listing stays live until'
+				: input.renewalMode === 'card'
+					? 'Current period ends'
+					: 'Paid until',
 			whatHappensNext: input.cancelAtPeriodEnd
 				? `Renewal is cancelled. Your listing stays visible in search until ${endDateLabel}, then enters a ${graceDays}-day grace period before being hidden. Your photos, services, and reviews stay saved.`
-				: `Your listing renews at ${listingPriceLabel}/month on ${endDateLabel} unless you cancel renewal.`,
+				: input.renewalMode === 'card'
+					? `Your listing renews at ${listingPriceLabel}/month on ${endDateLabel} unless you cancel renewal.`
+					: `Your listing is paid until ${endDateLabel}. Top up another month (${listingPriceLabel}) before then — we'll remind you. Without a top-up it enters a ${graceDays}-day grace period and stays visible in search.`,
 			listingPriceLabel,
 			gracePeriodDays: graceDays,
 			billingContinuity: input.billingContinuity
@@ -98,7 +108,7 @@ export function buildProviderBillingStatusView(input: {
 			headline: 'Grace period billing',
 			endDateLabel,
 			endDatePrefix: 'Grace period ends',
-			whatHappensNext: `${resumedLeadIn}Add billing (${listingPriceLabel}/month) by ${endDateLabel} to keep your profile visible in search. Your photos, services, and reviews stay saved.`,
+			whatHappensNext: `${resumedLeadIn}Pay ${listingPriceLabel} for a month by ${endDateLabel} to keep your profile visible in search. Your photos, services, and reviews stay saved.`,
 			listingPriceLabel,
 			gracePeriodDays: graceDays,
 			billingContinuity: input.billingContinuity

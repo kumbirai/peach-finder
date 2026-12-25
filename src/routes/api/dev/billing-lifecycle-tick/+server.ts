@@ -5,7 +5,7 @@ import { getDb } from '$lib/server/db';
 import { publicAppOrigin } from '$lib/server/env';
 import { runBillingLifecycleTick } from '$lib/server/modules/listing-billing/infra/daily-lifecycle-job';
 import { dispatchUndispatchedBillingSubscribers } from '$lib/server/modules/listing-billing/infra/dev-dispatch';
-import { createPaymentGateway } from '$lib/server/modules/listing-billing';
+import { createPaymentAdapters } from '$lib/server/modules/listing-billing';
 
 export const _requiredRole: Role = 'anonymous';
 
@@ -26,8 +26,12 @@ export const POST: RequestHandler = async ({ request }) => {
 	const now = body.data.now ? new Date(body.data.now) : new Date();
 	const db = getDb();
 	const correlationId = crypto.randomUUID();
-	const gateway = createPaymentGateway(publicAppOrigin());
-	const tick = await runBillingLifecycleTick(db, now, correlationId, gateway);
+	const tick = await runBillingLifecycleTick(
+		db,
+		now,
+		correlationId,
+		createPaymentAdapters(publicAppOrigin())
+	);
 	await dispatchUndispatchedBillingSubscribers(db);
 
 	return json({ data: { now: now.toISOString(), ...tick } });

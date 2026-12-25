@@ -99,6 +99,8 @@ updated: 2026-09-04
 | TC-VIEW-01a | Full field set renders | Open a fully-populated profile | Photos, intro, services+prices, tags, languages, reviews, response time, online status, contact actions all present |
 | TC-VIEW-01b | Trust signals above the fold at 360px | Load profile at 360px viewport | Badges + rating/count are visible without scrolling |
 | TC-VIEW-01c | Anonymous access and SSR | Anonymous session, cold load | Profile viewable with no account; server-rendered HTML contains meaningful content (not just a client-hydration shell) with correct link-preview metadata |
+| TC-VIEW-01d | Photo viewer is keyboard- and touch-operable | On a profile with 3 photos, activate the hero photo by click and by keyboard; press →, ←, swipe left; press Escape | A modal viewer opens showing "Photo 1 of 3"; arrows/swipe step and wrap; Escape or Close dismisses and focus returns to the hero photo; with one photo, no previous/next controls render (`application-improvements.e2e.ts`) |
+| TC-VIEW-01e | Desktop hero keeps the face; contact stays in reach | Open a profile at 1366px and scroll the content | Hero is a 4:5 portrait column beside the content; the "Contact {name}" card stays visible while scrolling |
 
 **Traces:** FR-PROF-01, FR-PROF-10, FR-ACC-01, FR-UX-02, FR-UX-08.
 
@@ -106,7 +108,7 @@ updated: 2026-09-04
 
 | TC ID | Scenario | Steps | Expected result |
 |---|---|---|---|
-| TC-VIEW-02a | Presence shows coarse buckets only | Provider inactive for 2 days; inspect the profile's rendered presence and raw API response | UI/API show one of "today"/"this week"/"a while ago" — never an exact timestamp anywhere in the response |
+| TC-VIEW-02a | Presence shows coarse buckets only | Provider inactive for 2 days; inspect the profile's rendered presence and raw API response | API carries one of "today"/"this week"/"a while ago" — never an exact timestamp anywhere in the response; the UI renders "Active today", "Active this week", or no label for "a while ago" |
 | TC-VIEW-02b | Response-time buckets, or no claim | Provider with <5 replies of history | No response-time claim rendered (not a fabricated bucket) |
 
 **Traces:** FR-PROF-06, FR-MSG-08, SR-APP-06.

@@ -5,7 +5,7 @@ export type UseCaseError =
 	| { kind: 'forbidden'; reason: string }
 	| { kind: 'conflict'; reason: string }
 	| { kind: 'validation_failed'; issues: ValidationIssue[] }
-	| { kind: 'rate_limited'; retryAfterSeconds: number }
+	| { kind: 'rate_limited'; retryAfterSeconds: number; reason?: string }
 	| { kind: 'unavailable'; dependency: string }
 	| { kind: 'precondition_failed'; reason: string };
 

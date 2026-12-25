@@ -213,7 +213,12 @@ describe('US-NOTIF-01 baseline event set integration', () => {
 				db,
 				event(
 					'PaymentFailed',
-					{ subscriptionId, invoiceId: newId(), amount: 29900 },
+					{
+						subscriptionId,
+						invoiceId: newId(),
+						amount: { cents: 29900, currency: 'ZAR' as const },
+						lineItem: 'listing' as const
+					},
 					'corr-pay-fail'
 				)
 			);

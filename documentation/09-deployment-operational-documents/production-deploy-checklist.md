@@ -12,6 +12,7 @@ Canonical production origin: **`https://peach-finder.com`** (`PUBLIC_APP_ORIGIN`
 - [ ] Valid TLS certificates cover `peach-finder.com` and `www.peach-finder.com` if both are served.
 - [ ] HTTP → HTTPS redirect is enforced at the edge or reverse proxy.
 - [ ] WebSocket upgrades reach the Node `web` process (same host as HTML).
+- [ ] Cloudflare WAF custom rule (defence in depth; the app also enforces it): block requests where `http.request.uri.path eq "/api/billing/webhooks/paystack"` and `not ip.src in {52.31.139.75 52.49.173.169 52.214.14.220}`. Keep the list in step with `PAYSTACK_WEBHOOK_ALLOWED_IPS` if that is set.
 
 ---
 
@@ -75,7 +76,10 @@ Not enforced by `assertProductionConfig` today, but the app expects S3-compatibl
 
 | Variable | Notes |
 | -------- | ----- |
-| `PAYSTACK_SECRET_KEY` | Live Paystack secret for featuring purchases. Omit only if billing is not enabled in production. |
+| `PAYSTACK_WEBHOOK_SECRET` | The `whsec_` webhook signing secret from Paystack Developers → API configuration. Required whenever `PAYSTACK_SECRET_KEY` is set (startup fails without it); every webhook is verified with it (`Paystack-Signature`). |
+| `PAYSTACK_WEBHOOK_ALLOWED_IPS` | Optional. Comma-separated Paystack webhook source addresses; replaces the built-in list (`52.31.139.75`, `52.49.173.169`, `52.214.14.220`) if Paystack publishes new ones. Production only. |
+| `BANK_FEED_SECRET` | Optional, ≥ 32 characters. Turns on `POST /api/billing/bank-feed` for an automated bank connector (see §11). Unset = endpoint returns 404. |
+| `PAYSTACK_SECRET_KEY` | Live Paystack secret for card and instant-EFT/Capitec Pay payments. Without it a production build offers neither rail (it never falls back to the test fake); providers can still pay by bank transfer once EFT bank details are configured. |
 | `BODY_SIZE_LIMIT` | Default `11M` in `server.js` if unset (10 MiB photo + multipart headroom). |
 
 ### 3.5 Optional worker health pings
@@ -92,6 +96,7 @@ Configure ping URLs if you use an external cron monitor (see privacy/messaging p
 
 - [ ] Postgres reachable from web and worker with `DATABASE_URL`.
 - [ ] Run migrations on the release revision: `npm run db:migrate` with `DATABASE_URL_MIGRATE` set.
+- [ ] After migration 0017 (payment rails), set the EFT bank details and choose `listing-billing.enabled_rails` in Admin → Platform config; in Paystack Developers → API configuration set the webhook URL to `https://peach-finder.com/api/billing/webhooks/paystack` and copy the webhook signing secret into `PAYSTACK_WEBHOOK_SECRET`. Vouchers and open banking stay unavailable in production until real adapters ship (billing LLD §12 Q12).
 - [ ] Confirm platform configuration seed/migrate strategy for production (no destructive reseed in prod unless runbook says so).
 
 ---
@@ -168,6 +173,29 @@ For automated regression against a staging stack, use Playwright with non-produc
 - [ ] Record release git revision and migration version in your change log.
 
 ---
+
+## 11. Connecting an automated bank feed (optional)
+
+Purpose: let a bank connector push incoming credits into Admin → Payments, so admins stop importing CSVs. Admins still confirm every match.
+
+1. Generate a secret and set it on the web process: `openssl rand -hex 32`, then `BANK_FEED_SECRET=<that value>`. Restart web. `POST /api/billing/bank-feed` now answers 401 instead of 404 to an unsigned request.
+2. Configure the connector to `POST https://peach-finder.com/api/billing/bank-feed` with `Content-Type: application/json` and body `{"lines":[{"transactionId":"<bank's unique id>","postedOn":"YYYY-MM-DD","amountCents":<integer>,"description":"<narrative as the bank shows it>"}]}` — at most 500 lines per request; debits may be included and are skipped.
+3. Sign every request: header `Bank-Feed-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>" with the secret>`. The clock must be within 5 minutes of the server's.
+4. Check with a single test line (the payment then appears under Admin → Payments → Needs a decision):
+
+```bash
+BODY='{"lines":[{"transactionId":"FEED-TEST-1","postedOn":"2026-12-23","amountCents":100,"description":"FEED TEST"}]}'
+T=$(date +%s)
+SIG=$(printf '%s.%s' "$T" "$BODY" | openssl dgst -sha256 -hmac "$BANK_FEED_SECRET" -hex | sed 's/^.* //')
+curl -sS https://peach-finder.com/api/billing/bank-feed \
+  -H 'content-type: application/json' \
+  -H "bank-feed-signature: t=$T,v1=$SIG" \
+  --data "$BODY"
+```
+
+Expected: `{"data":{"imported":1,"duplicates":0,"suggested":0,"unmatched":1,"skippedDebits":0}}`. Sending it again returns `"duplicates":1`. Dismiss the test line in Admin → Payments with the reason "feed test".
+
+Troubleshooting: `404` — `BANK_FEED_SECRET` is unset or shorter than 32 characters; `401` — wrong secret, body changed after signing, or clock skew over 5 minutes; `422` — a line breaks the body rules (the response lists which field).
 
 ## Quick reference: `PRODUCTION_REQUIRED_ENV`
 

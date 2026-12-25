@@ -1,7 +1,8 @@
 import { formatRand } from '../../../../format-rand';
+import { RAIL_LABELS, type SettlementRail } from './payment-rails';
 
 export type InvoiceLineItem = 'listing' | 'featuring';
-export type InvoiceStatus = 'pending' | 'paid' | 'failed' | 'refunded';
+export type InvoiceStatus = 'pending' | 'paid' | 'failed' | 'refunded' | 'void';
 
 export type ProviderInvoiceView = {
 	id: string;
@@ -12,6 +13,7 @@ export type ProviderInvoiceView = {
 	currency: 'ZAR';
 	status: InvoiceStatus;
 	statusLabel: string;
+	railLabel: string | null;
 	issuedAt: string;
 	paidAt: string | null;
 	pspInvoiceRef: string | null;
@@ -26,7 +28,8 @@ const STATUS_LABELS: Record<InvoiceStatus, string> = {
 	pending: 'Pending',
 	paid: 'Paid',
 	failed: 'Failed',
-	refunded: 'Refunded'
+	refunded: 'Refunded',
+	void: 'Expired'
 };
 
 export function formatInvoiceAmount(cents: number): string {
@@ -39,6 +42,7 @@ export function toProviderInvoiceView(input: {
 	amountCents: number;
 	currency: 'ZAR';
 	status: InvoiceStatus;
+	rail: SettlementRail | null;
 	issuedAt: string;
 	paidAt: string | null;
 	pspInvoiceRef: string | null;
@@ -52,6 +56,7 @@ export function toProviderInvoiceView(input: {
 		currency: input.currency,
 		status: input.status,
 		statusLabel: STATUS_LABELS[input.status],
+		railLabel: input.rail ? RAIL_LABELS[input.rail] : null,
 		issuedAt: input.issuedAt,
 		paidAt: input.paidAt,
 		pspInvoiceRef: input.pspInvoiceRef

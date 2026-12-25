@@ -24,7 +24,7 @@ import {
 	startTrialOnPublish,
 	handlePhoneVerifiedForTrialEligibility,
 	runBillingLifecycleTick,
-	createPaymentGateway
+	createPaymentAdapters
 } from '../lib/server/modules/listing-billing';
 import { handleReviewsModeration } from '../lib/server/modules/provider-reviews';
 import {
@@ -72,6 +72,8 @@ import {
 	handlePaymentSucceeded,
 	handlePaymentFailed,
 	handleGraceEntered,
+	handleTopUpDueSoon,
+	handleCreditChanged,
 	handleListingLapsed,
 	dispatchTrialEndingReminders
 } from '../lib/server/modules/user-notifications';
@@ -80,12 +82,13 @@ import { pingHealthcheck } from '../lib/server/shared/healthcheck';
 import { dispatchUndispatched, type OutboxJob } from './dispatch';
 import {
 	OUTBOX_SUBSCRIBER_BATCH_SIZE,
+	OUTBOX_SUBSCRIBER_MAX_ATTEMPTS as MAX_ATTEMPTS,
+	OUTBOX_SUBSCRIBER_SEND_OPTIONS,
 	runSubscriberBatch,
 	type SubscriberJob
 } from './subscriber-batch';
 
 const QUEUE = 'outbox-subscriber';
-const MAX_ATTEMPTS = 5;
 
 async function handleJob(job: SubscriberJob): Promise<void> {
 	const { event, subscriber } = job.data;
@@ -320,6 +323,12 @@ async function handleJob(job: SubscriberJob): Promise<void> {
 		if (subscriber === 'user-notifications.dunning' && event.eventName === 'GraceEntered') {
 			await handleGraceEntered(db, event as never);
 		}
+		if (subscriber === 'user-notifications.top-up-reminder' && event.eventName === 'TopUpDueSoon') {
+			await handleTopUpDueSoon(db, event as never);
+		}
+		if (subscriber === 'user-notifications.credit-notice' && event.eventName === 'CreditChanged') {
+			await handleCreditChanged(db, event as never);
+		}
 		if (subscriber === 'user-notifications.lapsed-notice' && event.eventName === 'ListingLapsed') {
 			await handleListingLapsed(db, event as never);
 		}
@@ -430,7 +439,7 @@ setInterval(() => {
 	void (async () => {
 		const db = getDb();
 		await dispatchUndispatched(db, async (payload) => {
-			await boss.send(QUEUE, payload, { retryLimit: MAX_ATTEMPTS - 1 });
+			await boss.send(QUEUE, payload, OUTBOX_SUBSCRIBER_SEND_OPTIONS);
 		});
 		await cleanupRateLimitBuckets(db, new Date());
 		await anonymizePendingUsers(db, new Date());
@@ -454,8 +463,12 @@ setInterval(() => {
 		if (nowMs - lastBillingLifecycleTickAt >= BILLING_LIFECYCLE_TICK_MS) {
 			lastBillingLifecycleTickAt = nowMs;
 			const now = new Date();
-			const gateway = createPaymentGateway(publicAppOrigin());
-			await runBillingLifecycleTick(db, now, `billing-lifecycle-${now.toISOString()}`, gateway);
+			await runBillingLifecycleTick(
+				db,
+				now,
+				`billing-lifecycle-${now.toISOString()}`,
+				createPaymentAdapters(publicAppOrigin())
+			);
 		}
 
 		if (nowMs - lastProjectionReconcileAt >= PROJECTION_RECONCILE_MS) {

@@ -50,9 +50,11 @@ Payload columns list field names only (types are the corresponding branded ID / 
 | `TrialStarted` | 1 | `listing-billing` | Free period begins (on first publish) | `providerProfileId`, `subscriptionId`, `trialEndsAt` | `user-notifications` (trial-ending reminder scheduling, driven by SR-APP-10 job reading state, not this event directly) | natural key |
 | `SubscriptionActivated` | 1 | `listing-billing` | First paid period starts | `subscriptionId`, `providerProfileId` | `provider-profile` (n/a — listing already live), `discovery-search` (n/a, already listed) | natural key |
 | `FeaturingActivated` | 1 | `listing-billing` | Featuring add-on purchased / first featured period starts (FR-MONET-05) | `subscriptionId`, `providerProfileId` | `discovery-search` (projection `is_featured=true`, `featured_since`) | natural key (upsert) |
-| `FeaturingLapsed` | 1 | `listing-billing` | Featuring cancelled, lapses on non-payment, or force-lapsed when parent listing leaves paid/free state (FR-MONET-05) | `subscriptionId`, `providerProfileId`, `reason: 'cancelled' \| 'payment_failed' \| 'listing_lapsed'` | `discovery-search` (projection `is_featured=false`) | natural key (upsert) |
-| `PaymentSucceeded` / `PaymentFailed` | 1 | `listing-billing` | PSP webhook processed | `subscriptionId`, `invoiceId`, `amount` | `user-notifications` (billing event emails), `provider-profile` (`PaymentSucceeded` only — T7 republish after billing lapse) | processed-ledger (`listing_billing.processed_webhooks`, keyed by PSP event ID — see billing LLD) |
-| `GraceEntered` | 1 | `listing-billing` | Payment fails / trial ends unpaid | `subscriptionId`, `graceEndsAt` | `user-notifications` (dunning schedule) | natural key |
+| `FeaturingLapsed` | 1 | `listing-billing` | Featuring cancelled, lapses on non-payment, or force-lapsed when parent listing leaves paid/free state (FR-MONET-05) | `subscriptionId`, `providerProfileId`, `reason: 'cancelled' \| 'payment_failed' \| 'not_renewed' \| 'listing_lapsed'` | `discovery-search` (projection `is_featured=false`) | natural key (upsert) |
+| `PaymentSucceeded` / `PaymentFailed` | 1 | `listing-billing` | Payment recorded on any rail (card/Paystack EFT/open-banking webhook, voucher redemption, applied EFT statement line, credit) | `subscriptionId`, `invoiceId`, `amount` (Money), `lineItem`, `rail` (`PaymentSucceeded` only) | `user-notifications` (billing event emails), `provider-profile` (`PaymentSucceeded` only — T7 republish after billing lapse) | processed-ledger (`listing_billing.processed_payment_events`, keyed by `(rail, external id)` — see billing LLD §6/§13) |
+| `GraceEntered` | 1 | `listing-billing` | Payment fails / trial ends unpaid / prepaid period ends without top-up / billing holiday ends (re-armed) | `subscriptionId`, `graceEndsAt`, `reason: 'payment_failed' \| 'trial_ended' \| 'top_up_due' \| 'renewal_cancelled' \| 'holiday_ended'` | `user-notifications` (dunning schedule; copy by reason — "top up" vs "card failed") | natural key (`subscriptionId`, `graceEndsAt`) |
+| `TopUpDueSoon` | 1 | `listing-billing` | Prepaid period ends within `top_up_reminder_days` and credit doesn't cover it (FR-MONET-10) | `subscriptionId`, `providerProfileId`, `lineItem`, `dueAt` | `user-notifications` (top-up reminder, category `billing_top_up_due`, email + in-app, not opt-out-able) | ledger `listing_billing.top_up_reminder` (`subscriptionId`, `lineItem`, `dueAt`) |
+| `CreditChanged` | 1 | `listing-billing` | Account credit received or applied (FR-MONET-11) | `subscriptionId`, `balance` (Money), `change` (Money), `reason` | `user-notifications` (notice when credit is received — `overpayment`, `unapplied_payment`, `refunded_to_credit`) | natural key (credit entry id) |
 | `ListingLapsed` | 1 | `listing-billing` | Grace expires unpaid | `subscriptionId`, `providerProfileId` | `provider-profile` (auto-unpublish), `discovery-search` (projection removal), `user-notifications` (unpublished-for-non-payment notice, FR-NOTIF-01 — subscriber added by `11-user-notifications` LLD) | natural key |
 | `MediaProcessed` | 1 | `media-processing` | Upload pipeline completes | `photoId`, `ownerId`, `variantUrls` | `provider-profile` (attach to profile), `discovery-search` (projection refresh if profile photo) | natural key |
 | `MediaRemoved` | 1 | `media-processing` | Deletion (owner or admin) | `photoId` | `provider-profile`, `discovery-search` | natural key |
@@ -83,6 +85,10 @@ SR-APP-10 jobs are not domain events themselves but each drives one or more of t
 | `platform-configuration.area_change` | `area` | `platform-configuration` | N |
 | `platform-configuration.lexicon_change` | `lexicon_entry` | `platform-configuration` | N |
 | `listing-billing.state_transition` | `subscription` | `listing-billing` | N (system-driven; reason is the transition name itself) |
+| `listing-billing.eft_applied` | `invoice` | `listing-billing` (admin) | Y |
+| `listing-billing.eft_dismissed` | `eft_statement_line` | `listing-billing` (admin) | Y |
+| `listing-billing.refund_recorded` | `invoice` | `listing-billing` (admin) | Y |
+| `listing-billing.partial_payment` | `invoice` | `listing-billing` | N |
 | `admin.export_user_data` | `user` | `platform-configuration` | N |
 | `session.revoke_others` | `user` | `identity-and-access` | N |
 | `media-processing.identity_doc_presign` | `photo` | `media-processing` | N (access log; admin actor + timestamp + target always recorded) |
@@ -119,6 +125,10 @@ Module-specific codes (full list; each module LLD's API section references these
 | `PAYMENT_METHOD_REQUIRED` | listing-billing | Purchase attempted with no card on file |
 | `PSP_UNAVAILABLE` | listing-billing | `unavailable` — PSP outage |
 | `WEBHOOK_SIGNATURE_INVALID` | listing-billing | Rejected before any processing (401, not part of `UseCaseError`, handled at route boundary) |
+| `RAIL_DISABLED` | listing-billing | Top-up on a payment rail switched off in config |
+| `VOUCHER_REJECTED` | listing-billing | Issuer rejected the PIN (invalid/used/expired — deliberately not distinguished) |
+| `VOUCHER_ATTEMPTS_EXCEEDED` | listing-billing | `rate_limited` — too many failed voucher PINs |
+| `EFT_LINE_ALREADY_APPLIED` | listing-billing | `conflict` — statement line already applied |
 | `IMAGE_UNDECODABLE` | media-processing | Failed content-sniff decode |
 | `IMAGE_TOO_LARGE` | media-processing | > 10 MB |
 | `PHOTO_LIMIT_REACHED` | media-processing | > 12 photos |

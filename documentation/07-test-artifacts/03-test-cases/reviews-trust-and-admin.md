@@ -1,6 +1,6 @@
 ---
 title: Peach Finder — Test Cases — Reviews, Trust & Admin
-updated: 2026-09-04
+updated: 2026-12-23
 ---
 
 # Test Cases — Reviews, Safety, Verification & Admin (REV, SAFE, VERIF, ADMIN)
@@ -157,6 +157,10 @@ updated: 2026-09-04
 | TC-ADMIN-03a | Report shows full context | Open a message-thread report | Reporter, reported party, reason, the reported thread's content, reported party's prior history all shown |
 | TC-ADMIN-03b | Every report reaches recorded resolution | Leave a report open across a long simulated period | Report never auto-resolves or auto-expires; remains open until an explicit admin decision |
 | TC-ADMIN-03c | No general message-browsing capability | Attempt to browse any thread not attached to a filed report from the console | No such capability exists |
+| TC-ADMIN-03d | Open reports group into cases with a scannable row | File two reports against one profile and one report on a two-person thread from each participant; open `/admin/reports` | The profile reports form one case (open count 2); the thread forms two cases, split by reporter. Each collapsed row shows severity (rounded), open count, reasons, reporter name and a ≤100-character excerpt; the header shows the open-report total and the page's overdue count once |
+| TC-ADMIN-03e | Severity orders the queue and nothing else | Seed a single old `other` report and a newer case with several `safety_concern` reports; sort by "Highest severity", then by oldest | Severity sort lists the serious multi-report case first; oldest-first lists the old note first; no report changes status, visibility or notification state under either order |
+| TC-ADMIN-03f | Bulk dismiss resolves each report once, by a human | Select two cases (one holding two open reports), enter a note, choose "Review dismissal", then "Confirm dismissal" | Nothing changes before Confirm. After it, all three reports are `dismissed` with the note; three `report.dismiss` audit rows and three `ReportResolved(dismissed)` events exist; each reporter is notified once; the message reads "Dismissed 3 reports."; the reported profile is unchanged (no bulk act exists) |
+| TC-ADMIN-03g | Bulk dismiss refuses bad input and stale selections | Submit with no case, with 26 cases, with an empty note, and with a case resolved in another tab | Empty/oversized selection and empty note return 422 with no state change; the already-resolved case is skipped and never counted ("Selected reports are no longer open." when nothing remained) |
 
 **Traces:** FR-ADM-03, FR-ADM-04, FR-MSG-09.
 
@@ -168,6 +172,7 @@ updated: 2026-09-04
 | TC-ADMIN-04b | Affected party notified, audit-logged same transaction | Unpublish a profile | Provider notified with reason; audit entry committed atomically with the state change (SR-APP-12) |
 | TC-ADMIN-04c | Admin unpublish is not a republish gate | Admin unpublishes a provider | Provider can self-edit and self-republish with no admin action required |
 | TC-ADMIN-04d | These are the only takedown mechanisms | Audit the codebase/API surface for any other content-removal path | None exists outside this action set |
+| TC-ADMIN-04e | Target is resolved before an action can be recorded | Open the moderation panel; type part of a provider's name, then an email, then a full profile ID; try Record action before and after selecting a result and entering a reason | Search returns matching accounts for name/email/exact ID (≥2 characters); a target preview appears on selection; **Record action** is disabled until both a resolved target and a reason exist, and the confirmation step still follows |
 
 **Traces:** FR-ADM-05, FR-TRUST-05, FR-ADM-08, SR-DATA-05.
 
@@ -205,6 +210,25 @@ updated: 2026-09-04
 | TC-ADMIN-08a | Ops dashboard reflects real queue state | Seed a known identity-queue depth/age and reports-queue depth/age | Dashboard numbers match the seeded state exactly |
 
 **Traces:** FR-ADM-09, SR-OBS-07.
+
+## US-ADMIN-09 (M) — Every bank transfer lands exactly once
+
+| TC ID | Scenario | Steps | Expected result |
+|---|---|---|---|
+| TC-ADMIN-09a | Re-import is deduplicated | Import the same CSV twice | Second import reports all lines skipped; no duplicate `eft_statement_line` rows |
+| TC-ADMIN-09b | Exact match suggested, applied once | Import a line with a valid reference and exact amount; apply it; apply it again | First apply pays the invoice (`rail = manual_eft`); second returns 409 `EFT_LINE_ALREADY_APPLIED`; one audit entry |
+| TC-ADMIN-09c | Mismatches go to exceptions | Import lines with: no reference, bad check character, wrong amount | All three `unmatched`; none auto-applied |
+| TC-ADMIN-09d | Overpayment → credit, underpayment → open balance | Apply a line for price + R50; apply another for price − R50 to a second invoice | First invoice paid + R50 credit; second invoice stays `pending` with `amount_paid_cents` recorded |
+| TC-ADMIN-09e | Late payment against a void reference | Let an EFT invoice void; import and apply a matching line | Invoice un-voided and paid; listing transitions normally |
+| TC-ADMIN-09f | Dismiss needs a reason | Dismiss a line without and then with a note | Without: rejected; with: `dismissed`, audit `listing-billing.eft_dismissed` |
+| TC-ADMIN-09g | Refund recorded, not initiated | Record a refund on a manual-EFT invoice | Invoice `refunded`; audit `listing-billing.refund_recorded`; no outbound payment call |
+| TC-ADMIN-09h | Bookkeeping never moderates | Run every action above | No profile is unpublished, gated or queued for review by any reconciliation action |
+| TC-ADMIN-09j | Automated bank feed | POST signed feed lines (credit, debit), the same lines again, then a CSV with the same bank transaction id | Credit queued for an admin, debit skipped, repeats and the CSV row de-duplicated; unsigned or stale requests 401; feed off (404) without `BANK_FEED_SECRET` |
+| TC-ADMIN-09i | Admin-only, TOTP | Call each reconciliation endpoint as provider and as admin without TOTP | 403 / step-up required; never reachable without admin + TOTP |
+
+**Traces:** FR-ADM-10, FR-MONET-11, FR-ADM-08, SR-SEC-08.
+
+---
 
 ## Visual & interaction quality (admin Ink exception, consumer-console distinction)
 

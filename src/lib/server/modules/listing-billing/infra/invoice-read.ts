@@ -4,6 +4,7 @@ import type { Database } from '../../../db';
 import type { InvoiceId, ProviderProfileId } from '../../../shared/ids';
 import { decodeCursor, encodeCursor } from '../../../shared/api';
 import type { InvoiceLineItem, InvoiceStatus } from '../domain/invoice';
+import type { SettlementRail } from '../domain/payment-rails';
 import { invoices } from './schema';
 
 export type InvoiceRow = {
@@ -13,6 +14,7 @@ export type InvoiceRow = {
 	amountCents: number;
 	currency: 'ZAR';
 	status: InvoiceStatus;
+	rail: SettlementRail | null;
 	pspInvoiceRef: string | null;
 	issuedAt: string;
 	paidAt: string | null;
@@ -122,6 +124,7 @@ function mapInvoiceRow(row: typeof invoices.$inferSelect): InvoiceRow {
 		amountCents: row.amountCents,
 		currency: 'ZAR',
 		status: row.status as InvoiceStatus,
+		rail: row.rail as SettlementRail | null,
 		pspInvoiceRef: row.pspInvoiceRef,
 		issuedAt: row.issuedAt.toISOString(),
 		paidAt: row.paidAt?.toISOString() ?? null

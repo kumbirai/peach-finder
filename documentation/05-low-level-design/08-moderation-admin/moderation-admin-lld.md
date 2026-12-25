@@ -45,7 +45,7 @@ Route group `src/routes/admin/` on the **admin subdomain** (HLD §5, SR-SEC-08).
 | Console surface | FR | Delegates to (facade — file §) | Notes |
 |---|---|---|---|
 | Identity review queue | FR-ADM-02 | `trust-and-safety` — trust-and-safety-lld.md §4/§10.2 | oldest-first; docs open via `media-processing` presigned URLs (§7) |
-| Reports queue | FR-ADM-03 | `trust-and-safety` — trust-and-safety-lld.md §6/§10.2 | oldest-first; content-in-context via owning-module facades |
+| Reports queue | FR-ADM-03, FR-ADM-03a | `trust-and-safety` — trust-and-safety-lld.md §6/§10.2 | open reports grouped into cases; oldest-first default, newest or severity on request; bulk dismiss of ≤25 cases; content-in-context via owning-module facades |
 | Account lookup | FR-ADM-07 | `identity-and-access` — identity-and-access-lld.md (search by name/email/phone) | aggregates badge/billing/report state read-only (§6) |
 | Moderation action panel | FR-ADM-05 | `trust-and-safety` — trust-and-safety-lld.md §7/§10.2 | remove photo/review, unpublish, suspend, reinstate, revoke badge |
 | Platform config editor | FR-ADM-06 | `platform-configuration` — platform-configuration-lld.md §6 | free-period, expiry/reminder, highly-rated threshold, response-time window, tag vocabulary, lexicon, pricing |
@@ -116,9 +116,13 @@ Per api-conventions §2 admin-route convention; `role=admin` (`is_admin=true`) e
 | `POST /admin/api/trust/verification/:caseId/reject` | `trust-and-safety.rejectVerification` — trust §10.2 | audit `identity.reject` (reason required) |
 | `GET /admin/api/media/identity-doc-url/:photoId` | `media-processing.issueIdentityDocUrl` — 12-media-processing/media-processing-lld.md §4 | presigned GET, TTL ≤5min, admin-session-only, **issuance audit-logged** |
 | `GET /admin/api/trust/reports/queue` | `trust-and-safety.listReportsQueue` — trust §6/§10.2 | oldest-first open reports |
+| `GET /admin/reports?reason=&sort=oldest\|newest\|severity&search=&page=` (console page load) | `trust-and-safety.listOpenReportCases` — trust §6.2 "Report cases" | open report cases, 25 per page, with severity, counts, reasons, reporter and excerpt (read-only) |
 | `GET /admin/api/trust/reports/:reportId` | `trust-and-safety.getReportContext` — trust §6 | reporter, reported party, content-in-context, history |
 | `POST /admin/api/trust/reports/:reportId/dismiss` | `trust-and-safety.dismissReport` — trust §6/§10.2 | report→dismissed (note required), audit `report.dismiss` |
+| `POST /admin/reports?/bulkDismiss` (console form action) | `trust-and-safety.findOpenReportCaseByMember` + `dismissReport` per member — trust §6.2 row 8 | every open report in 1–25 selected cases → dismissed with one note; one audit `report.dismiss` and one `ReportResolved` per report |
 | `POST /admin/api/trust/reports/:reportId/act` | `trust-and-safety.actOnReport` — trust §6/§7 | report→acted + moderation action, audit `report.act` |
+| `GET /admin/api/trust/moderation/search?q=&target=user\|provider_profile` | `identity-and-access.searchAccounts` (+ `provider-profile.getOwnedProfileIdDb` for profile targets) | moderation target lookup by name, email, phone, or exact ID (2–100 chars; read-only) |
+| `GET /admin/api/trust/moderation/preview?action=&targetId=` | owning-module read facades | resolved target preview the admin confirms before **Record action** is enabled (read-only) |
 | `POST /admin/api/trust/moderation/remove-photo` | `trust-and-safety.removePhoto` — trust §7 | `ModerationActionTaken`, audit `moderation.remove_photo` |
 | `POST /admin/api/trust/moderation/remove-review` | `trust-and-safety.removeReview` — trust §7 | audit `moderation.remove_review` (`metadata.part` for reply, reviews §6) |
 | `POST /admin/api/trust/moderation/unpublish` | `trust-and-safety.unpublishProfile` — trust §7 | audit `moderation.unpublish`; provider may republish |

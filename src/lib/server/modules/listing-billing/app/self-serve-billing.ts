@@ -17,6 +17,12 @@ export type BillingPriceDto = {
 	featuring: { amountCents: number; currency: 'ZAR'; amountLabel: string };
 };
 
+/** No card PSP is configured in this deployment (billing LLD §13.1). */
+const CARD_RAIL_UNAVAILABLE: UseCaseError = {
+	kind: 'precondition_failed',
+	reason: 'RAIL_DISABLED'
+};
+
 export function createSelfServeBillingUseCases(dependencies: {
 	getOwnedProfileId: (db: Database, ownerId: UserId) => Promise<ProviderProfileId | null>;
 	getAccountSummary: (db: Database, ownerId: UserId) => Promise<{ email: string | null } | null>;
@@ -35,9 +41,21 @@ export function createSelfServeBillingUseCases(dependencies: {
 		profileId: ProviderProfileId,
 		input: {
 			pspCustomerRef: string;
+			pspCustomerEmail: string;
 			pspAuthorizationCode: string;
 			cardLast4: string;
 			cardBrand: string;
+			now: Date;
+		}
+	) => Promise<void>;
+	removePaymentMethod: (db: Database, profileId: ProviderProfileId, now: Date) => Promise<boolean>;
+	/** Queues the refund of the small charge Paystack made to save the card (LLD §13.8). */
+	queueAuthorizationRefund: (
+		db: Database,
+		input: {
+			providerProfileId: ProviderProfileId;
+			transactionReference: string;
+			amountCents: number;
 			now: Date;
 		}
 	) => Promise<void>;
@@ -46,7 +64,7 @@ export function createSelfServeBillingUseCases(dependencies: {
 	async function initializePaymentMethodForOwner(
 		db: Database,
 		ownerId: UserId,
-		gateway: PaymentGateway,
+		gateway: PaymentGateway | null,
 		input: {
 			callbackUrl: string;
 			body: Record<string, unknown>;
@@ -73,6 +91,7 @@ export function createSelfServeBillingUseCases(dependencies: {
 			});
 		}
 
+		if (!gateway) return Err(CARD_RAIL_UNAVAILABLE);
 		const session = await gateway.initializeAuthorization({
 			email: account.email,
 			callbackUrl: input.callbackUrl,
@@ -87,7 +106,7 @@ export function createSelfServeBillingUseCases(dependencies: {
 	async function completePaymentMethodForOwner(
 		db: Database,
 		ownerId: UserId,
-		gateway: PaymentGateway,
+		gateway: PaymentGateway | null,
 		reference: string,
 		now: Date
 	): Promise<Result<{ cardLast4: string; cardBrand: string }, UseCaseError>> {
@@ -96,6 +115,7 @@ export function createSelfServeBillingUseCases(dependencies: {
 			return Err({ kind: 'not_found', resource: 'listing' });
 		}
 
+		if (!gateway) return Err(CARD_RAIL_UNAVAILABLE);
 		const verified = await gateway.verifyAuthorization(reference, {
 			ownerId,
 			providerProfileId: profileId
@@ -104,9 +124,16 @@ export function createSelfServeBillingUseCases(dependencies: {
 
 		await dependencies.savePaymentMethod(db, profileId, {
 			pspCustomerRef: verified.value.customerCode,
+			pspCustomerEmail: verified.value.customerEmail,
 			pspAuthorizationCode: verified.value.authorizationCode,
 			cardLast4: verified.value.cardLast4,
 			cardBrand: verified.value.cardBrand,
+			now
+		});
+		await dependencies.queueAuthorizationRefund(db, {
+			providerProfileId: profileId,
+			transactionReference: reference,
+			amountCents: verified.value.authorizationAmountCents,
 			now
 		});
 
@@ -114,6 +141,27 @@ export function createSelfServeBillingUseCases(dependencies: {
 			cardLast4: verified.value.cardLast4,
 			cardBrand: verified.value.cardBrand
 		});
+	}
+
+	/**
+	 * Removes the saved card. Renewals become prepaid top-ups (FR-MONET-10); the listing stays live
+	 * until the end of what is already paid.
+	 */
+	async function removePaymentMethodForOwner(
+		db: Database,
+		ownerId: UserId,
+		now: Date
+	): Promise<Result<{ removed: true }, UseCaseError>> {
+		const profileId = await dependencies.getOwnedProfileId(db, ownerId);
+		if (!profileId) {
+			return Err({ kind: 'not_found', resource: 'listing' });
+		}
+		const row = await dependencies.getListing(db, profileId);
+		if (!row?.pspAuthorizationCode) {
+			return Err({ kind: 'precondition_failed', reason: 'There is no saved card to remove.' });
+		}
+		await dependencies.removePaymentMethod(db, profileId, now);
+		return Ok({ removed: true });
 	}
 
 	async function getBillingPriceForOwner(
@@ -175,6 +223,7 @@ export function createSelfServeBillingUseCases(dependencies: {
 	return {
 		initializePaymentMethodForOwner,
 		completePaymentMethodForOwner,
+		removePaymentMethodForOwner,
 		getBillingPriceForOwner,
 		cancelListingRenewalForOwner
 	};

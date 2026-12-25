@@ -21,7 +21,8 @@ describe('billing-status domain', () => {
 			graceEndsAt: null,
 			gracePeriodDays: 7,
 			listingPriceCents: 9900,
-			billingContinuity: 'new'
+			billingContinuity: 'new',
+			renewalMode: 'card'
 		});
 
 		expect(view?.headline).toBe('Free listing period');
@@ -40,7 +41,8 @@ describe('billing-status domain', () => {
 			graceEndsAt: null,
 			gracePeriodDays: 7,
 			listingPriceCents: 9900,
-			billingContinuity: 'resumed'
+			billingContinuity: 'resumed',
+			renewalMode: 'card'
 		});
 
 		expect(view?.whatHappensNext).toContain('continues from your previous account');
@@ -56,7 +58,8 @@ describe('billing-status domain', () => {
 			graceEndsAt: '2026-09-20T10:00:00.000Z',
 			gracePeriodDays: 7,
 			listingPriceCents: 9900,
-			billingContinuity: 'resumed'
+			billingContinuity: 'resumed',
+			renewalMode: 'card'
 		});
 
 		expect(view?.headline).toBe('Grace period billing');
@@ -73,7 +76,8 @@ describe('billing-status domain', () => {
 			graceEndsAt: '2026-09-05T12:00:00.000Z',
 			gracePeriodDays: 7,
 			listingPriceCents: 9900,
-			billingContinuity: 'no_trial'
+			billingContinuity: 'no_trial',
+			renewalMode: 'card'
 		});
 
 		expect(view?.whatHappensNext).toContain('already used for a free listing period');
@@ -88,7 +92,8 @@ describe('billing-status domain', () => {
 			graceEndsAt: null,
 			gracePeriodDays: 7,
 			listingPriceCents: 9900,
-			billingContinuity: 'new'
+			billingContinuity: 'new',
+			renewalMode: 'card'
 		});
 
 		expect(view?.stateChipLabel).toBe('Unpublished');
@@ -106,7 +111,8 @@ describe('billing-status domain', () => {
 			cancelAtPeriodEnd: false,
 			gracePeriodDays: 7,
 			listingPriceCents: 9900,
-			billingContinuity: 'new'
+			billingContinuity: 'new',
+			renewalMode: 'card'
 		});
 		expect(view?.headline).toBe('Paid listing renewal');
 		expect(view?.headline).not.toBe('Listing billing');
@@ -121,7 +127,8 @@ describe('billing-status domain', () => {
 				graceEndsAt: null,
 				gracePeriodDays: 7,
 				listingPriceCents: 9900,
-				billingContinuity: 'new'
+				billingContinuity: 'new',
+				renewalMode: 'card'
 			})
 		).toBeNull();
 	});
@@ -135,7 +142,8 @@ describe('billing-status domain', () => {
 				graceEndsAt: null,
 				gracePeriodDays: 7,
 				listingPriceCents: 9900,
-				billingContinuity: 'new'
+				billingContinuity: 'new',
+				renewalMode: 'card'
 			})
 		).toBeNull();
 	});

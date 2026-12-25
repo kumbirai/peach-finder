@@ -1,6 +1,6 @@
 ---
 title: Peach Finder — Test Cases — Billing, Analytics & Privacy
-updated: 2026-09-04
+updated: 2026-12-23
 ---
 
 # Test Cases — Billing, Analytics & Privacy (BILL, ANLY, PRIV)
@@ -40,6 +40,8 @@ updated: 2026-09-04
 | TC-BILL-03a | Card capture never touches Peach Finder | Add a payment method | Card entry happens via PSP-hosted/tokenized capture; raw card data never appears in Peach Finder request logs or storage (SAQ-A) |
 | TC-BILL-03b | Price shown before purchase | Attempt to add featuring | Price displayed before the purchase is confirmed |
 | TC-BILL-03c | Cancel renewal keeps listing live to period end | Cancel renewal mid-period | Listing stays live/discoverable until the paid period's end, then follows the lapse lifecycle |
+| TC-BILL-03e | The R1 card check is refunded | Save a card; run the billing tick; deliver `refund.processed` | One refund request queued per authorization; sent once (a lost response is looked up, not re-sent); closed by the webhook; a refusal is marked failed and audited |
+| TC-BILL-03f | Dashboard refunds land on the invoice | Pay by card; deliver `refund.processed` twice for a partial refund, then one for the rest, then one more | Partial recorded once; invoice `refunded` once fully refunded; the extra is capped (nothing recorded); listing state unchanged; `refund.failed` changes nothing |
 | TC-BILL-03d | Itemized billing history | View billing history after 2+ billing events | Itemized receipts available for each |
 
 **Traces:** FR-MONET-06, SR-INT-03, SR-PRIV-03.
@@ -52,7 +54,8 @@ updated: 2026-09-04
 | TC-BILL-04b | Auto-unpublish at grace end, data retained | Grace period elapses unpaid | Profile auto-unpublished; all profile data/media/reviews retained intact |
 | TC-BILL-04c | Instant republish on payment, no review step | Pay while `Unpublished` | Profile republished immediately; no admin review step anywhere in the path |
 | TC-BILL-04d | Webhook idempotency — no double-charge/transition | Replay the identical PSP webhook event ID twice | Exactly one state transition, one invoice, one audit entry; second call is a fast no-op with zero side effects |
-| TC-BILL-04e | Webhook signature verification | Send a tampered-payload webhook with an invalid signature | Rejected with 401 before touching any state or `processed_webhooks` record |
+| TC-BILL-04h | Webhook source address (production) | Send a validly signed Paystack webhook from a non-Paystack address in production | 403 before the body is read; Paystack's published addresses (or `PAYSTACK_WEBHOOK_ALLOWED_IPS`) are accepted |
+| TC-BILL-04e | Webhook signature verification | Send a tampered-payload webhook with an invalid signature | Rejected with 401 before touching any state or `processed_payment_events` record |
 | TC-BILL-04f | Daily job heals a missed webhook | Simulate a PSP event that never arrives, run the daily lifecycle job | `free_listed → grace → unpublished` still transitions correctly from stored timestamps alone |
 | TC-BILL-04g | Lapse messaging framed as billing, not moderation | View all copy shown during grace/unpublish | No moderation-toned language anywhere in the flow |
 
@@ -68,7 +71,43 @@ updated: 2026-09-04
 
 **Traces:** FR-MONET-05, FR-SRCH-08.
 
-**W-guard:** TC-BILL-GUARD-01 — audit every screen for any seeker-to-provider payment affordance (checkout, deposit, tip, "pay through us"); none may exist (FR-MONET-08).
+---
+
+## US-BILL-06 (M) — Pay without a card
+
+| TC ID | Scenario | Steps | Expected result |
+|---|---|---|---|
+| TC-BILL-06a | Only enabled rails offered | Set `enabled_rails` to `['card','manual_eft']`; open billing page; POST a `voucher` top-up directly | Page shows card + EFT only; API returns 412 `RAIL_DISABLED` |
+| TC-BILL-06b | Manual EFT reference shown, one month | Start an EFT top-up for listing | Pending invoice for exactly the configured price; reference matches `PF` + 8 chars with a valid check character; bank details and "up to 2 business days" copy shown; no upload control |
+| TC-BILL-06c | Voucher pays the month, overflow to credit | Fake full-value-only issuer; redeem a voucher worth more than the price | Invoice paid with `rail = voucher`; credit balance = voucher − price; credit shown on billing page |
+| TC-BILL-06d | Partial-redemption issuer takes only the amount due | Fake partial issuer; redeem a voucher worth more than the price | Exactly the price redeemed; no credit entry |
+| TC-BILL-06e | Voucher PIN never persisted | Redeem a voucher (success and failure) | PIN absent from request logs, DB rows and audit (only issuer + last 4) |
+| TC-BILL-06f | Wrong PINs throttled, generically | Submit `voucher_max_attempts_per_hour` + 1 PINs in an hour | Each wrong PIN returns the same `VOUCHER_REJECTED` copy; the attempt over the limit returns 429 `VOUCHER_ATTEMPTS_EXCEEDED` |
+| TC-BILL-06g | Voucher timeout never redeems twice | Fake issuer times out after redeeming; provider retries | Adapter resolves the first attempt via `status`; exactly one redemption and one paid invoice |
+| TC-BILL-06h | Paystack EFT / Capitec Pay top-up lands via webhook | Start a `paystack_eft` top-up; replay the `charge.success` webhook twice | One paid invoice with `rail = paystack_eft`; `renewal_mode` stays `prepaid`; no authorization stored |
+| TC-BILL-06i | Open-banking top-up, signature first | Send an open-banking webhook with a bad signature, then a valid one twice | 401 with no ledger row; then exactly one paid invoice |
+| TC-BILL-06j | Prepaid reminder, then "top up" grace | Prepaid listing approaching period end with no credit; run daily job across the end | `TopUpDueSoon` once; then `GraceEntered` reason `top_up_due`; dunning copy says "top up", never "card failed" |
+| TC-BILL-06k | Credit pays the renewal before grace | Prepaid listing with credit ≥ price at period end; run daily job | Period extended one month from credit; no grace; credit reduced by price |
+| TC-BILL-06l | Non-card payment republishes instantly | Unpublished listing; pay by voucher | Republished immediately; no review step anywhere |
+| TC-BILL-06m | Paying early loses no days | `paid_listed` with 10 days left; top up | `current_period_ends_at` = previous end + 1 month |
+| TC-BILL-06n | Disabled card rail degrades to prepaid | Card-mode listing; remove `card` from `enabled_rails`; run daily job at period end | No charge attempted; grace reason `top_up_due`; billing page offers the remaining rails |
+
+**Traces:** FR-MONET-10, FR-MONET-11, SR-INT-08, SR-SEC-10.
+
+---
+
+## US-BILL-07 (M) — Losing a payment provider never costs me my listing
+
+| TC ID | Scenario | Steps | Expected result |
+|---|---|---|---|
+| TC-BILL-07a | Pause stops lapse, not payments | Set `lapse_paused = true`; seed providers overdue, in grace and past grace end; run daily job; pay one by EFT | Nobody enters grace or is unpublished; the EFT payment lands normally |
+| TC-BILL-07b | Ending the pause re-arms a full grace | Set `lapse_paused = false` | Every in-grace provider gets `grace_ends_at = now + grace_period_days` and `GraceEntered` reason `holiday_ended`; overdue providers enter a full grace on the next daily run |
+| TC-BILL-07c | Pause is idempotent and audited | Re-deliver the same `ConfigChanged` twice | One `lapse_pause` row opened/closed; config change audit-logged once |
+| TC-BILL-07d | EFT works with every PSP off | `enabled_rails = ['manual_eft']`, no PSP credentials | Provider can start an EFT top-up; admin can apply it; listing becomes `paid_listed` |
+
+**Traces:** FR-MONET-12, SR-AVL-06.
+
+**W-guard:** TC-BILL-GUARD-01 — audit every screen for any seeker-to-provider payment affordance (checkout, deposit, tip, "pay through us"); none may exist (FR-MONET-08). This includes the non-card rails: EFT references, vouchers and top-ups exist only on provider billing surfaces.
 
 ---
 

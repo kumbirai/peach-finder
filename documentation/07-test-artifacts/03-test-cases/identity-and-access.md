@@ -30,6 +30,7 @@ updated: 2026-09-04
 | TC-ACC-02b | One-tap Google OAuth completes the same continuity | As above | Tap Message → choose Google OAuth → complete provider consent | Returned to the same profile/thread; no second manual form step |
 | TC-ACC-02c | Email verification gates first send, doesn't discard it | New email+password account, unverified | Compose and send a first message before verifying email | Send is held (not discarded, not silently failed); message delivers automatically once email is verified |
 | TC-ACC-02d | Interruption is exactly one screen | Anonymous | Trigger sign-up from any account-gated action | Exactly one screen presented between the tap and being signed in (no multi-step wizard) |
+| TC-ACC-02e | Gated links stay on the current host | Anonymous seeker on a non-canonical host (e.g. `127.0.0.1` vs `localhost`) inspects and taps Message/Review/Report/Block on a profile | Every gated href is root-relative (`/sign-in?…`); the sign-in screen opens on the same host; sign-up mode shows the new-account subtitle, not "Welcome back." |
 
 **Traces:** FR-ACC-02, FR-ACC-05, FR-UX-06, SR-INT-04.
 

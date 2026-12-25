@@ -102,6 +102,14 @@ export const NOTIFICATION_CATEGORIES: readonly CategoryDefinition[] = [
 		channels: ['email', 'in_app']
 	},
 	{
+		id: 'billing_top_up_due',
+		label: 'Top-up reminders',
+		description: 'When a prepaid month is about to end and needs topping up.',
+		essential: true,
+		audience: 'provider',
+		channels: ['email', 'in_app']
+	},
+	{
 		id: 'billing_trial_ending',
 		label: 'Trial ending soon',
 		description: 'When your free trial period is about to end.',

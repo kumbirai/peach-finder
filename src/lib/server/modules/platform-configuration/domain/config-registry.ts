@@ -1,5 +1,23 @@
 import { z } from 'zod';
 
+const PAYMENT_RAIL_IDS = ['card', 'paystack_eft', 'open_banking', 'voucher', 'manual_eft'] as const;
+const VOUCHER_ISSUER_IDS = ['1voucher', 'ott', 'bluvoucher'] as const;
+
+/** Unique values only: a rail or issuer listed twice is a typo, not a preference. */
+function uniqueList<T extends string>(values: readonly [T, ...T[]]) {
+	return z
+		.array(z.enum(values))
+		.refine((list) => new Set(list).size === list.length, 'List each option once.');
+}
+
+const optionalDigits = (min: number, max: number, label: string) =>
+	z
+		.string()
+		.refine(
+			(value) => value === '' || new RegExp(`^\\d{${min},${max}}$`).test(value),
+			`${label} must be ${min === max ? min : `${min}–${max}`} digits.`
+		);
+
 const ianaTz = z.string().refine((value) => {
 	try {
 		Intl.DateTimeFormat('en-US', { timeZone: value });
@@ -15,6 +33,17 @@ export const ConfigRegistry = {
 	'listing-billing.listing_price_cents': z.number().int().nonnegative(),
 	'listing-billing.featuring_price_cents': z.number().int().nonnegative(),
 	'listing-billing.dunning_offset_days': z.array(z.number().int().nonnegative()),
+	'listing-billing.enabled_rails': uniqueList(PAYMENT_RAIL_IDS),
+	'listing-billing.voucher_issuers': uniqueList(VOUCHER_ISSUER_IDS),
+	'listing-billing.eft_bank_name': z.string().trim().max(80),
+	'listing-billing.eft_account_name': z.string().trim().max(80),
+	'listing-billing.eft_account_number': optionalDigits(6, 16, 'Account number'),
+	'listing-billing.eft_branch_code': optionalDigits(6, 6, 'Branch code'),
+	'listing-billing.eft_account_type': z.enum(['current', 'savings']),
+	'listing-billing.eft_reference_validity_days': z.number().int().positive(),
+	'listing-billing.top_up_reminder_days': z.number().int().positive(),
+	'listing-billing.voucher_max_attempts_per_hour': z.number().int().positive(),
+	'listing-billing.lapse_paused': z.boolean(),
 	'provider-availability.expiry_minutes': z.number().int().positive(),
 	'provider-availability.reminder_lead_minutes': z.number().int().positive(),
 	'provider-availability.active_week_window_days': z.number().int().positive(),
@@ -36,6 +65,17 @@ export const CONFIG_DEFAULTS: { [K in ConfigKey]: ConfigValue<K> } = {
 	'listing-billing.listing_price_cents': 9900,
 	'listing-billing.featuring_price_cents': 4900,
 	'listing-billing.dunning_offset_days': [1, 3, 6],
+	'listing-billing.enabled_rails': ['card', 'paystack_eft'],
+	'listing-billing.voucher_issuers': [],
+	'listing-billing.eft_bank_name': '',
+	'listing-billing.eft_account_name': '',
+	'listing-billing.eft_account_number': '',
+	'listing-billing.eft_branch_code': '',
+	'listing-billing.eft_account_type': 'current',
+	'listing-billing.eft_reference_validity_days': 14,
+	'listing-billing.top_up_reminder_days': 3,
+	'listing-billing.voucher_max_attempts_per_hour': 5,
+	'listing-billing.lapse_paused': false,
 	'provider-availability.expiry_minutes': 240,
 	'provider-availability.reminder_lead_minutes': 15,
 	'provider-availability.active_week_window_days': 7,
@@ -78,5 +118,40 @@ export function validateCrossKeys(values: { [K in ConfigKey]: ConfigValue<K> }):
 			break;
 		}
 	}
+	const rails = values['listing-billing.enabled_rails'];
+	if (rails.length === 0) {
+		issues.push({
+			path: 'listing-billing.enabled_rails',
+			message: 'Keep at least one way to pay switched on.'
+		});
+	}
+	if (rails.includes('manual_eft')) {
+		const missing = EFT_BANK_DETAIL_KEYS.filter((key) => values[key].trim() === '');
+		if (missing.length > 0) {
+			issues.push({
+				path: missing[0]!,
+				message: 'Fill in every bank detail before switching on bank transfer (EFT).'
+			});
+		}
+	}
+	if (rails.includes('voucher') && values['listing-billing.voucher_issuers'].length === 0) {
+		issues.push({
+			path: 'listing-billing.voucher_issuers',
+			message: 'Choose at least one voucher type before switching on vouchers.'
+		});
+	}
+	if (values['listing-billing.top_up_reminder_days'] >= 28) {
+		issues.push({
+			path: 'listing-billing.top_up_reminder_days',
+			message: 'The top-up reminder must come less than 28 days before the month ends.'
+		});
+	}
 	return issues;
 }
+
+export const EFT_BANK_DETAIL_KEYS = [
+	'listing-billing.eft_bank_name',
+	'listing-billing.eft_account_name',
+	'listing-billing.eft_account_number',
+	'listing-billing.eft_branch_code'
+] as const satisfies readonly ConfigKey[];

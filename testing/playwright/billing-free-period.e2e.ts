@@ -1,6 +1,7 @@
 import { expect, test } from './e2e-fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { assertPrimaryListingLive } from './live-backend-assert';
+import { restoreSeedBilling } from './billing-seed';
 import {
 	SEED_DUAL_ROLE_EMAIL,
 	SEED_DUAL_ROLE_PASSWORD,
@@ -19,6 +20,10 @@ async function signInAsSeedProvider(page: import('@playwright/test').Page) {
 }
 
 test.describe('US-BILL-01 a free period I can trust (live stack)', () => {
+	test.beforeEach(async ({ request }) => {
+		await restoreSeedBilling(request);
+	});
+
 	test('TC-BILL-01b: dashboard shows free-period end date and what happens next', async ({
 		page
 	}) => {

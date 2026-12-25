@@ -59,3 +59,6 @@ This delivery's driving mission is a top-10-app bar on visual look, premium feel
 - Tests: `domain/payment-method.test.ts`, `domain/invoice.test.ts`, `self-serve-billing.integration.test.ts`, `testing/playwright/billing-self-serve.e2e.ts` (TC-BILL-03a..d, axe on billing page).
 
 **Deviations:** Featuring purchase (`POST /api/billing/featuring`) deferred to US-BILL-05. Webhook/daily-job lifecycle remains US-BILL-04 scope. `psp_authorization_code` stored for renewal initiation in US-BILL-04 but not exposed in provider serializers.
+
+**Follow-up 2026-12-23 — refunds (TC-BILL-03e/f).** Saving a card queues a refund of the R1 authorization charge (`infra/authorization-refunds.ts`, migration `0018_card_authorization_refunds.sql`); the billing tick sends it with our own refund reference, looks it up after a lost response instead of re-sending, retries with backoff, and marks a refusal failed and audited. Paystack `refund.processed` webhooks close those requests and record dashboard refunds on invoices (`infra/refunds.ts#recordPspInvoiceRefund`). In production the Paystack webhook route accepts only Paystack's published source addresses (`infra/paystack-webhook-source.ts`). Tests: `refunds-and-bank-feed.integration.test.ts`, `infra/paystack-gateway.test.ts`, `infra/paystack-webhook-source.test.ts`, `domain/retry-backoff.test.ts`.
+

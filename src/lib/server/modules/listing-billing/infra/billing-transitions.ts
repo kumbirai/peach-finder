@@ -2,19 +2,20 @@ import { eq } from 'drizzle-orm';
 import type { Transaction } from '../../../db';
 import { writeAudit } from '../../../shared/audit';
 import type { DomainEvent } from '../../../shared/events';
-import { newId, type InvoiceId, type ProviderProfileId } from '../../../shared/ids';
-import { asInstant } from '../../../shared/clock';
+import type { InvoiceId, ProviderProfileId } from '../../../shared/ids';
 import { publish } from '../../../shared/outbox';
 import { getConfig } from '../../platform-configuration';
+import { periodEndAfterPayment } from '../domain/payment-allocation';
+import type { SettlementRail } from '../domain/payment-rails';
+import type { GraceReason } from '../domain/renewal-plan';
+import { graceEndsAt, type ListingState } from '../domain/subscription-state';
 import {
-	emitsSubscriptionActivated,
-	graceEndsAt,
-	paidPeriodEndsAt,
-	resolvePaymentTransition,
-	type ListingTransition
-} from '../domain/subscription-state';
+	graceEnteredEvent,
+	listingLapsedEvent,
+	paymentFailedEvent,
+	subscriptionActivatedEvent
+} from './billing-events';
 import { forceLapseFeaturing } from './featuring-transitions';
-import { insertInvoice } from './invoice-read';
 import { listings } from './schema';
 
 export type ListingRow = typeof listings.$inferSelect;
@@ -24,468 +25,268 @@ export type TransitionResult = {
 	providerProfileId: ProviderProfileId;
 	previousState: string;
 	newState: string;
-	invoiceId: InvoiceId | null;
 	events: DomainEvent[];
 };
 
-type TransitionInput = {
-	providerProfileId: ProviderProfileId;
-	kind:
-		'free_listed_to_grace' | 'paid_listed_to_grace' | 'grace_to_unpublished' | ListingTransition;
-	now: Date;
-	correlationId: string;
-	pspInvoiceRef?: string | null;
-	amountCents?: number;
-};
-
-export async function applyListingBillingTransition(
+export async function lockListing(
 	tx: Transaction,
-	input: TransitionInput
-): Promise<TransitionResult> {
-	const lockedRows = await tx
+	providerProfileId: ProviderProfileId
+): Promise<ListingRow | null> {
+	const rows = await tx
 		.select()
 		.from(listings)
-		.where(eq(listings.providerProfileId, input.providerProfileId))
+		.where(eq(listings.providerProfileId, providerProfileId))
 		.for('update');
-	const row = lockedRows[0];
-	if (!row) {
-		return {
-			applied: false,
-			providerProfileId: input.providerProfileId,
-			previousState: 'missing',
-			newState: 'missing',
-			invoiceId: null,
-			events: []
-		};
-	}
-
-	const previousState = row.state;
-	const gracePeriodDays = getConfig('listing-billing.grace_period_days');
-	const listingPriceCents = getConfig('listing-billing.listing_price_cents');
-	const events: DomainEvent[] = [];
-	const invoiceId: InvoiceId | null = null;
-	let newState: string;
-	const updates: Partial<typeof listings.$inferInsert> = { updatedAt: input.now };
-
-	switch (input.kind) {
-		case 'free_listed_to_grace': {
-			if (previousState !== 'free_listed') {
-				return noOp(input.providerProfileId, previousState, events);
-			}
-			await forceLapseFeaturing(tx, {
-				providerProfileId: input.providerProfileId,
-				now: input.now,
-				correlationId: input.correlationId,
-				reason: 'listing_lapsed'
-			});
-			const endsAt = graceEndsAt(input.now, gracePeriodDays);
-			newState = 'grace';
-			updates.state = 'grace';
-			updates.graceEndsAt = endsAt;
-			updates.trialEndsAt = null;
-			events.push(
-				buildGraceEnteredEvent(input.providerProfileId, input.correlationId, input.now, endsAt)
-			);
-			break;
-		}
-		case 'paid_listed_to_grace': {
-			if (previousState !== 'paid_listed') {
-				return noOp(input.providerProfileId, previousState, events);
-			}
-			await forceLapseFeaturing(tx, {
-				providerProfileId: input.providerProfileId,
-				now: input.now,
-				correlationId: input.correlationId,
-				reason: 'listing_lapsed'
-			});
-			const endsAt = graceEndsAt(input.now, gracePeriodDays);
-			newState = 'grace';
-			updates.state = 'grace';
-			updates.graceEndsAt = endsAt;
-			updates.currentPeriodEndsAt = null;
-			updates.cancelAtPeriodEnd = false;
-			events.push(
-				buildGraceEnteredEvent(input.providerProfileId, input.correlationId, input.now, endsAt)
-			);
-			break;
-		}
-		case 'grace_to_unpublished': {
-			if (previousState !== 'grace') {
-				return noOp(input.providerProfileId, previousState, events);
-			}
-			await forceLapseFeaturing(tx, {
-				providerProfileId: input.providerProfileId,
-				now: input.now,
-				correlationId: input.correlationId,
-				reason: 'listing_lapsed'
-			});
-			newState = 'unpublished';
-			updates.state = 'unpublished';
-			events.push(buildListingLapsedEvent(input.providerProfileId, input.correlationId, input.now));
-			break;
-		}
-		case 'payment_from_free_listed':
-		case 'payment_from_paid_listed':
-		case 'payment_from_grace':
-		case 'payment_from_unpublished': {
-			const paymentKind = resolvePaymentTransition(previousState);
-			if (!paymentKind) {
-				return noOp(input.providerProfileId, previousState, events);
-			}
-			const paymentResult = await applyPaymentTransition(tx, {
-				row,
-				kind: paymentKind,
-				now: input.now,
-				correlationId: input.correlationId,
-				pspInvoiceRef: input.pspInvoiceRef ?? null,
-				amountCents: input.amountCents ?? listingPriceCents
-			});
-			if (!paymentResult.applied) {
-				return noOp(input.providerProfileId, previousState, events);
-			}
-			return paymentResult;
-		}
-		default:
-			return noOp(input.providerProfileId, previousState, events);
-	}
-
-	await tx
-		.update(listings)
-		.set(updates)
-		.where(eq(listings.providerProfileId, input.providerProfileId));
-
-	await writeAudit(tx, {
-		actorId: null,
-		actorRole: 'system',
-		action: 'listing-billing.state_transition',
-		targetType: 'subscription',
-		targetId: input.providerProfileId,
-		metadata: {
-			from: previousState,
-			to: newState,
-			kind: input.kind
-		},
-		correlationId: input.correlationId
-	});
-
-	for (const event of events) {
-		await publish(tx, event);
-	}
-
-	return {
-		applied: true,
-		providerProfileId: input.providerProfileId,
-		previousState,
-		newState,
-		invoiceId,
-		events
-	};
+	return rows[0] ?? null;
 }
 
-async function applyPaymentTransition(
+function unchanged(providerProfileId: ProviderProfileId, state: string): TransitionResult {
+	return { applied: false, providerProfileId, previousState: state, newState: state, events: [] };
+}
+
+async function commitTransition(
 	tx: Transaction,
 	input: {
 		row: ListingRow;
-		kind: ListingTransition;
+		updates: Partial<typeof listings.$inferInsert>;
+		newState: ListingState;
+		kind: string;
+		events: DomainEvent[];
+		metadata?: Record<string, unknown>;
 		now: Date;
 		correlationId: string;
-		pspInvoiceRef: string | null;
-		amountCents: number;
 	}
 ): Promise<TransitionResult> {
-	const previousState = input.row.state;
-	const expected =
-		input.kind === 'payment_from_free_listed'
-			? 'free_listed'
-			: input.kind === 'payment_from_paid_listed'
-				? 'paid_listed'
-				: input.kind === 'payment_from_grace'
-					? 'grace'
-					: 'unpublished';
-
-	if (previousState !== expected) {
-		return noOp(input.row.providerProfileId as ProviderProfileId, previousState, []);
-	}
-
-	const periodEnd = paidPeriodEndsAt(input.now);
-	const invoiceId = newId<'InvoiceId'>();
-	await insertInvoice(tx, {
-		id: invoiceId,
-		providerProfileId: input.row.providerProfileId as ProviderProfileId,
-		lineItem: 'listing',
-		amountCents: input.amountCents,
-		status: 'paid',
-		pspInvoiceRef: input.pspInvoiceRef,
-		issuedAt: input.now,
-		paidAt: input.now
-	});
-
-	const updates: Partial<typeof listings.$inferInsert> = {
-		state: 'paid_listed',
-		graceEndsAt: null,
-		currentPeriodEndsAt: periodEnd,
-		cancelAtPeriodEnd: false,
-		updatedAt: input.now
-	};
-
-	if (input.kind === 'payment_from_free_listed') {
-		updates.trialEndsAt = null;
-	}
-
+	const providerProfileId = input.row.providerProfileId as ProviderProfileId;
 	await tx
 		.update(listings)
-		.set(updates)
-		.where(eq(listings.providerProfileId, input.row.providerProfileId));
-
-	const events: DomainEvent[] = [
-		buildPaymentSucceededEvent(
-			input.row.providerProfileId as ProviderProfileId,
-			invoiceId,
-			input.amountCents,
-			input.correlationId,
-			input.now
-		)
-	];
-
-	if (emitsSubscriptionActivated(input.kind)) {
-		events.push(
-			buildSubscriptionActivatedEvent(
-				input.row.providerProfileId as ProviderProfileId,
-				input.correlationId,
-				input.now
-			)
-		);
-	}
-
+		.set({ ...input.updates, state: input.newState, updatedAt: input.now })
+		.where(eq(listings.providerProfileId, providerProfileId));
 	await writeAudit(tx, {
 		actorId: null,
 		actorRole: 'system',
 		action: 'listing-billing.state_transition',
 		targetType: 'subscription',
-		targetId: input.row.providerProfileId,
-		metadata: {
-			from: previousState,
-			to: 'paid_listed',
-			kind: input.kind,
-			invoiceId
-		},
+		targetId: providerProfileId,
+		metadata: { from: input.row.state, to: input.newState, kind: input.kind, ...input.metadata },
 		correlationId: input.correlationId
 	});
-
-	for (const event of events) {
+	for (const event of input.events) {
 		await publish(tx, event);
 	}
-
 	return {
 		applied: true,
-		providerProfileId: input.row.providerProfileId as ProviderProfileId,
-		previousState,
-		newState: 'paid_listed',
-		invoiceId,
-		events
+		providerProfileId,
+		previousState: input.row.state,
+		newState: input.newState,
+		events: input.events
 	};
 }
 
-export async function applyFailedPaymentTransition(
+/** Transitions #3 (free period over) and #5 (paid month over). The listing stays live in grace. */
+export async function enterGrace(
 	tx: Transaction,
 	input: {
 		providerProfileId: ProviderProfileId;
+		from: 'free_listed' | 'paid_listed';
+		reason: GraceReason;
 		now: Date;
 		correlationId: string;
-		pspInvoiceRef?: string | null;
-		amountCents?: number;
 	}
 ): Promise<TransitionResult> {
-	const listingPriceCents = getConfig('listing-billing.listing_price_cents');
-	const lockedRows = await tx
-		.select()
-		.from(listings)
-		.where(eq(listings.providerProfileId, input.providerProfileId))
-		.for('update');
-	const row = lockedRows[0];
-	if (!row || row.state !== 'paid_listed') {
-		return noOp(input.providerProfileId, row?.state ?? 'missing', []);
+	const row = await lockListing(tx, input.providerProfileId);
+	if (!row || row.state !== input.from) {
+		return unchanged(input.providerProfileId, row?.state ?? 'missing');
 	}
-
-	const invoiceId = newId<'InvoiceId'>();
-	await insertInvoice(tx, {
-		id: invoiceId,
+	await forceLapseFeaturing(tx, {
 		providerProfileId: input.providerProfileId,
-		lineItem: 'listing',
-		amountCents: input.amountCents ?? listingPriceCents,
-		status: 'failed',
-		pspInvoiceRef: input.pspInvoiceRef ?? null,
-		issuedAt: input.now
+		now: input.now,
+		correlationId: input.correlationId,
+		reason: 'listing_lapsed'
 	});
-
-	const gracePeriodDays = getConfig('listing-billing.grace_period_days');
-	const endsAt = graceEndsAt(input.now, gracePeriodDays);
-
-	await tx
-		.update(listings)
-		.set({
-			state: 'grace',
+	const endsAt = graceEndsAt(input.now, getConfig('listing-billing.grace_period_days'));
+	return commitTransition(tx, {
+		row,
+		updates: {
 			graceEndsAt: endsAt,
+			trialEndsAt: null,
 			currentPeriodEndsAt: null,
-			cancelAtPeriodEnd: false,
-			updatedAt: input.now
-		})
-		.where(eq(listings.providerProfileId, input.providerProfileId));
-
-	const events: DomainEvent[] = [
-		buildPaymentFailedEvent(
-			input.providerProfileId,
-			invoiceId,
-			input.amountCents ?? listingPriceCents,
-			input.correlationId,
-			input.now
-		),
-		buildGraceEnteredEvent(input.providerProfileId, input.correlationId, input.now, endsAt)
-	];
-
-	await writeAudit(tx, {
-		actorId: null,
-		actorRole: 'system',
-		action: 'listing-billing.state_transition',
-		targetType: 'subscription',
-		targetId: input.providerProfileId,
-		metadata: {
-			from: 'paid_listed',
-			to: 'grace',
-			kind: 'paid_listed_to_grace',
-			invoiceId
+			cancelAtPeriodEnd: false
 		},
+		newState: 'grace',
+		kind: `${input.from}_to_grace`,
+		events: [
+			graceEnteredEvent(
+				input.providerProfileId,
+				endsAt,
+				input.reason,
+				input.correlationId,
+				input.now
+			)
+		],
+		metadata: { reason: input.reason },
+		now: input.now,
 		correlationId: input.correlationId
 	});
+}
 
-	for (const event of events) {
-		await publish(tx, event);
+/** Transition #7: grace ran out unpaid. The only billing path that takes a profile down. */
+export async function unpublishAfterGrace(
+	tx: Transaction,
+	input: { providerProfileId: ProviderProfileId; now: Date; correlationId: string }
+): Promise<TransitionResult> {
+	const row = await lockListing(tx, input.providerProfileId);
+	if (!row || row.state !== 'grace') {
+		return unchanged(input.providerProfileId, row?.state ?? 'missing');
 	}
-
-	return {
-		applied: true,
+	await forceLapseFeaturing(tx, {
 		providerProfileId: input.providerProfileId,
-		previousState: 'paid_listed',
+		now: input.now,
+		correlationId: input.correlationId,
+		reason: 'listing_lapsed'
+	});
+	return commitTransition(tx, {
+		row,
+		updates: {},
+		newState: 'unpublished',
+		kind: 'grace_to_unpublished',
+		events: [listingLapsedEvent(input.providerProfileId, input.correlationId, input.now)],
+		now: input.now,
+		correlationId: input.correlationId
+	});
+}
+
+/** What a listing is already covered until, or that it cannot take a listing payment at all. */
+function currentCover(
+	row: ListingRow
+): { payable: true; coveredUntil: Date | null } | { payable: false } {
+	switch (row.state) {
+		case 'free_listed':
+			return { payable: true, coveredUntil: row.trialEndsAt };
+		case 'paid_listed':
+			return { payable: true, coveredUntil: row.currentPeriodEndsAt };
+		case 'grace':
+		case 'unpublished':
+			return { payable: true, coveredUntil: null };
+		default:
+			return { payable: false };
+	}
+}
+
+/**
+ * Transitions #2/#4/#6/#8 for a paid listing invoice, on any rail. Paying early never loses days:
+ * the new month starts at the end of the free period or the current paid month. Republish after
+ * a lapse is immediate — the `SubscriptionActivated`/`PaymentSucceeded` events drive it, with no
+ * review step (FR-MONET-04).
+ */
+export async function applyListingPayment(
+	tx: Transaction,
+	input: {
+		providerProfileId: ProviderProfileId;
+		invoiceId: InvoiceId;
+		rail: SettlementRail;
+		now: Date;
+		correlationId: string;
+	}
+): Promise<TransitionResult> {
+	const row = await lockListing(tx, input.providerProfileId);
+	if (!row) return unchanged(input.providerProfileId, 'missing');
+	const cover = currentCover(row);
+	if (!cover.payable) return unchanged(input.providerProfileId, row.state);
+	const coveredUntil = cover.coveredUntil;
+
+	const events: DomainEvent[] =
+		row.state === 'paid_listed'
+			? []
+			: [subscriptionActivatedEvent(input.providerProfileId, input.correlationId, input.now)];
+	return commitTransition(tx, {
+		row,
+		updates: {
+			currentPeriodEndsAt: periodEndAfterPayment({ now: input.now, coveredUntil }),
+			trialEndsAt: null,
+			graceEndsAt: null,
+			cancelAtPeriodEnd: false
+		},
+		newState: 'paid_listed',
+		kind: `payment_from_${row.state}`,
+		events,
+		metadata: { invoiceId: input.invoiceId, rail: input.rail },
+		now: input.now,
+		correlationId: input.correlationId
+	});
+}
+
+/**
+ * A saved-card charge for the listing was declined. A live listing enters grace (transition #5,
+ * or #3 when the free period just ended); a listing already in grace or unpublished only records
+ * the failure so the provider can try another way to pay.
+ */
+export async function applyListingChargeFailure(
+	tx: Transaction,
+	input: {
+		providerProfileId: ProviderProfileId;
+		invoiceId: InvoiceId;
+		amountCents: number;
+		now: Date;
+		correlationId: string;
+	}
+): Promise<TransitionResult> {
+	const failed = paymentFailedEvent(
+		{
+			providerProfileId: input.providerProfileId,
+			invoiceId: input.invoiceId,
+			amountCents: input.amountCents,
+			lineItem: 'listing'
+		},
+		input.correlationId,
+		input.now
+	);
+	await publish(tx, failed);
+
+	const row = await lockListing(tx, input.providerProfileId);
+	if (!row) return unchanged(input.providerProfileId, 'missing');
+	if (row.state !== 'free_listed' && row.state !== 'paid_listed') {
+		return { ...unchanged(input.providerProfileId, row.state), events: [failed] };
+	}
+	const graced = await enterGrace(tx, {
+		providerProfileId: input.providerProfileId,
+		from: row.state,
+		reason: 'payment_failed',
+		now: input.now,
+		correlationId: input.correlationId
+	});
+	return { ...graced, events: [failed, ...graced.events] };
+}
+
+/**
+ * End of a billing holiday (FR-MONET-12): a listing in grace gets a full fresh grace period from
+ * now, and `GraceEntered` restarts dunning from day 1.
+ */
+export async function rearmGrace(
+	tx: Transaction,
+	input: { providerProfileId: ProviderProfileId; now: Date; correlationId: string }
+): Promise<TransitionResult> {
+	const row = await lockListing(tx, input.providerProfileId);
+	if (!row || row.state !== 'grace') {
+		return unchanged(input.providerProfileId, row?.state ?? 'missing');
+	}
+	const endsAt = graceEndsAt(input.now, getConfig('listing-billing.grace_period_days'));
+	return commitTransition(tx, {
+		row,
+		updates: { graceEndsAt: endsAt },
 		newState: 'grace',
-		invoiceId,
-		events
-	};
-}
-
-function noOp(
-	providerProfileId: ProviderProfileId,
-	state: string,
-	events: DomainEvent[]
-): TransitionResult {
-	return {
-		applied: false,
-		providerProfileId,
-		previousState: state,
-		newState: state,
-		invoiceId: null,
-		events
-	};
-}
-
-function buildGraceEnteredEvent(
-	providerProfileId: ProviderProfileId,
-	correlationId: string,
-	now: Date,
-	graceEnds: Date
-): DomainEvent<'GraceEntered', { subscriptionId: string; graceEndsAt: string }> {
-	return {
-		eventId: newId<'OutboxEventId'>(),
-		eventName: 'GraceEntered',
-		version: 1,
-		occurredAt: asInstant(now.toISOString()),
-		correlationId,
-		payload: {
-			subscriptionId: providerProfileId,
-			graceEndsAt: graceEnds.toISOString()
-		}
-	};
-}
-
-function buildListingLapsedEvent(
-	providerProfileId: ProviderProfileId,
-	correlationId: string,
-	now: Date
-): DomainEvent<'ListingLapsed', { subscriptionId: string; providerProfileId: string }> {
-	return {
-		eventId: newId<'OutboxEventId'>(),
-		eventName: 'ListingLapsed',
-		version: 1,
-		occurredAt: asInstant(now.toISOString()),
-		correlationId,
-		payload: {
-			subscriptionId: providerProfileId,
-			providerProfileId
-		}
-	};
-}
-
-function buildPaymentSucceededEvent(
-	providerProfileId: ProviderProfileId,
-	invoiceId: InvoiceId,
-	amountCents: number,
-	correlationId: string,
-	now: Date
-): DomainEvent<
-	'PaymentSucceeded',
-	{ subscriptionId: string; invoiceId: string; amount: { cents: number; currency: 'ZAR' } }
-> {
-	return {
-		eventId: newId<'OutboxEventId'>(),
-		eventName: 'PaymentSucceeded',
-		version: 1,
-		occurredAt: asInstant(now.toISOString()),
-		correlationId,
-		payload: {
-			subscriptionId: providerProfileId,
-			invoiceId,
-			amount: { cents: amountCents, currency: 'ZAR' }
-		}
-	};
-}
-
-function buildPaymentFailedEvent(
-	providerProfileId: ProviderProfileId,
-	invoiceId: InvoiceId,
-	amountCents: number,
-	correlationId: string,
-	now: Date
-): DomainEvent<
-	'PaymentFailed',
-	{ subscriptionId: string; invoiceId: string; amount: { cents: number; currency: 'ZAR' } }
-> {
-	return {
-		eventId: newId<'OutboxEventId'>(),
-		eventName: 'PaymentFailed',
-		version: 1,
-		occurredAt: asInstant(now.toISOString()),
-		correlationId,
-		payload: {
-			subscriptionId: providerProfileId,
-			invoiceId,
-			amount: { cents: amountCents, currency: 'ZAR' }
-		}
-	};
-}
-
-function buildSubscriptionActivatedEvent(
-	providerProfileId: ProviderProfileId,
-	correlationId: string,
-	now: Date
-): DomainEvent<'SubscriptionActivated', { subscriptionId: string; providerProfileId: string }> {
-	return {
-		eventId: newId<'OutboxEventId'>(),
-		eventName: 'SubscriptionActivated',
-		version: 1,
-		occurredAt: asInstant(now.toISOString()),
-		correlationId,
-		payload: {
-			subscriptionId: providerProfileId,
-			providerProfileId
-		}
-	};
+		kind: 'grace_rearmed',
+		events: [
+			graceEnteredEvent(
+				input.providerProfileId,
+				endsAt,
+				'holiday_ended',
+				input.correlationId,
+				input.now
+			)
+		],
+		metadata: { reason: 'holiday_ended' },
+		now: input.now,
+		correlationId: input.correlationId
+	});
 }

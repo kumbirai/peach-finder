@@ -1,6 +1,8 @@
 export type FeaturingState = 'active' | 'lapsed';
 
-export type FeaturingLapseReason = 'cancelled' | 'payment_failed' | 'listing_lapsed';
+/** `not_renewed`: a prepaid featuring month ended without a top-up (FR-MONET-10). */
+export type FeaturingLapseReason =
+	'cancelled' | 'payment_failed' | 'not_renewed' | 'listing_lapsed';
 
 export const FEATURABLE_LISTING_STATES = ['free_listed', 'paid_listed'] as const;
 
@@ -11,12 +13,11 @@ export function isFeaturableListingState(state: string): boolean {
 export function canPurchaseFeaturing(input: {
 	listingState: string;
 	hasActiveFeaturing: boolean;
-	hasPaymentMethod: boolean;
+	/** A saved card, or at least one non-card rail the provider can pay on. */
+	hasWayToPay: boolean;
 }): boolean {
 	return (
-		isFeaturableListingState(input.listingState) &&
-		!input.hasActiveFeaturing &&
-		input.hasPaymentMethod
+		isFeaturableListingState(input.listingState) && !input.hasActiveFeaturing && input.hasWayToPay
 	);
 }
 

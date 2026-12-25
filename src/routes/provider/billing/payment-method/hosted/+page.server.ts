@@ -2,7 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions } from '@sveltejs/kit';
 import type { Role } from '$lib/server/shared/auth-context';
 import { publicAppOrigin } from '$lib/server/env';
-import { getFakePaymentGateway } from '$lib/server/modules/listing-billing';
+import { getFakePaymentGateway } from '$lib/server/modules/listing-billing/infra/fake-payment-gateway';
 import { hostedCallbackPath } from './callback-path';
 
 export const _requiredRole: Role = 'provider';

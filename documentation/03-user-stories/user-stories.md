@@ -151,15 +151,17 @@ Grounded in BRD §5; named so stories and design work can refer to a person, not
   As a seeker, I want the full profile — photos, intro, services with prices, tags, languages, reviews, response time, online status, and contact actions — so that the profile replaces the "so, tell me about yourself" phone call.
   **Acceptance criteria:**
   - Profile renders the complete FR-PROF-01 field set; gallery supports 1–12 photos with the primary first.
+  - Tapping or clicking the hero photo opens a full-screen photo viewer with previous/next controls, a position label, arrow-key and swipe stepping, and Escape/Close to dismiss; focus returns to the photo that opened it (FR-PROF-14).
   - Trust badges sit directly under the provider name; rating average + count near the top — trust signals are above the fold at 360 px (FR-PROF-10).
   - Services are listed with name, optional description, duration, and price.
+  - At desktop widths the hero is a portrait photo (4:5) beside the profile content, not a wide crop that cuts off the face; the desktop contact card is titled "Contact {name}", stays in view while reading (sticky), and does not repeat facts already shown in the header.
   - Profile is viewable without an account, loads ≤ 2.5 s on subsequent navigations, and renders server-side with correct link-preview metadata.
-  **Traces:** FR-PROF-01, FR-PROF-10, FR-ACC-01, FR-UX-02, FR-UX-08.
+  **Traces:** FR-PROF-01, FR-PROF-10, FR-PROF-14, FR-ACC-01, FR-UX-02, FR-UX-08.
 
 - **US-VIEW-02 (M) — Honest presence, not surveillance**
   As a seeker, I want to see whether the provider is online or roughly when they were last active, so that I can gauge whether to expect a quick reply — without anyone being trackable.
   **Acceptance criteria:**
-  - Online status shows "online" (recent heartbeat) or coarse buckets only: "today", "this week", "a while ago". Exact last-seen timestamps are never exposed by UI or API (server-side coarsening, SR-APP-06).
+  - Online status shows "online" (recent heartbeat) or coarse buckets only: "today", "this week", "a while ago". Exact last-seen timestamps are never exposed by UI or API (server-side coarsening, SR-APP-06). The UI renders one scale everywhere — "Active today" → "Active this week" → no label; the "a while ago" bucket shows nothing rather than a stale-sounding claim (FR-PROF-06).
   - Response time appears in honest buckets ("usually replies within 30 minutes / within a few hours / within a day"); providers with too little data show no claim rather than a fabricated one.
   **Traces:** FR-PROF-06, FR-MSG-08, SR-APP-06.
 
@@ -207,6 +209,7 @@ Grounded in BRD §5; named so stories and design work can refer to a person, not
   **Acceptance criteria:**
   - Given I tap an account-gated action, when I complete sign-up or sign-in, then I am returned to the same profile/thread with my context intact — including a message draft I had started composing.
   - The interruption is one screen; Google OAuth is available at launch (Apple S); email+password always remains available.
+  - Gated-action links (Message, review, report, block) are root-relative (`/sign-in?returnTo=…`) so the flow never leaves the host the seeker is on; absolute `PUBLIC_APP_ORIGIN` URLs are reserved for emails and share links. The screen copy matches the flow: the account-creation subtitle invites a new seeker ("Create an account to connect with therapists near you."), and "Welcome back." appears only in sign-in mode.
   - Given I registered by email, I must verify my email before my first message sends; the pending message is held and sent on verification, not lost.
   **Traces:** FR-ACC-02, FR-ACC-05, FR-UX-06, SR-INT-04.
 
@@ -262,6 +265,9 @@ Grounded in BRD §5; named so stories and design work can refer to a person, not
   As a provider juggling clients (Naledi), I want threads ordered by latest activity with unread indicators surfaced in the app chrome, so that no enquiry silently goes cold.
   **Acceptance criteria:**
   - Thread list ordered by latest activity; unread state per thread; unread count in app chrome for both roles.
+  - Every thread row shows a last-message preview, or "No messages yet"; unread rows are visually distinct (dot, weight, surface) from read rows. An empty thread opens on "Start the conversation with {name}" with the counterpart's avatar instead of a blank pane.
+  - The provider (practice) inbox shows 30 threads per page with "Newer conversations" / "Older conversations" links, an All / Unread filter, and a "Find a conversation" search by seeker name (case-insensitive, ≤100 characters, `%` and `_` matched literally). Filter and search carry across pages; a filter with no matches says "No conversations match this filter." The dashboard inbox summary shows the latest 30 and flags when more exist (FR-MSG-06).
+  - The unread count badge sits on Messages only; Dashboard carries no duplicate message count.
   - New-message notifications follow E12 rules (delay-if-unread email, batching, block silence).
   **Traces:** FR-MSG-06, FR-MSG-07, FR-NOTIF-01/03.
 
@@ -532,6 +538,26 @@ Grounded in BRD §5; named so stories and design work can refer to a person, not
   - Ranking effect and "Featured" labelling behave exactly per US-DISC-06.
   **Traces:** FR-MONET-05, FR-SRCH-08.
 
+- **US-BILL-06 (M) — Pay without a card**
+  As a provider who doesn't have — or doesn't want to use — a card, I want to pay my listing or featuring for a month by instant EFT, Capitec Pay, a voucher (1Voucher, OTT, BluVoucher) or a plain bank transfer, so that a card is never the price of being listed.
+  **Acceptance criteria:**
+  - The billing page offers every rail enabled in platform config; a disabled rail is not shown and is rejected server-side.
+  - Each top-up buys exactly one month at the configured price; paying early never loses days.
+  - Manual EFT shows a unique reference, the amount and the bank details, with an honest "up to 2 business days" note; no proof-of-payment upload.
+  - A voucher worth more than the price leaves account credit (when the issuer can't redeem part of it), shown on the billing page and applied automatically next time.
+  - Prepaid listings get a "top up due" reminder before the period ends; if not topped up, the normal grace lifecycle runs with "top up" copy, never "your card failed".
+  - A non-card payment republishes an unpublished listing immediately, exactly like a card payment — no review step.
+  - Voucher PINs never appear in logs or storage; repeated wrong PINs are throttled.
+  **Traces:** FR-MONET-01, FR-MONET-06, FR-MONET-10, FR-MONET-11, SR-INT-08, SR-SEC-10.
+
+- **US-BILL-07 (M) — Losing a payment provider never costs me my listing**
+  As a provider, if the platform loses a payment provider I never get unpublished for it; as the platform, an admin can pause the lapse lifecycle while a rail is replaced.
+  **Acceptance criteria:**
+  - While the billing holiday is on, nobody enters grace or is unpublished for non-payment; payments still land.
+  - When it ends, everyone overdue or in grace gets a full fresh grace period and dunning restarts from day 1.
+  - Turning it on and off is audit-logged; manual EFT keeps working with every PSP disabled.
+  **Traces:** FR-MONET-12, SR-AVL-06, FR-ADM-06, FR-ADM-08.
+
 *(Guards: no seeker-to-provider payment flow of any kind exists — no checkout, deposits, tips, or "pay through us" affordances. FR-MONET-08. Pricing amounts are console configuration, FR-MONET-07.)*
 
 ---
@@ -577,14 +603,17 @@ Grounded in BRD §5; named so stories and design work can refer to a person, not
   As an admin, I want each report with reporter, reported party, reason, the content in context (for message reports: the reported thread), and the reported party's history, resolved by my explicit dismiss-with-note or act decision, so that nothing auto-resolves and nothing festers.
   **Acceptance criteria:**
   - Every report reaches a recorded human resolution; nothing auto-resolves or auto-expires.
+  - Open reports against one party form one case. Each collapsed case row shows severity, open-report count, reasons, the reporter's name, and a one-line report excerpt. The queue sorts oldest-first (default), newest-first, or by highest severity, filters by reason, and states the page's overdue count once in the header. Severity orders the queue only and never resolves or acts on anything (FR-ADM-03).
+  - Given I select up to 25 cases and enter one dismissal note, when I review and then confirm the dismissal, then every open report in those cases is dismissed individually — each with the note, its own audit entry, and its reporter notified — and the result counts the reports dismissed. Reports already resolved are skipped and never counted. There is no bulk act (FR-ADM-03a).
   - Message-content access exists *only* through a filed report's thread — the console has no general message-browsing capability.
-  **Traces:** FR-ADM-03, FR-ADM-04, FR-MSG-09.
+  **Traces:** FR-ADM-03, FR-ADM-03a, FR-ADM-04, FR-MSG-09.
 
 - **US-ADMIN-04 (M) — The only hands that take content down**
   As an admin, I want the explicit moderation actions — remove photo, remove review, unpublish profile (provider notified with reason; may edit and republish themself), suspend, reinstate, revoke identity badge — each demanding a recorded reason, so that takedown is always a reasoned human act.
   **Acceptance criteria:**
   - These actions are the only mechanisms in the product that remove content; each requires an explicit reason; each notifies the affected party per E12; each is audit-logged in the same transaction (SR-APP-12).
   - Admin unpublish is *not* a republish gate: the provider may edit and republish themself.
+  - The target is found by name, email, or ID and confirmed from a resolved preview; Record action stays disabled until a target is resolved and a reason entered, and the confirmation step remains.
   **Traces:** FR-ADM-05, FR-TRUST-05, FR-ADM-08, SR-DATA-05.
 
 - **US-ADMIN-05 (M) — Look up anyone, impersonate no one**
@@ -602,6 +631,16 @@ Grounded in BRD §5; named so stories and design work can refer to a person, not
 - **US-ADMIN-08 (S) — See the scaling wall coming**
   As an admin, I want an ops dashboard — identity-queue depth/age, reports-queue depth/age, new registrations, active listings — so that the manual-review scaling risk (BRD risk #2) is visible before it lands.
   **Traces:** FR-ADM-09, SR-OBS-07.
+
+- **US-ADMIN-09 (M) — Every bank transfer lands exactly once**
+  As an admin, I want to import bank-statement lines, see suggested matches to EFT invoices by reference and amount, confirm them, work the exceptions, and record non-card refunds, so that a provider's transfer always counts and never counts twice.
+  **Acceptance criteria:**
+  - Re-importing the same statement never creates duplicate lines; a line can be applied at most once.
+  - Exact reference + amount matches are suggested; everything else lands in an exceptions list that needs an admin decision with a reason.
+  - Overpayments become credit; underpayments are credited and the invoice stays open for the balance.
+  - A payment against an expired reference still counts once an admin applies it.
+  - Every apply, dismiss and refund record is audit-logged; nothing in this flow can unpublish or gate a profile.
+  **Traces:** FR-ADM-10, FR-MONET-11, FR-ADM-08.
 
 ---
 
@@ -643,11 +682,11 @@ Grounded in BRD §5; named so stories and design work can refer to a person, not
 | E8 AVAIL | 4 | 1 | 0 | 5 |
 | E9 VERIF | 3 | 0 | 0 | 3 |
 | E10 ANLY | 3 | 1 | 0 | 4 |
-| E11 BILL | 5 | 0 | 0 | 5 |
+| E11 BILL | 7 | 0 | 0 | 7 |
 | E12 NOTIF | 3 | 1 | 0 | 4 |
-| E13 ADMIN | 7 | 1 | 0 | 8 |
+| E13 ADMIN | 8 | 1 | 0 | 9 |
 | E14 PRIV | 4 | 0 | 0 | 4 |
-| **Total** | **64** | **11** | **1** | **76** |
+| **Total** | **67** | **11** | **1** | **79** |
 
 A suggested build order (informing `04-solution-architecture` sequencing, not binding it): E3+E7 (accounts, profiles) → E8+E1 (availability, discovery — the proposition) → E2+E4 (profile view, messaging) → E6+E13 (safety + admin, before public launch) → E11 (billing, before free periods start expiring) → E5, E9, E10, E12, E14 threads woven throughout.
 
@@ -807,9 +846,9 @@ Every FRS requirement is delivered by at least one story (or is a W-guard honour
 | MSG (01–09; 10 guard) | US-MSG-01..06; payment guard in E11 note |
 | REV (01–07; 08 guard) | US-REV-01..06, US-VIEW-05 |
 | TRUST (01–09; 10 guard) | US-VIEW-04, US-SAFE-01..03, US-VERIF-01..03, US-ADMIN-02/04 |
-| ADM (01–09) | US-ADMIN-01..08 |
+| ADM (01–10) | US-ADMIN-01..09 |
 | ANLY (01–05; 06 guard) | US-ANLY-01..04 |
-| MONET (01–08; 09 guard) | US-BILL-01..05; guards noted §14 |
+| MONET (01–08, 10–12; 09 guard) | US-BILL-01..07, US-ADMIN-09; guards noted §14 |
 | NOTIF (01–04) | US-NOTIF-01..04 (+ referenced across epics) |
 | UX (01–08) | Definition of Done (§1) + US-DISC-07/08, US-ACC-02, US-PONB-02 |
 | PRIV (01–07) | US-PRIV-01..04, US-ACC-05, US-ANLY-02 |

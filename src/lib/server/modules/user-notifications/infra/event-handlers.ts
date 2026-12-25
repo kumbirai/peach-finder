@@ -9,11 +9,16 @@ import type { DomainEvent } from '../../../shared/events';
 import { type ProviderProfileId, type ReviewId, type UserId } from '../../../shared/ids';
 import { markProcessed } from '../../../shared/outbox';
 import {
+	billingCreditAddedCopy,
 	billingDeepLinkPath,
-	billingGraceCopy,
+	billingGraceReminderCopy,
+	billingGraceStartedCopy,
 	billingPaymentCopy,
+	billingTopUpDueCopy,
 	billingTrialEndingCopy,
 	billingUnpublishedCopy,
+	type BillingGraceReason,
+	type BillingLineItem,
 	moderationDeepLinkPath,
 	moderationOutcomeCopy,
 	profileDeepLinkPath,
@@ -28,6 +33,7 @@ import {
 import { recordNotification } from './dispatch';
 import { notificationLog } from './schema';
 import { formatBillingDate } from '../../../../format-datetime';
+import { formatRand } from '../../../../format-rand';
 import { getConfig } from '../../platform-configuration';
 
 type HandlerContext = {
@@ -274,53 +280,50 @@ async function notifyBillingOwner(
 	});
 }
 
+type Money = { cents: number; currency: 'ZAR' };
+
 export async function handlePaymentSucceeded(
 	db: Database,
 	event: DomainEvent<
 		'PaymentSucceeded',
-		{ subscriptionId: string; invoiceId: string; amount: number }
+		{ subscriptionId: string; invoiceId: string; amount: Money; lineItem?: BillingLineItem }
 	>
 ): Promise<void> {
-	await withIdempotentDispatch(
-		{ db, event, subscriber: 'user-notifications.billing' },
-		async (tx, now) => {
-			const profileId = event.payload.subscriptionId as ProviderProfileId;
-			if (!profileId) return;
-			const paymentCopy = billingPaymentCopy(true);
-			await notifyBillingOwner(
-				tx,
-				profileId,
-				'billing_payment',
-				['email', 'in_app'],
-				paymentCopy.title,
-				paymentCopy.body,
-				billingDeepLinkPath(),
-				'subscription',
-				event.payload.subscriptionId,
-				event.correlationId,
-				now
-			);
-		}
-	);
+	await notifyPaymentOutcome(db, event, true);
 }
 
 export async function handlePaymentFailed(
 	db: Database,
-	event: DomainEvent<'PaymentFailed', { subscriptionId: string; invoiceId: string; amount: number }>
+	event: DomainEvent<
+		'PaymentFailed',
+		{ subscriptionId: string; invoiceId: string; amount: Money; lineItem?: BillingLineItem }
+	>
+): Promise<void> {
+	await notifyPaymentOutcome(db, event, false);
+}
+
+async function notifyPaymentOutcome(
+	db: Database,
+	event: DomainEvent<
+		'PaymentSucceeded' | 'PaymentFailed',
+		{ subscriptionId: string; lineItem?: BillingLineItem }
+	>,
+	succeeded: boolean
 ): Promise<void> {
 	await withIdempotentDispatch(
 		{ db, event, subscriber: 'user-notifications.billing' },
 		async (tx, now) => {
 			const profileId = event.payload.subscriptionId as ProviderProfileId;
 			if (!profileId) return;
-			const paymentCopy = billingPaymentCopy(false);
+			// Events recorded before line items were added are always listing payments.
+			const copy = billingPaymentCopy({ succeeded, lineItem: event.payload.lineItem ?? 'listing' });
 			await notifyBillingOwner(
 				tx,
 				profileId,
 				'billing_payment',
 				['email', 'in_app'],
-				paymentCopy.title,
-				paymentCopy.body,
+				copy.title,
+				copy.body,
 				billingDeepLinkPath(),
 				'subscription',
 				event.payload.subscriptionId,
@@ -333,7 +336,10 @@ export async function handlePaymentFailed(
 
 export async function handleGraceEntered(
 	db: Database,
-	event: DomainEvent<'GraceEntered', { subscriptionId: string; graceEndsAt: string }>
+	event: DomainEvent<
+		'GraceEntered',
+		{ subscriptionId: string; graceEndsAt: string; reason?: BillingGraceReason }
+	>
 ): Promise<void> {
 	await withIdempotentDispatch(
 		{ db, event, subscriber: 'user-notifications.dunning' },
@@ -344,7 +350,11 @@ export async function handleGraceEntered(
 				event.payload.graceEndsAt,
 				getConfig('platform-configuration.operating_timezone')
 			);
-			const graceCopy = billingGraceCopy(graceLabel);
+			// Events recorded before reasons were added came from a failed or missing payment.
+			const graceCopy = billingGraceStartedCopy(
+				graceLabel,
+				event.payload.reason ?? 'payment_failed'
+			);
 			await notifyBillingOwner(
 				tx,
 				profileId,
@@ -352,6 +362,73 @@ export async function handleGraceEntered(
 				['email', 'in_app'],
 				graceCopy.title,
 				graceCopy.body,
+				billingDeepLinkPath(),
+				'subscription',
+				event.payload.subscriptionId,
+				event.correlationId,
+				now
+			);
+		}
+	);
+}
+
+export async function handleTopUpDueSoon(
+	db: Database,
+	event: DomainEvent<
+		'TopUpDueSoon',
+		{ subscriptionId: string; providerProfileId: string; lineItem: BillingLineItem; dueAt: string }
+	>
+): Promise<void> {
+	await withIdempotentDispatch(
+		{ db, event, subscriber: 'user-notifications.top-up-reminder' },
+		async (tx, now) => {
+			const dueLabel = formatBillingDate(
+				event.payload.dueAt,
+				getConfig('platform-configuration.operating_timezone')
+			);
+			const copy = billingTopUpDueCopy({ lineItem: event.payload.lineItem, dueLabel });
+			await notifyBillingOwner(
+				tx,
+				event.payload.providerProfileId,
+				'billing_top_up_due',
+				['email', 'in_app'],
+				copy.title,
+				copy.body,
+				billingDeepLinkPath(),
+				'subscription',
+				event.payload.subscriptionId,
+				event.correlationId,
+				now
+			);
+		}
+	);
+}
+
+const INCOMING_CREDIT_REASONS = new Set(['overpayment', 'unapplied_payment', 'refunded_to_credit']);
+
+/** Tells the provider when money became account credit; spending credit is shown on the receipt. */
+export async function handleCreditChanged(
+	db: Database,
+	event: DomainEvent<
+		'CreditChanged',
+		{ subscriptionId: string; balance: Money; change: Money; reason: string }
+	>
+): Promise<void> {
+	await withIdempotentDispatch(
+		{ db, event, subscriber: 'user-notifications.credit-notice' },
+		async (tx, now) => {
+			if (!INCOMING_CREDIT_REASONS.has(event.payload.reason)) return;
+			const copy = billingCreditAddedCopy({
+				amountLabel: formatRand(event.payload.change.cents),
+				balanceLabel: formatRand(event.payload.balance.cents)
+			});
+			await notifyBillingOwner(
+				tx,
+				event.payload.subscriptionId,
+				'billing_payment',
+				['email', 'in_app'],
+				copy.title,
+				copy.body,
 				billingDeepLinkPath(),
 				'subscription',
 				event.payload.subscriptionId,
@@ -445,6 +522,7 @@ export async function dispatchGraceDunningReminder(
 		providerProfileId: ProviderProfileId;
 		graceEndsAt: Date;
 		dayInGrace: number;
+		renewalMode: 'card' | 'prepaid';
 		correlationId: string;
 		now: Date;
 	}
@@ -453,7 +531,11 @@ export async function dispatchGraceDunningReminder(
 		input.graceEndsAt,
 		getConfig('platform-configuration.operating_timezone')
 	);
-	const graceCopy = billingGraceCopy(graceLabel, input.dayInGrace);
+	const graceCopy = billingGraceReminderCopy({
+		graceLabel,
+		dayInGrace: input.dayInGrace,
+		renewalMode: input.renewalMode
+	});
 	await db.transaction(async (tx) => {
 		await notifyBillingOwner(
 			tx,
@@ -465,7 +547,7 @@ export async function dispatchGraceDunningReminder(
 			billingDeepLinkPath(),
 			'subscription',
 			input.providerProfileId,
-			`${input.correlationId}-dunning-${input.dayInGrace}`,
+			`${input.correlationId}-dunning-${input.graceEndsAt.toISOString()}-${input.dayInGrace}`,
 			input.now
 		);
 	});

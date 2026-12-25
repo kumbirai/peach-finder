@@ -92,4 +92,42 @@ describe('US-ADMIN-06 platform config updates integration', () => {
 			}
 		});
 	}, 90_000);
+
+	it('keeps digit-only and boolean-looking strings as strings after a cache reload', async () => {
+		resetConfigCacheForTests();
+		await withTestDatabase(async (db) => {
+			await seedPlatform(db);
+			await loadConfigCache(db);
+			await db.insert(users).values({
+				id: ADMIN_ID,
+				displayName: 'Platform Admin',
+				email: 'admin@example.com',
+				isAdmin: true,
+				status: 'active'
+			});
+
+			for (const [key, value] of [
+				['listing-billing.eft_account_number', '62123456789'],
+				['listing-billing.eft_branch_code', '250655'],
+				['listing-billing.eft_bank_name', 'true']
+			] as const) {
+				const result = await updateConfig(db, {
+					key,
+					value,
+					actor: adminActor(),
+					clock: new SystemClock(),
+					correlationId: `corr-string-${key}`
+				});
+				expect(result.ok).toBe(true);
+			}
+
+			resetConfigCacheForTests();
+			await loadConfigCache(db);
+			expect(getConfig('listing-billing.eft_account_number')).toBe('62123456789');
+			expect(getConfig('listing-billing.eft_branch_code')).toBe('250655');
+			expect(getConfig('listing-billing.eft_bank_name')).toBe('true');
+			expect(getConfig('listing-billing.lapse_paused')).toBe(false);
+			expect(getConfig('listing-billing.enabled_rails')).toEqual(['card', 'paystack_eft']);
+		});
+	});
 });

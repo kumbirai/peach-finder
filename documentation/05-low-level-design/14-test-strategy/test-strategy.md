@@ -121,7 +121,7 @@ Money and idempotency are the highest-consequence bugs in the system — this mo
 |---|---|
 | domain | Full lifecycle state machine (§4, all 8 rows) including the self-loop and the "listing never went down" grace-period assertion (profile `publish_state` unaffected while `subscription.state='grace'`) |
 | app | **Webhook idempotency:** replay the identical Paystack event ID twice — assert exactly one state transition, one invoice write, one audit entry, one outbox event; the second call is a fast 200 no-op with zero side effects |
-| app | Webhook signature verification: a tampered payload with a stale/invalid signature is rejected with 401 **before** touching `processed_webhooks` or any state |
+| app | Webhook signature verification: a tampered payload with a stale/invalid signature is rejected with 401 **before** touching `processed_payment_events` or any state |
 | app | Daily lifecycle job re-derivation: simulate a "missed webhook" (PSP event never arrives) and assert the daily job still transitions `free_listed → grace → unpublished` correctly on stored-fact timestamps alone (the "heals" property, HLD §7.3) |
 | app | Free-period anti-abuse: a phone with an existing `phone_registry_history` entry gets **no** new trial on a fresh account registration — assert the resulting subscription starts directly in a payment-required state |
 | app | Featuring force-lapse: a listing entering `grace` or `unpublished` force-lapses an active featuring add-on in the **same transaction** as the listing transition, not a separate async step |

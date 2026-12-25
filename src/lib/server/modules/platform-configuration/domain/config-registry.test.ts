@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONFIG_DEFAULTS, validateCrossKeys } from './config-registry';
+import { CONFIG_DEFAULTS, ConfigRegistry, validateCrossKeys } from './config-registry';
 
 describe('ConfigRegistry', () => {
 	it('seeds the LLD defaults', () => {
@@ -30,5 +30,64 @@ describe('ConfigRegistry', () => {
 		expect(
 			validateCrossKeys(values).some((i) => i.path === 'listing-billing.dunning_offset_days')
 		).toBe(true);
+	});
+
+	it('defaults to card and Paystack EFT with the billing holiday off', () => {
+		expect(CONFIG_DEFAULTS['listing-billing.enabled_rails']).toEqual(['card', 'paystack_eft']);
+		expect(CONFIG_DEFAULTS['listing-billing.lapse_paused']).toBe(false);
+		expect(validateCrossKeys(CONFIG_DEFAULTS)).toEqual([]);
+	});
+
+	it('keeps at least one way to pay', () => {
+		const issues = validateCrossKeys({ ...CONFIG_DEFAULTS, 'listing-billing.enabled_rails': [] });
+		expect(issues.some((issue) => issue.path === 'listing-billing.enabled_rails')).toBe(true);
+	});
+
+	it('requires every bank detail before bank transfer can be switched on', () => {
+		const issues = validateCrossKeys({
+			...CONFIG_DEFAULTS,
+			'listing-billing.enabled_rails': ['manual_eft'],
+			'listing-billing.eft_bank_name': 'Example Bank'
+		});
+		expect(issues.some((issue) => issue.path === 'listing-billing.eft_account_name')).toBe(true);
+
+		expect(
+			validateCrossKeys({
+				...CONFIG_DEFAULTS,
+				'listing-billing.enabled_rails': ['manual_eft'],
+				'listing-billing.eft_bank_name': 'Example Bank',
+				'listing-billing.eft_account_name': 'Peach Finder (Pty) Ltd',
+				'listing-billing.eft_account_number': '1234567890',
+				'listing-billing.eft_branch_code': '250655'
+			})
+		).toEqual([]);
+	});
+
+	it('requires a voucher type before vouchers can be switched on', () => {
+		const issues = validateCrossKeys({
+			...CONFIG_DEFAULTS,
+			'listing-billing.enabled_rails': ['voucher']
+		});
+		expect(issues.some((issue) => issue.path === 'listing-billing.voucher_issuers')).toBe(true);
+	});
+
+	it('validates bank detail digits but allows them empty', () => {
+		const accountNumber = ConfigRegistry['listing-billing.eft_account_number'];
+		const branchCode = ConfigRegistry['listing-billing.eft_branch_code'];
+		expect(accountNumber.safeParse('').success).toBe(true);
+		expect(accountNumber.safeParse('12345').success).toBe(false);
+		expect(accountNumber.safeParse('62123456789').success).toBe(true);
+		expect(branchCode.safeParse('25065').success).toBe(false);
+		expect(branchCode.safeParse('250655').success).toBe(true);
+	});
+
+	it('keeps the top-up reminder inside the month', () => {
+		const issues = validateCrossKeys({
+			...CONFIG_DEFAULTS,
+			'listing-billing.top_up_reminder_days': 28
+		});
+		expect(issues.some((issue) => issue.path === 'listing-billing.top_up_reminder_days')).toBe(
+			true
+		);
 	});
 });

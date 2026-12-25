@@ -59,7 +59,7 @@ export {
 	stripForbiddenExportKeys,
 	exportPayloadHasForbiddenMaterial
 } from './infra/export-sanitize';
-export { CONFIG_KEYS, CONFIG_DEFAULTS, isConfigKey, type ConfigKey };
+export { CONFIG_KEYS, CONFIG_DEFAULTS, isConfigKey, type ConfigKey, type ConfigValue };
 export { submitSupportContact } from './app/submit-support-contact';
 export {
 	isValidAuditCursor,

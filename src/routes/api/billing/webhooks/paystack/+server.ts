@@ -3,19 +3,31 @@ import type { Role } from '$lib/server/shared/auth-context';
 import { getDb } from '$lib/server/db';
 import {
 	parsePaystackWebhookBody,
-	paystackWebhookSecret,
+	PAYSTACK_SIGNATURE_HEADER,
+	paystackWebhookSigningSecret,
+	paystackWebhookSourceAllowed,
+	processPaystackWebhook,
 	verifyPaystackWebhookSignature
-} from '$lib/server/modules/listing-billing/infra/webhook-signature';
-import { processPaystackWebhook } from '$lib/server/modules/listing-billing/infra/webhook-handler';
+} from '$lib/server/modules/listing-billing';
 
 export const _requiredRole: Role = 'anonymous';
 
+/** Paystack webhook (billing LLD §6): source address and signature first, before anything is read or written. */
 export const POST: RequestHandler = async ({ request, locals }) => {
+	if (!paystackWebhookSourceAllowed(locals.auth.ipAddress)) {
+		return new Response('Forbidden', { status: 403 });
+	}
 	const rawBody = await request.text();
-	const signature = request.headers.get('x-paystack-signature');
-	const secret = paystackWebhookSecret();
-
-	if (!secret || !verifyPaystackWebhookSignature(rawBody, signature, secret)) {
+	const signingSecret = paystackWebhookSigningSecret();
+	const verified =
+		signingSecret !== null &&
+		verifyPaystackWebhookSignature({
+			rawBody,
+			header: request.headers.get(PAYSTACK_SIGNATURE_HEADER),
+			signingSecret,
+			now: new Date()
+		});
+	if (!verified) {
 		return new Response('Invalid signature', { status: 401 });
 	}
 
@@ -24,8 +36,6 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		return json({ error: 'Invalid webhook payload' }, { status: 400 });
 	}
 
-	const db = getDb();
-	const result = await processPaystackWebhook(db, event, locals.correlationId, new Date());
-
+	const result = await processPaystackWebhook(getDb(), event, locals.correlationId, new Date());
 	return json({ data: result });
 };

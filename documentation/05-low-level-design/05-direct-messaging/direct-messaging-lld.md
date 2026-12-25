@@ -72,6 +72,16 @@ create index thread_provider_activity_idx on direct_messaging.thread (provider_p
 
 The `unique (seeker_id, provider_profile_id)` constraint makes "start a thread" idempotent at the database level (§8.1): a concurrent double-tap resolves to one thread via `ON CONFLICT`.
 
+**Provider (practice) inbox read (FR-MSG-06).** The `/messages?inbox=practice` page and the provider dashboard summary read through `listProviderInbox(db, ownerId, { limit, offset, unreadOnly, search })`, server-side and owner-scoped:
+
+| Option | Rule |
+|---|---|
+| `limit` / `offset` | `limit` clamped to 1–100 (default 30), `offset` ≥ 0. Order `last_activity_at desc, thread.id desc`, so pages are stable when activity times tie. The page asks for 31 rows to know whether an older page exists and renders 30; `page` is 1–10 000, anything else falls back to 1 |
+| `unreadOnly` (`?filter=unread`) | keeps threads with at least one message from the counterpart where `read_at is null` |
+| `search` (`?search=`) | trimmed, ≤100 characters, `seeker display_name ILIKE '%term%' ESCAPE '\'` with `\`, `%` and `_` escaped so they match literally |
+
+Seeker thread lists are unchanged (latest activity, no paging in V1).
+
 ### 3.2 `message`
 
 ```sql

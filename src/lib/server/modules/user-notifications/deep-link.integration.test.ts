@@ -83,7 +83,8 @@ describe('US-NOTIF-04 deep-link integration', () => {
 				payload: {
 					subscriptionId: PRIMARY_PROFILE_ID,
 					invoiceId: newId(),
-					amount: 29900
+					amount: { cents: 29900, currency: 'ZAR' },
+					lineItem: 'listing'
 				}
 			});
 

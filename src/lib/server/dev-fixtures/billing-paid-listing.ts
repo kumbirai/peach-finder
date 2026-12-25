@@ -33,6 +33,7 @@ export const POST: RequestHandler = async ({ request }) => {
 			currentPeriodEndsAt: periodEnd,
 			cancelAtPeriodEnd: false,
 			pspCustomerRef: 'CUS_dev_seed',
+			pspCustomerEmail: 'dev-seed@peachfinder.local',
 			pspAuthorizationCode: 'AUTH_dev_seed',
 			cardLast4: '4242',
 			cardBrand: 'Visa',

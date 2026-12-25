@@ -1,168 +1,107 @@
-import { eq } from 'drizzle-orm';
 import type { Database } from '../../../db';
-import type { ProviderProfileId } from '../../../shared/ids';
-import { applyFailedPaymentTransition, applyListingBillingTransition } from './billing-transitions';
-import { processedWebhooks } from './schema';
+import type { OpenBankingWebhook } from '../app/ports';
+import { recordAuthorizationRefundOutcome } from './authorization-refunds';
+import {
+	invoiceIdFromPspReference,
+	settlePspTransaction,
+	type PspSettlement
+} from './psp-settlement';
+import { recordPspInvoiceRefund, type PspRefundOutcome } from './refunds';
 import type { PaystackWebhookEvent } from './webhook-signature';
-import { processFeaturingPaymentFailed, processFeaturingPaymentWebhook } from './featuring-webhook';
 
 export type WebhookProcessResult =
-	| { status: 'duplicate' }
 	| { status: 'ignored'; reason: string }
-	| { status: 'processed'; providerProfileId: ProviderProfileId; transition: string };
+	| { status: 'processed'; settlement: PspSettlement['status'] }
+	| { status: 'processed'; refund: PspRefundOutcome | 'authorization_refund' };
 
-export async function isWebhookProcessed(db: Database, pspEventId: string): Promise<boolean> {
-	const rows = await db
-		.select({ pspEventId: processedWebhooks.pspEventId })
-		.from(processedWebhooks)
-		.where(eq(processedWebhooks.pspEventId, pspEventId))
-		.limit(1);
-	return rows.length > 0;
-}
-
-function isFeaturingCharge(event: PaystackWebhookEvent): boolean {
-	return event.data.metadata?.lineItem === 'featuring';
-}
-
+/**
+ * A verified Paystack webhook (signature checked at the route, before anything is read). Charge
+ * outcomes settle invoices and refund outcomes record refunds; either way the event is keyed in
+ * the payment ledger, so a replayed event changes nothing twice.
+ */
 export async function processPaystackWebhook(
 	db: Database,
 	event: PaystackWebhookEvent,
 	correlationId: string,
 	now: Date
 ): Promise<WebhookProcessResult> {
-	const already = await isWebhookProcessed(db, event.id);
-	if (already) {
-		return { status: 'duplicate' };
+	if (event.event === 'refund.processed' || event.event === 'refund.failed') {
+		return processRefundEvent(db, event, correlationId, now);
 	}
-
-	const providerProfileId = event.data.metadata?.providerProfileId;
-	if (!providerProfileId) {
-		return { status: 'ignored', reason: 'missing_provider_profile_id' };
-	}
-
-	const amountCents =
-		event.data.amount !== undefined ? Math.round(event.data.amount / 100) : undefined;
-
-	if (isFeaturingCharge(event)) {
-		if (event.event === 'charge.success') {
-			const activeFeaturing = await import('./featuring-read').then((m) =>
-				m.getActiveFeaturing(db, providerProfileId as ProviderProfileId)
-			);
-			const featuringInput = {
-				providerProfileId: providerProfileId as ProviderProfileId,
-				reference: event.data.reference ?? null,
-				eventId: event.id,
-				correlationId,
-				now,
-				kind: activeFeaturing ? ('renewal' as const) : ('purchase' as const),
-				...(amountCents !== undefined ? { amountCents } : {})
-			};
-			const result = await processFeaturingPaymentWebhook(db, featuringInput);
-
-			if (result.status === 'duplicate') {
-				return { status: 'duplicate' };
-			}
-			if (result.status === 'ignored') {
-				return { status: 'ignored', reason: result.reason };
-			}
-
-			return {
-				status: 'processed',
-				providerProfileId: providerProfileId as ProviderProfileId,
-				transition: result.kind === 'renewal' ? 'featuring_renewed' : 'featuring_activated'
-			};
-		}
-
-		if (event.event === 'charge.failed' || event.event === 'invoice.payment_failed') {
-			const failedInput = {
-				providerProfileId: providerProfileId as ProviderProfileId,
-				eventId: event.id,
-				correlationId,
-				now,
-				reference: event.data.reference ?? null,
-				...(amountCents !== undefined ? { amountCents } : {})
-			};
-			const result = await processFeaturingPaymentFailed(db, failedInput);
-
-			if (result.status === 'duplicate') {
-				return { status: 'duplicate' };
-			}
-			if (result.status === 'ignored') {
-				return { status: 'ignored', reason: result.reason };
-			}
-
-			return {
-				status: 'processed',
-				providerProfileId: providerProfileId as ProviderProfileId,
-				transition: 'featuring_lapsed'
-			};
-		}
-
+	if (event.event !== 'charge.success' && event.event !== 'charge.failed') {
 		return { status: 'ignored', reason: 'unsupported_event' };
 	}
-
-	return db.transaction(async (tx) => {
-		const inserted = await tx
-			.insert(processedWebhooks)
-			.values({ pspEventId: event.id, processedAt: now })
-			.onConflictDoNothing()
-			.returning({ pspEventId: processedWebhooks.pspEventId });
-
-		if (inserted.length === 0) {
-			return { status: 'duplicate' };
-		}
-
-		if (event.event === 'charge.success') {
-			const result = await applyListingBillingTransition(tx, {
-				providerProfileId: providerProfileId as ProviderProfileId,
-				kind: 'payment_from_unpublished',
-				now,
-				correlationId,
-				pspInvoiceRef: event.data.reference ?? null,
-				...(amountCents !== undefined ? { amountCents } : {})
-			});
-
-			if (!result.applied) {
-				await tx.delete(processedWebhooks).where(eq(processedWebhooks.pspEventId, event.id));
-				return {
-					status: 'ignored',
-					reason:
-						result.previousState === 'missing' ? 'listing_not_found' : 'payment_not_applicable'
-				};
-			}
-
-			return {
-				status: 'processed',
-				providerProfileId: providerProfileId as ProviderProfileId,
-				transition: result.newState === 'paid_listed' ? 'payment_applied' : 'no_op'
-			};
-		}
-
-		if (event.event === 'charge.failed' || event.event === 'invoice.payment_failed') {
-			const result = await applyFailedPaymentTransition(tx, {
-				providerProfileId: providerProfileId as ProviderProfileId,
-				now,
-				correlationId,
-				pspInvoiceRef: event.data.reference ?? null,
-				...(amountCents !== undefined ? { amountCents } : {})
-			});
-
-			if (!result.applied) {
-				await tx.delete(processedWebhooks).where(eq(processedWebhooks.pspEventId, event.id));
-				return {
-					status: 'ignored',
-					reason:
-						result.previousState === 'missing' ? 'listing_not_found' : 'failure_not_applicable'
-				};
-			}
-
-			return {
-				status: 'processed',
-				providerProfileId: providerProfileId as ProviderProfileId,
-				transition: 'paid_listed_to_grace'
-			};
-		}
-
-		return { status: 'ignored', reason: 'unsupported_event' };
+	const reference = event.data.reference;
+	if (!reference) return { status: 'ignored', reason: 'missing_reference' };
+	const settlement = await settlePspTransaction(db, {
+		source: 'paystack',
+		transaction: {
+			reference,
+			status: event.event === 'charge.success' ? 'success' : 'failed',
+			amountCents: event.data.amount ?? null,
+			currency: event.data.currency ?? null,
+			channel: event.data.channel ?? null
+		},
+		now,
+		correlationId
 	});
+	return { status: 'processed', settlement: settlement.status };
+}
+
+/**
+ * `refund.processed` / `refund.failed`. A refund of a card-authorization charge closes that
+ * refund request; a processed refund of an invoice transaction (issued in the Paystack dashboard)
+ * is recorded on the invoice. Other refund states change nothing — money has not moved yet.
+ */
+async function processRefundEvent(
+	db: Database,
+	event: PaystackWebhookEvent,
+	correlationId: string,
+	now: Date
+): Promise<WebhookProcessResult> {
+	const { transaction_reference: transactionReference, amount, currency } = event.data;
+	if (!transactionReference) return { status: 'ignored', reason: 'missing_reference' };
+	const status = event.event === 'refund.processed' ? 'processed' : 'failed';
+	if (
+		await recordAuthorizationRefundOutcome(db, { transactionReference, status, now, correlationId })
+	) {
+		return { status: 'processed', refund: 'authorization_refund' };
+	}
+	if (status === 'failed') return { status: 'ignored', reason: 'refund_failed' };
+	const invoiceId = invoiceIdFromPspReference(transactionReference);
+	if (!invoiceId) return { status: 'ignored', reason: 'unknown_reference' };
+	if (currency !== 'ZAR' || amount === undefined) {
+		return { status: 'ignored', reason: 'amount_mismatch' };
+	}
+	const refund = await recordPspInvoiceRefund(db, {
+		invoiceId,
+		refundKey: `refund:${event.data.refund_reference ?? `${transactionReference}:${amount}`}`,
+		transactionReference,
+		amountCents: amount,
+		now,
+		correlationId
+	});
+	return { status: 'processed', refund };
+}
+
+/** A verified open-banking webhook (the adapter checks the signature while parsing). */
+export async function processOpenBankingWebhook(
+	db: Database,
+	event: OpenBankingWebhook,
+	correlationId: string,
+	now: Date
+): Promise<WebhookProcessResult> {
+	const settlement = await settlePspTransaction(db, {
+		source: 'open_banking',
+		transaction: {
+			reference: event.reference,
+			status: event.status,
+			amountCents: event.amountCents,
+			currency: event.currency,
+			channel: 'open_banking'
+		},
+		now,
+		correlationId
+	});
+	return { status: 'processed', settlement: settlement.status };
 }

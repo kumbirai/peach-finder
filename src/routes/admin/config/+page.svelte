@@ -7,6 +7,7 @@
 	import { lexiconTargetLabel } from '$lib/admin/lexicon-label';
 	import { showAdminToast } from '$lib/admin/admin-toast';
 	import Button from '$lib/components/Button.svelte';
+	import AdminSelect from '$lib/components/AdminSelect.svelte';
 	import Input from '$lib/components/Input.svelte';
 	import StatusChip from '$lib/components/StatusChip.svelte';
 	import {
@@ -226,6 +227,16 @@
 									aria-invalid={error ? 'true' : undefined}
 									bind:value={() => drafts[field.key] ?? '', (next) => (drafts[field.key] = next)}
 								></textarea>
+								{#if error}<p class="field-error" role="alert">{error}</p>{/if}
+							{:else if field.inputType === 'choice'}
+								<AdminSelect
+									id={`value-${field.key}`}
+									name={`value:${field.key}`}
+									label={field.label}
+									options={[...(field.options ?? [])]}
+									invalid={Boolean(error)}
+									bind:value={() => drafts[field.key] ?? '', (next) => (drafts[field.key] = next)}
+								/>
 								{#if error}<p class="field-error" role="alert">{error}</p>{/if}
 							{:else if field.inputType === 'rands'}
 								<label class="config-card__label" for={`value-${field.key}`}>{field.label}</label>

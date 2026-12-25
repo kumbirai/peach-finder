@@ -1,265 +1,205 @@
 import { describe, expect, it } from 'vitest';
-import { eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { withTestDatabase } from '../../db/test-harness';
-import { seedCore, SEED_DUAL_ROLE_PROFILE_ID } from '../../../../../scripts/seed-core';
-import { seedPlatform, loadConfigCache } from '../platform-configuration';
-import { listings, processedWebhooks } from './infra/schema';
-import { runBillingLifecycleTick } from './infra/daily-lifecycle-job';
-import { processPaystackWebhook } from './infra/webhook-handler';
-import { signFakeWebhookPayload } from './infra/webhook-signature';
 import { providerProfiles } from '../provider-profile/infra/schema';
-import { getFakePaymentGateway, resetFakePaymentGateway } from './infra/fake-payment-gateway';
-import { publicAppOrigin } from '../../env';
+import { eq } from 'drizzle-orm';
+import {
+	adapters,
+	countRows,
+	invoicesOf,
+	OWNER,
+	ORIGIN,
+	PROVIDER,
+	readListing,
+	SAVED_CARD,
+	setListing,
+	setupBillingDatabase
+} from './billing.integration-support';
+import { runBillingLifecycleTick } from './infra/daily-lifecycle-job';
+import { getFakePaymentGateway } from './infra/fake-payment-gateway';
+import { processPaystackWebhook } from './infra/webhook-handler';
+import { parsePaystackWebhookBody } from './infra/webhook-signature';
+import { startTopUpForOwner } from './index';
 
 describe('US-BILL-04 lapse lifecycle integration', () => {
-	it('TC-BILL-04f: daily job transitions trial expiry to grace from stored timestamps', async () => {
+	it('TC-BILL-04f: daily job moves an expired free period to grace from stored timestamps', async () => {
 		await withTestDatabase(async (db) => {
-			await seedPlatform(db);
-			await loadConfigCache(db);
-			await seedCore(db);
-
-			const pastTrial = new Date('2026-08-20T00:00:00.000Z');
-			await db
-				.update(listings)
-				.set({
-					state: 'free_listed',
-					trialEndsAt: pastTrial,
-					updatedAt: new Date()
-				})
-				.where(eq(listings.providerProfileId, SEED_DUAL_ROLE_PROFILE_ID));
+			await setupBillingDatabase(db);
+			await setListing(db, {
+				state: 'free_listed',
+				trialEndsAt: new Date('2026-08-20T00:00:00.000Z')
+			});
 
 			const tick = await runBillingLifecycleTick(
 				db,
 				new Date('2026-09-01T00:00:00.000Z'),
-				'corr-bill-04f'
+				'corr-bill-04f',
+				adapters()
 			);
 			expect(tick.trialToGrace).toBe(1);
 
-			const row = await db
-				.select()
-				.from(listings)
-				.where(eq(listings.providerProfileId, SEED_DUAL_ROLE_PROFILE_ID))
-				.limit(1);
-			expect(row[0]?.state).toBe('grace');
-			expect(row[0]?.graceEndsAt).toBeTruthy();
+			const row = await readListing(db);
+			expect(row.state).toBe('grace');
+			expect(row.graceEndsAt?.toISOString()).toBe('2026-09-08T00:00:00.000Z');
+			const graceEvents = await countRows(
+				db,
+				sql`select count(*)::int as count from shared.outbox
+					where event_name = 'GraceEntered' and payload->>'reason' = 'trial_ended'`
+			);
+			expect(graceEvents).toBe(1);
+
+			const again = await runBillingLifecycleTick(
+				db,
+				new Date('2026-09-01T01:00:00.000Z'),
+				'corr-bill-04f-rerun',
+				adapters()
+			);
+			expect(again.trialToGrace).toBe(0);
 		});
 	});
 
-	it('TC-BILL-04b: grace expiry auto-unpublishes listing while retaining profile data', async () => {
+	it('TC-BILL-04b: grace expiry unpublishes while retaining profile data', async () => {
 		await withTestDatabase(async (db) => {
-			await seedPlatform(db);
-			await loadConfigCache(db);
-			await seedCore(db);
-
-			await db
-				.update(listings)
-				.set({
-					state: 'grace',
-					graceEndsAt: new Date('2026-09-01T00:00:00.000Z'),
-					updatedAt: new Date()
-				})
-				.where(eq(listings.providerProfileId, SEED_DUAL_ROLE_PROFILE_ID));
+			await setupBillingDatabase(db);
+			await setListing(db, { state: 'grace', graceEndsAt: new Date('2026-09-01T00:00:00.000Z') });
 
 			const tick = await runBillingLifecycleTick(
 				db,
 				new Date('2026-09-02T00:00:00.000Z'),
-				'corr-bill-04b'
+				'corr-bill-04b',
+				adapters()
 			);
 			expect(tick.graceToUnpublished).toBe(1);
-
-			const listing = await db
-				.select()
-				.from(listings)
-				.where(eq(listings.providerProfileId, SEED_DUAL_ROLE_PROFILE_ID))
-				.limit(1);
-			expect(listing[0]?.state).toBe('unpublished');
+			expect((await readListing(db)).state).toBe('unpublished');
 
 			const profile = await db
 				.select()
 				.from(providerProfiles)
-				.where(eq(providerProfiles.id, SEED_DUAL_ROLE_PROFILE_ID))
+				.where(eq(providerProfiles.id, PROVIDER))
 				.limit(1);
 			expect(profile[0]?.intro).toBeTruthy();
 		});
 	});
 
-	it('TC-BILL-04d/e: webhook signature + idempotency', async () => {
+	it('TC-BILL-04c: paying with the saved card while unpublished republishes at once', async () => {
 		await withTestDatabase(async (db) => {
-			process.env.ALLOW_DEV_HELPERS = '1';
-			resetFakePaymentGateway();
-			await seedPlatform(db);
-			await loadConfigCache(db);
-			await seedCore(db);
+			await setupBillingDatabase(db);
+			await setListing(db, { state: 'unpublished', ...SAVED_CARD });
 
-			await db
-				.update(listings)
-				.set({
-					state: 'grace',
-					graceEndsAt: new Date('2026-09-20T00:00:00.000Z'),
-					pspCustomerRef: 'CUS_test',
-					pspAuthorizationCode: 'AUTH_test',
-					updatedAt: new Date()
-				})
-				.where(eq(listings.providerProfileId, SEED_DUAL_ROLE_PROFILE_ID));
-
-			const gateway = getFakePaymentGateway(publicAppOrigin());
-			const charge = await gateway.chargeAuthorization({
-				authorizationCode: 'AUTH_test',
-				customerCode: 'CUS_test',
-				amountCents: 9900,
-				metadata: { providerProfileId: SEED_DUAL_ROLE_PROFILE_ID }
+			const now = new Date();
+			const step = await startTopUpForOwner(db, adapters(), OWNER, {
+				lineItem: 'listing',
+				rail: 'card',
+				appOrigin: ORIGIN,
+				now,
+				correlationId: 'corr-bill-04c'
 			});
-			expect(charge.ok).toBe(true);
-			if (!charge.ok) return;
+			expect(step).toMatchObject({
+				ok: true,
+				value: { kind: 'settled', progress: { outcome: 'paid' } }
+			});
 
-			const eventId = 'evt_bill_04d_test';
-			const payload = gateway.buildWebhookPayload(
-				charge.value.reference,
-				eventId,
-				'charge.success'
-			);
-			expect(payload).toBeTruthy();
-			if (!payload) return;
-
-			const badSig = signFakeWebhookPayload('{"tampered":true}');
-			expect(badSig).not.toBe(payload.signature);
-
-			const first = await processPaystackWebhook(
+			const listing = await readListing(db);
+			expect(listing.state).toBe('paid_listed');
+			expect(listing.currentPeriodEndsAt!.getTime()).toBeGreaterThan(now.getTime());
+			const activated = await countRows(
 				db,
-				JSON.parse(payload.body) as never,
-				'corr-webhook-1',
-				new Date()
+				sql`select count(*)::int as count from shared.outbox where event_name = 'SubscriptionActivated'`
 			);
-			expect(first.status).toBe('processed');
-
-			const second = await processPaystackWebhook(
-				db,
-				JSON.parse(payload.body) as never,
-				'corr-webhook-2',
-				new Date()
-			);
-			expect(second.status).toBe('duplicate');
-
-			const auditCount = await db.execute<{ count: number }>(sql`
-				select count(*)::int as count
-				from shared.audit_log
-				where action = 'listing-billing.state_transition'
-				  and target_id = ${SEED_DUAL_ROLE_PROFILE_ID}
-			`);
-			expect((auditCount as unknown as Array<{ count: number }>)[0]?.count).toBe(1);
-
-			const webhookRows = await db.select().from(processedWebhooks);
-			expect(webhookRows).toHaveLength(1);
+			expect(activated).toBe(1);
+			const [invoice] = await invoicesOf(db);
+			expect(invoice).toMatchObject({
+				status: 'paid',
+				rail: 'card',
+				amountCents: 9900,
+				amountPaidCents: 9900
+			});
 		});
 	});
 
-	it('TC-BILL-04c: payment while unpublished moves to paid_listed', async () => {
+	it('TC-BILL-04d: replaying the success webhook for a charge changes nothing', async () => {
 		await withTestDatabase(async (db) => {
-			process.env.ALLOW_DEV_HELPERS = '1';
-			resetFakePaymentGateway();
-			await seedPlatform(db);
-			await loadConfigCache(db);
-			await seedCore(db);
-
-			await db
-				.update(listings)
-				.set({
-					state: 'unpublished',
-					pspCustomerRef: 'CUS_test',
-					pspAuthorizationCode: 'AUTH_test',
-					cardLast4: '4242',
-					cardBrand: 'Visa',
-					updatedAt: new Date()
-				})
-				.where(eq(listings.providerProfileId, SEED_DUAL_ROLE_PROFILE_ID));
-
-			const gateway = getFakePaymentGateway(publicAppOrigin());
-			const charge = await gateway.chargeAuthorization({
-				authorizationCode: 'AUTH_test',
-				customerCode: 'CUS_test',
-				amountCents: 9900,
-				metadata: { providerProfileId: SEED_DUAL_ROLE_PROFILE_ID }
+			await setupBillingDatabase(db);
+			await setListing(db, {
+				state: 'grace',
+				graceEndsAt: new Date('2026-09-20T00:00:00.000Z'),
+				...SAVED_CARD
 			});
-			expect(charge.ok).toBe(true);
-			if (!charge.ok) return;
 
-			const payload = gateway.buildWebhookPayload(
-				charge.value.reference,
-				'evt_unpublished_pay',
-				'charge.success'
-			);
-			expect(payload).toBeTruthy();
-			if (!payload) return;
+			const paid = await startTopUpForOwner(db, adapters(), OWNER, {
+				lineItem: 'listing',
+				rail: 'card',
+				appOrigin: ORIGIN,
+				now: new Date(),
+				correlationId: 'corr-bill-04d'
+			});
+			expect(paid.ok).toBe(true);
+			const [invoice] = await invoicesOf(db);
+			const reference = invoice!.pspInvoiceRef!;
+			const webhook = getFakePaymentGateway(ORIGIN).buildWebhook(reference);
+			const event = parsePaystackWebhookBody(webhook!.body)!;
 
-			const result = await processPaystackWebhook(
+			const transitionsBefore = await countRows(
 				db,
-				JSON.parse(payload.body) as never,
-				'corr-unpublished-pay',
-				new Date()
+				sql`select count(*)::int as count from shared.audit_log
+					where action = 'listing-billing.state_transition' and target_id = ${PROVIDER}`
 			);
-			expect(result.status).toBe('processed');
-
-			const listing = await db
-				.select()
-				.from(listings)
-				.where(eq(listings.providerProfileId, SEED_DUAL_ROLE_PROFILE_ID))
-				.limit(1);
-			expect(listing[0]?.state).toBe('paid_listed');
-			expect(listing[0]?.currentPeriodEndsAt).toBeTruthy();
+			for (const attempt of ['first', 'second']) {
+				const result = await processPaystackWebhook(
+					db,
+					event,
+					`corr-replay-${attempt}`,
+					new Date()
+				);
+				expect(result).toEqual({ status: 'processed', settlement: 'duplicate' });
+			}
+			const transitionsAfter = await countRows(
+				db,
+				sql`select count(*)::int as count from shared.audit_log
+					where action = 'listing-billing.state_transition' and target_id = ${PROVIDER}`
+			);
+			expect(transitionsAfter).toBe(transitionsBefore);
+			expect(await invoicesOf(db)).toHaveLength(1);
+			const succeeded = await countRows(
+				db,
+				sql`select count(*)::int as count from shared.outbox where event_name = 'PaymentSucceeded'`
+			);
+			expect(succeeded).toBe(1);
 		});
 	});
 
-	it('TC-BILL-04c-race: charge.success after grace lapsed still republishes from unpublished', async () => {
+	it('TC-BILL-04c-race: a late success for an unpublished listing still republishes', async () => {
 		await withTestDatabase(async (db) => {
-			process.env.ALLOW_DEV_HELPERS = '1';
-			resetFakePaymentGateway();
-			await seedPlatform(db);
-			await loadConfigCache(db);
-			await seedCore(db);
-
-			const gateway = getFakePaymentGateway(publicAppOrigin());
-			const charge = await gateway.chargeAuthorization({
-				authorizationCode: 'AUTH_test',
-				customerCode: 'CUS_test',
-				amountCents: 9900,
-				metadata: { providerProfileId: SEED_DUAL_ROLE_PROFILE_ID }
+			await setupBillingDatabase(db);
+			await setListing(db, {
+				state: 'grace',
+				graceEndsAt: new Date('2026-09-01T00:00:00.000Z'),
+				...SAVED_CARD
 			});
-			expect(charge.ok).toBe(true);
-			if (!charge.ok) return;
+			getFakePaymentGateway(ORIGIN).armNextCharge('timeout_charged');
+			const pending = await startTopUpForOwner(db, adapters(), OWNER, {
+				lineItem: 'listing',
+				rail: 'card',
+				appOrigin: ORIGIN,
+				now: new Date('2026-08-31T00:00:00.000Z'),
+				correlationId: 'corr-race-pay'
+			});
+			expect(pending).toMatchObject({ ok: true, value: { progress: { outcome: 'pending' } } });
+			await setListing(db, { state: 'unpublished' });
 
-			await db
-				.update(listings)
-				.set({
-					state: 'unpublished',
-					graceEndsAt: new Date('2026-09-01T00:00:00.000Z'),
-					pspCustomerRef: 'CUS_test',
-					pspAuthorizationCode: 'AUTH_test',
-					updatedAt: new Date()
-				})
-				.where(eq(listings.providerProfileId, SEED_DUAL_ROLE_PROFILE_ID));
-
-			const payload = gateway.buildWebhookPayload(
-				charge.value.reference,
-				'evt_grace_lapsed_pay',
-				'charge.success'
-			);
-			expect(payload).toBeTruthy();
-			if (!payload) return;
-
-			const result = await processPaystackWebhook(
+			await runBillingLifecycleTick(
 				db,
-				JSON.parse(payload.body) as never,
-				'corr-grace-lapsed-pay',
-				new Date()
+				new Date('2026-09-02T00:00:00.000Z'),
+				'corr-race-tick',
+				adapters()
 			);
-			expect(result.status).toBe('processed');
-
-			const listing = await db
-				.select()
-				.from(listings)
-				.where(eq(listings.providerProfileId, SEED_DUAL_ROLE_PROFILE_ID))
-				.limit(1);
-			expect(listing[0]?.state).toBe('paid_listed');
+			const listing = await readListing(db);
+			expect(listing.state).toBe('paid_listed');
+			const activated = await countRows(
+				db,
+				sql`select count(*)::int as count from shared.outbox where event_name = 'SubscriptionActivated'`
+			);
+			expect(activated).toBe(1);
 		});
 	});
 });

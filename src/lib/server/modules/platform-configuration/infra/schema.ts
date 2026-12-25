@@ -1,5 +1,6 @@
 import {
 	boolean,
+	customType,
 	doublePrecision,
 	index,
 	jsonb,
@@ -27,9 +28,20 @@ export const areas = platformSchema.table(
 	(table) => [index('area_parent_idx').on(table.parentAreaId)]
 );
 
+/**
+ * A setting's JSON value, returned exactly as stored. postgres-js already parses `jsonb`, and
+ * Drizzle's built-in `jsonb` then runs `JSON.parse` again on any string it gets back — so a stored
+ * string that looks like JSON ("62123456789", "true") would come back as a number or a boolean.
+ */
+const settingValue = customType<{ data: unknown; driverData: unknown }>({
+	dataType: () => 'jsonb',
+	toDriver: (value) => JSON.stringify(value),
+	fromDriver: (value) => value
+});
+
 export const config = platformSchema.table('config', {
 	key: text('key').primaryKey(),
-	value: jsonb('value').notNull(),
+	value: settingValue('value').notNull(),
 	updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 	updatedBy: uuid('updated_by')
 });

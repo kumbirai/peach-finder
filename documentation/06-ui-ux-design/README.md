@@ -1,6 +1,6 @@
 ---
 title: Peach Finder — UI/UX Design & Prototypes
-updated: 2026-09-04
+updated: 2026-12-23
 ---
 
 # UI/UX Design & Prototypes
@@ -71,3 +71,67 @@ Scoped out of this pass, flagged here rather than silently omitted:
 - Safety-information page and badge tap explanation (FR-TRUST-09).
 - Real photography is obviously absent; all photo surfaces use a clearly labeled placeholder treatment rather than fabricated or stock images of people.
 - No consumer dark theme: `DESIGN.md` commits to a single warm-light visual world; the admin Ink strip is a documented internal-surface exception, not a product dark mode.
+
+## 6. Adopted UX rules — pre-release UX/UI audit (2026-12)
+
+The December 2026 pre-release audit (36 findings) was worked through in the app. The rules below are what the product now does, so treat them as design requirements: a regression against one is a defect. Audit finding numbers are in brackets. Tokens refer to the Peach Fold system in `/DESIGN.md`. Functional changes are specified where they belong and only cross-referenced here: FR-PROF-06, FR-PROF-14, FR-MSG-06, FR-ADM-03, FR-ADM-03a and FR-ADM-05 in the FRS, with matching acceptance criteria in US-VIEW-01/02, US-ACC-02, US-MSG-04 and US-ADMIN-03/04.
+
+### 6.1 Discovery and area pages
+
+- **Open filters never overlap the area control** [#1]. On mobile the Filters disclosure uses the shared `Disclosure` component, and its panel spans the full row below "Near me / Choose area" with no horizontal overflow at 390px.
+- **Never lead with a negative** [#3]. When nobody in the results is available, there is no "No therapists are available" banner. One positive line ("Explore therapists and send a message to arrange a time.") sits above the grid, titled "Therapists near {area}" when results are nearby, otherwise "Therapists". This holds on the homepage and on area pages alike (US-DISC-01 "never apologises").
+- **Area copy makes no supply claim** [#20], such as "hundreds of therapists". It invites the seeker to explore instead.
+- **Location controls look like controls** [#36]. "Near me" and "Choose area" are Paper pills with a divider outline. Hero copy says "right now" on every viewport. The compact search hint reads "Search by service or need".
+
+### 6.2 Cards, badges and activity
+
+- **Badges follow the badge spec** [#4]. Identity verified: pill, Mulberry (Ink) fill, Paper text, shield icon. Active this week: transparent fill, 1px Stone outline, clock icon. The two never look alike.
+- **No reserved badge slot** [#9]. A card with no status badge collapses the space rather than leaving a gap. A card that isn't available shows either "Active this week" or "Away right now", never both.
+- **One activity scale** [#34]: "Active today" → "Active this week" → no label (FR-PROF-06).
+- **One primary per surface** [#35]. Card Message buttons use the secondary style, and the whole card is the click target. On the dashboard the availability toggle is the only primary button, so "Edit profile" is secondary.
+
+### 6.3 Profile
+
+- **Desktop hero is a portrait** [#8]. At desktop widths the layout has three columns: a 4:5 photo column (about 19–25rem), the content, and the contact card. The photo is never a wide crop that cuts off the face.
+- **Contact card** [#13] is titled "Contact {name}", is sticky (`top: 96px`), and does not repeat header facts.
+- **Photo viewer** [#22]: the hero is a button that opens a modal `<dialog>` (FR-PROF-14).
+
+### 6.4 Accounts and provider registration
+
+- **Sign-up copy fits the flow** [#6]. "Welcome back." appears in sign-in mode only.
+- **Registration validates in-product** [#7]. The form is `novalidate`, and all field errors (area included) return together as field-level helper text, never as native browser bubbles.
+- **Registration sells the listing** [#21]. Three benefit points sit above the form: nearby client messages, a free listing period with visible pricing and cancel-anytime, and the exact address never shown.
+- **Page titles use Headline scale** [#11]; Display is reserved for the home hero, area-landing H1s and the profile name. Legal, support, auth and provider pages use Headline.
+
+### 6.5 Messaging
+
+- **Composer gutter** [#2]. The mobile composer keeps the standard side gutter and safe-area padding.
+- **Compact desktop send** [#32]. Send sits inline beside the textarea; ⌘/Ctrl+Enter sends.
+- **Inbox scale and states** [#5, #10, #17]. These follow FR-MSG-06: 30 threads per page, All/Unread, name search, a preview line or "No messages yet", distinct unread rows, the empty-thread invitation, and the unread badge on Messages only.
+- **Signed-out Messages** [#36]: "Sign in" is the primary action and "Browse therapists" the secondary.
+- **Standard footer everywhere** [#33], including the compose page; the Safety link always shows.
+
+### 6.6 Provider dashboard, edit and billing
+
+- **Analytics tiles show one secondary line** [#16]: the trend when there is enough data, otherwise the privacy note, never both. Availability activity reads "Availability set or renewed in the last 7 days" rather than an implausible count.
+- **Featuring status is one state-specific sentence** [#15]. "✓ Featuring active", "Active until {date}.", then either "Renews at {price}/month unless cancelled." or "Add a payment method to keep featuring after this period…". The helper text goes under the button.
+- **No border-left accent stripes** [#18] on any surface (reviews, billing, admin). Callouts separate by tonal surface (`/DESIGN.md` §4 Elevation), not a coloured edge.
+- **Edit profile** [#14, #36] starts with "← Back to dashboard". The header states which fields save on change and which need Save. Textarea text is Mulberry ink on Paper.
+- **Availability toggle** [#24]: see provider-availability LLD §7.3 (disabled while saving, no stale expiry, correlation-ID logging).
+- **Destructive actions use the danger style** [#31]. This applies to "Confirm block", "Remove review", "Yes, hide my profile" and the dashboard's hide link, with their confirmation steps kept.
+
+### 6.7 Admin console
+
+- **Reports queue** [#25] follows FR-ADM-03/03a: cases, a scannable collapsed row, an overdue count in the header, the shared `AdminSelect` for reason and order, and bulk dismiss with a review-then-confirm step.
+- **Moderation** [#26] follows FR-ADM-05: target search and preview, and Record action disabled until a target and a reason exist.
+- **Identity queue** [#27] uses the `Avatar` initials fallback. "View submitted documents" is a secondary button. A document error renders inside the affected case, not at the page top.
+- **Platform config** [#28]. "Copy key" is an icon button with a visually hidden label. The save bar names what is pending ("N unsaved changes to billing and platform settings").
+- **Shared select** [#19]. Admin selects use `AdminSelect`, which carries `aria-invalid` and `aria-describedby` for field errors.
+- **Report form** [#36]. While no reason is chosen, the form says "Choose a reason to continue."
+
+### 6.8 Not adopted or partly adopted (still open)
+
+- [#14] There is no single save model per page yet. Edit profile still mixes save-on-change and explicit Save, and only the copy now explains which is which.
+- [#29] Seed hygiene is only partly addressed. The dual-role fixture's intro reads as real copy, but `seed-core` photos are still shared and e2e fixtures still load into dev data.
+- [#30] Recent notifications show 3 items before "View all", but repeats are not grouped ("5 reports received").
+- [#36] The provider-reviews "› Reply" toggle is not yet a `Disclosure`. Preview-as-seeker still shows two identical columns when phone visibility makes them equal.

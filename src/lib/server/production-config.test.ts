@@ -108,4 +108,27 @@ describe('production configuration', () => {
 			})
 		).toBeNull();
 	});
+
+	it('requires the Paystack webhook signing secret whenever the API key is set', () => {
+		expect(productionConfigIssues(fullProductionEnv())).toEqual([]);
+		expect(productionConfigIssues(fullProductionEnv({ PAYSTACK_SECRET_KEY: 'sk_live_x' }))).toEqual(
+			[expect.stringMatching(/PAYSTACK_WEBHOOK_SECRET/)]
+		);
+		expect(
+			productionConfigIssues(
+				fullProductionEnv({
+					PAYSTACK_SECRET_KEY: 'sk_live_x',
+					PAYSTACK_WEBHOOK_SECRET: 'sk_live_x'
+				})
+			)
+		).toEqual([expect.stringMatching(/whsec_/)]);
+		expect(
+			productionConfigIssues(
+				fullProductionEnv({
+					PAYSTACK_SECRET_KEY: 'sk_live_x',
+					PAYSTACK_WEBHOOK_SECRET: 'whsec_live_x'
+				})
+			)
+		).toEqual([]);
+	});
 });

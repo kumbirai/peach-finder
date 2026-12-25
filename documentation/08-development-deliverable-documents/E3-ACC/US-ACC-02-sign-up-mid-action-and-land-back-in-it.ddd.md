@@ -1,6 +1,6 @@
 ---
 title: DDD — US-ACC-02 — Sign up mid-action and land back in it
-updated: 2026-09-04
+updated: 2026-12-23
 ---
 
 # US-ACC-02 — Sign up mid-action and land back in it
@@ -16,6 +16,7 @@ As an anonymous seeker who tapped Message, I want a single-screen sign-up (one-t
 
 - Given I tap an account-gated action, when I complete sign-up or sign-in, then I am returned to the same profile/thread with my context intact — including a message draft I had started composing.
 - The interruption is one screen; Google OAuth is available at launch (Apple S); email+password always remains available.
+- Gated-action links (Message, review, report, block) are root-relative (`/sign-in?returnTo=…`) so the flow never leaves the host the seeker is on; absolute `PUBLIC_APP_ORIGIN` URLs are reserved for emails and share links. The screen copy matches the flow: the account-creation subtitle invites a new seeker ("Create an account to connect with therapists near you."), and "Welcome back." appears only in sign-in mode.
 - Given I registered by email, I must verify my email before my first message sends; the pending message is held and sent on verification, not lost.
 
 ## 3. Traces
@@ -76,3 +77,7 @@ This delivery's driving mission is a top-10-app bar on visual look, premium feel
 
 - Thread `messageDraft` through Google OAuth state for TC-ACC-02b parity when OAuth credentials are configured in CI.
 - Update `.env.example` with `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOW_DEV_HELPERS`.
+
+### Pre-release UX audit remediation (2026-12-23)
+
+Source: audit findings #6 and #23. `resolveProfileActionHrefs` / `gatedActionHref` no longer take an origin and emit root-relative `/sign-in?…` links (`profile-action-hrefs.test.ts`); `/sign-in` copy branches by mode. Covered by `application-improvements.e2e.ts` ("profile message links stay on the current host…").

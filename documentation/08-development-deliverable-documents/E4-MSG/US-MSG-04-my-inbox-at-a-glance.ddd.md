@@ -1,6 +1,6 @@
 ---
 title: DDD — US-MSG-04 — My inbox, at a glance
-updated: 2026-09-04
+updated: 2026-12-23
 ---
 
 # US-MSG-04 — My inbox, at a glance
@@ -15,6 +15,9 @@ As a provider juggling clients (Naledi), I want threads ordered by latest activi
 ## 2. Acceptance criteria
 
 - Thread list ordered by latest activity; unread state per thread; unread count in app chrome for both roles.
+- Every thread row shows a last-message preview, or "No messages yet"; unread rows are visually distinct (dot, weight, surface) from read rows. An empty thread opens on "Start the conversation with {name}" with the counterpart's avatar instead of a blank pane.
+- The provider (practice) inbox shows 30 threads per page with "Newer conversations" / "Older conversations" links, an All / Unread filter, and a "Find a conversation" search by seeker name (case-insensitive, ≤100 characters, `%` and `_` matched literally). Filter and search carry across pages; a filter with no matches says "No conversations match this filter." The dashboard inbox summary shows the latest 30 and flags when more exist (FR-MSG-06).
+- The unread count badge sits on Messages only; Dashboard carries no duplicate message count.
 - New-message notifications follow E12 rules (delay-if-unread email, batching, block silence).
 
 ## 3. Traces
@@ -57,3 +60,7 @@ This delivery's driving mission is a top-10-app bar on visual look, premium feel
 - **Frontend:** `ThreadListItem.svelte` + `UnreadBadge.svelte` (dot + count per TC-MSG-VIS-03); `Navigation` shows seeker unread on Messages and provider unread on Dashboard; `+layout.server.ts` supplies `unreadCounts`; messages list and provider dashboard inbox use shared thread row component with activity time labels.
 - **Tests:** `inbox-unread.integration.test.ts` (TC-MSG-04a); `message-notifications.integration.test.ts` (TC-NOTIF-03a/b, email suppress when read); `format-thread-time.test.ts`; Playwright `TC-MSG-04a` in `testing/playwright/messaging-live.e2e.ts`.
 - **Assumption:** Push channel deferred (S-priority per FR-NOTIF-01); in-app + email-on-flush satisfy M baseline for this story. E2E stack runs dev server without worker — unread UI is DB-backed; notification subscriber is integration-tested directly.
+
+### Pre-release UX audit remediation (2026-12-23)
+
+Source: audit findings #5, #10 and #17. `listProviderInbox(db, ownerId, { limit, offset, unreadOnly, search })` (`direct-messaging/infra/messaging-commands.ts`) pages by `last_activity_at desc, id desc` and escapes LIKE metacharacters (`ESCAPE '\'`); `/messages` loads 31 rows to detect a next page and renders 30. `ThreadListItem` adds the preview fallback and unread treatment; `ThreadConversation` adds the empty-thread state; `Navigation` drops the Dashboard unread badge. Covered by `inbox-unread.integration.test.ts` (paging, unread filter, literal-wildcard search) and `one-person-both-roles.e2e.ts` (inbox search).

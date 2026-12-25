@@ -1,4 +1,5 @@
 import { expect, test } from './e2e-fixtures';
+import { restoreSeedBilling } from './billing-seed';
 import AxeBuilder from '@axe-core/playwright';
 import { SEED_DUAL_ROLE_EMAIL, SEED_DUAL_ROLE_PASSWORD } from '../../scripts/seed-core';
 import { assertPrimaryListingLive } from './live-backend-assert';
@@ -13,6 +14,14 @@ async function signInAsSeedProvider(page: import('@playwright/test').Page) {
 }
 
 test.describe('US-BILL-03 painless self-serve billing (live stack)', () => {
+	test.afterAll(async ({ playwright }, testInfo) => {
+		const request = await playwright.request.newContext({
+			baseURL: testInfo.project.use.baseURL
+		});
+		await restoreSeedBilling(request);
+		await request.dispose();
+	});
+
 	test('TC-BILL-03a: card capture uses PSP-hosted page, never Peach Finder fields', async ({
 		page
 	}) => {
