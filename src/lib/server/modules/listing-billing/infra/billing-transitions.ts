@@ -8,7 +8,12 @@ import { getConfig } from '../../platform-configuration';
 import { periodEndAfterPayment } from '../domain/payment-allocation';
 import type { SettlementRail } from '../domain/payment-rails';
 import type { GraceReason } from '../domain/renewal-plan';
-import { graceEndsAt, type ListingState } from '../domain/subscription-state';
+import {
+	graceEndsAt,
+	graceHasExpired,
+	listingCoverHasEnded,
+	type ListingState
+} from '../domain/subscription-state';
 import {
 	graceEnteredEvent,
 	listingLapsedEvent,
@@ -98,6 +103,16 @@ export async function enterGrace(
 	if (!row || row.state !== input.from) {
 		return unchanged(input.providerProfileId, row?.state ?? 'missing');
 	}
+	if (
+		!listingCoverHasEnded({
+			state: row.state,
+			trialEndsAt: row.trialEndsAt,
+			currentPeriodEndsAt: row.currentPeriodEndsAt,
+			now: input.now
+		})
+	) {
+		return unchanged(input.providerProfileId, row.state);
+	}
 	await forceLapseFeaturing(tx, {
 		providerProfileId: input.providerProfileId,
 		now: input.now,
@@ -136,7 +151,7 @@ export async function unpublishAfterGrace(
 	input: { providerProfileId: ProviderProfileId; now: Date; correlationId: string }
 ): Promise<TransitionResult> {
 	const row = await lockListing(tx, input.providerProfileId);
-	if (!row || row.state !== 'grace') {
+	if (!row || row.state !== 'grace' || !graceHasExpired(row.graceEndsAt, input.now)) {
 		return unchanged(input.providerProfileId, row?.state ?? 'missing');
 	}
 	await forceLapseFeaturing(tx, {
@@ -246,6 +261,16 @@ export async function applyListingChargeFailure(
 	const row = await lockListing(tx, input.providerProfileId);
 	if (!row) return unchanged(input.providerProfileId, 'missing');
 	if (row.state !== 'free_listed' && row.state !== 'paid_listed') {
+		return { ...unchanged(input.providerProfileId, row.state), events: [failed] };
+	}
+	if (
+		!listingCoverHasEnded({
+			state: row.state,
+			trialEndsAt: row.trialEndsAt,
+			currentPeriodEndsAt: row.currentPeriodEndsAt,
+			now: input.now
+		})
+	) {
 		return { ...unchanged(input.providerProfileId, row.state), events: [failed] };
 	}
 	const graced = await enterGrace(tx, {

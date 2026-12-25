@@ -6,8 +6,10 @@ import {
 	primaryKey,
 	text,
 	timestamp,
+	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import { pgSchema } from 'drizzle-orm/pg-core';
 
 export const listingBillingSchema = pgSchema('listing_billing');
@@ -109,20 +111,28 @@ export const eftStatementLines = listingBillingSchema.table(
 	(table) => [index('eft_statement_line_state_idx').on(table.state, table.postedOn)]
 );
 
-export const voucherRedemptions = listingBillingSchema.table('voucher_redemption', {
-	id: uuid('id').primaryKey(),
-	invoiceId: uuid('invoice_id')
-		.notNull()
-		.references(() => invoices.id, { onDelete: 'cascade' }),
-	issuer: text('issuer').notNull(),
-	merchantRef: text('merchant_ref').notNull().unique(),
-	pinLast4: text('pin_last4').notNull(),
-	status: text('status').notNull(),
-	issuerTxnRef: text('issuer_txn_ref'),
-	redeemedCents: integer('redeemed_cents'),
-	createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
-	resolvedAt: timestamp('resolved_at', { withTimezone: true, mode: 'date' })
-});
+export const voucherRedemptions = listingBillingSchema.table(
+	'voucher_redemption',
+	{
+		id: uuid('id').primaryKey(),
+		invoiceId: uuid('invoice_id')
+			.notNull()
+			.references(() => invoices.id, { onDelete: 'cascade' }),
+		issuer: text('issuer').notNull(),
+		merchantRef: text('merchant_ref').notNull().unique(),
+		pinLast4: text('pin_last4').notNull(),
+		status: text('status').notNull(),
+		issuerTxnRef: text('issuer_txn_ref'),
+		redeemedCents: integer('redeemed_cents'),
+		createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+		resolvedAt: timestamp('resolved_at', { withTimezone: true, mode: 'date' })
+	},
+	(table) => [
+		uniqueIndex('voucher_redemption_one_unknown_idx')
+			.on(table.invoiceId)
+			.where(sql`${table.status} = 'unknown'`)
+	]
+);
 
 export const lapsePauses = listingBillingSchema.table('lapse_pause', {
 	id: uuid('id').primaryKey(),

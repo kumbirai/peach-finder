@@ -3,6 +3,7 @@ import type { Database } from '../../../db';
 import { writeAudit } from '../../../shared/audit';
 import { newId, type InvoiceId, type ProviderProfileId, type UserId } from '../../../shared/ids';
 import { bucketSpec, consumeRateLimit } from '../../../shared/rate-limit';
+import { isUniqueConstraintViolation } from '../../../shared/unique-constraint';
 import { Err, Ok, type Result, type UseCaseError } from '../../../shared/result';
 import { getConfig } from '../../platform-configuration';
 import type { PaymentAdapters, VoucherIssuer } from '../app/ports';
@@ -255,27 +256,75 @@ export async function redeemVoucher(
 
 	const resolved = await resolveUnknownRedemptions(db, adapters, invoice.id as InvoiceId, input);
 	if (!resolved.ok) return resolved;
-	const current = await db.transaction((tx) => lockInvoice(tx, invoice.id));
-	if (current?.status === 'paid')
+	let claimed:
+		| { kind: 'paid' }
+		| { kind: 'closed' }
+		| { kind: 'in_flight' }
+		| {
+				kind: 'claimed';
+				current: NonNullable<Awaited<ReturnType<typeof lockInvoice>>>;
+				redemptionId: string;
+				merchantRef: string;
+		  };
+	try {
+		claimed = await db.transaction(async (tx) => {
+			const current = await lockInvoice(tx, invoice.id);
+			if (current?.status === 'paid') {
+				return { kind: 'paid' as const };
+			}
+			if (current?.status !== 'pending') {
+				return { kind: 'closed' as const };
+			}
+			const unknown = await tx
+				.select({ id: voucherRedemptions.id })
+				.from(voucherRedemptions)
+				.where(
+					and(
+						eq(voucherRedemptions.invoiceId, invoice.id),
+						eq(voucherRedemptions.status, 'unknown')
+					)
+				)
+				.limit(1);
+			if (unknown.length > 0) return { kind: 'in_flight' as const };
+			const redemptionId = newId();
+			const merchantRef = `pfv-${redemptionId}`;
+			await tx.insert(voucherRedemptions).values({
+				id: redemptionId,
+				invoiceId: invoice.id,
+				issuer: input.issuer,
+				merchantRef,
+				pinLast4: voucherPinLast4(pin),
+				status: 'unknown',
+				createdAt: input.now
+			});
+			return { kind: 'claimed' as const, current, redemptionId, merchantRef };
+		});
+	} catch (error) {
+		if (isUniqueConstraintViolation(error)) {
+			return Err({
+				kind: 'conflict',
+				reason: 'A voucher redemption for this payment is already being checked.'
+			});
+		}
+		throw error;
+	}
+	if (claimed.kind === 'paid') {
 		return Ok({ outcome: 'paid', invoiceId: invoice.id as InvoiceId });
-	if (current?.status !== 'pending') {
+	}
+	if (claimed.kind === 'closed') {
 		return Err({
 			kind: 'precondition_failed',
 			reason: 'This payment has closed. Start a new payment from your billing page.'
 		});
 	}
+	if (claimed.kind === 'in_flight') {
+		return Err({
+			kind: 'conflict',
+			reason: 'A voucher redemption for this payment is already being checked.'
+		});
+	}
 
-	const redemptionId = newId();
-	const merchantRef = `pfv-${redemptionId}`;
-	await db.insert(voucherRedemptions).values({
-		id: redemptionId,
-		invoiceId: invoice.id,
-		issuer: input.issuer,
-		merchantRef,
-		pinLast4: voucherPinLast4(pin),
-		status: 'unknown',
-		createdAt: input.now
-	});
+	const { current, redemptionId, merchantRef } = claimed;
 
 	const redemption = await issuer.redeem({ pin, amountCents: dueCents(current), merchantRef });
 	if (!redemption.ok) {

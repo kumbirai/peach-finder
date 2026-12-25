@@ -5,6 +5,8 @@ updated: 2026-09-04
 
 # Traceability Matrix — BR → FR → SR → US → TC
 
+> **Manual EFT launch extension:** [Billing feature-pack traceability](../10-feature-packs/01-billing/01-decisions-and-traceability.md) and [acceptance cases](../10-feature-packs/01-billing/04-acceptance-and-operations.md) add the chosen-day, permanent-reference, combined-payment, and reconciliation-aware lapse coverage. Existing BILL/ADMIN rows describe the earlier implementation until the coordinated release is verified.
+
 ## Document Control
 
 | Field | Value |

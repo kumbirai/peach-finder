@@ -36,6 +36,7 @@ type SubscriptionRecord = {
 };
 type ListingRecord = {
 	pspCustomerRef: string | null;
+	pspCustomerEmail: string | null;
 	pspAuthorizationCode: string | null;
 	cardLast4: string | null;
 	cardBrand: string | null;
@@ -176,7 +177,9 @@ export function createBillingStatusQueries(dependencies: {
 		if (!subscription || !listingRow) return null;
 
 		const options = dependencies.paymentOptions();
-		const cardOnFile = Boolean(listingRow.pspCustomerRef && listingRow.pspAuthorizationCode);
+		const cardOnFile = Boolean(
+			listingRow.pspCustomerRef && listingRow.pspAuthorizationCode && listingRow.pspCustomerEmail
+		);
 		const payableRails = options.rails.filter((rail) => rail !== 'card' || cardOnFile);
 		const hasWayToPay = payableRails.length > 0;
 

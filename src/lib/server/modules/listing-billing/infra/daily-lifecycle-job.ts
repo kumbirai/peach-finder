@@ -22,6 +22,7 @@ import { syncLapsePause } from './lapse-pause';
 import { priceFor } from './pricing';
 import { settlePspTransaction } from './psp-settlement';
 import { railAvailability } from './rails-availability';
+import { settleOverdueListingFromCredit } from './record-payment';
 import { dunningDispatches, featuringAddons, listings, topUpReminders } from './schema';
 
 export type BillingLifecycleTickResult = {
@@ -226,9 +227,21 @@ async function unpublishExpiredGrace(context: TickContext): Promise<void> {
 		.from(listings)
 		.where(and(eq(listings.state, 'grace'), lt(listings.graceEndsAt, context.now)));
 	for (const row of expired) {
+		const providerProfileId = row.providerProfileId as ProviderProfileId;
+		const paidFromCredit = await context.db.transaction((tx) =>
+			settleOverdueListingFromCredit(tx, {
+				providerProfileId,
+				now: context.now,
+				correlationId: context.correlationId
+			})
+		);
+		if (paidFromCredit) {
+			context.result.renewedFromCredit += 1;
+			continue;
+		}
 		const lapsed = await context.db.transaction((tx) =>
 			unpublishAfterGrace(tx, {
-				providerProfileId: row.providerProfileId as ProviderProfileId,
+				providerProfileId,
 				now: context.now,
 				correlationId: context.correlationId
 			})
@@ -295,7 +308,8 @@ async function dispatchDunning(context: TickContext): Promise<void> {
 			graceEndsAt: row.graceEndsAt,
 			dayInGrace: day,
 			renewalMode: renewalModeFor({
-				hasCardAuthorization: Boolean(row.pspAuthorizationCode) && context.cardRailAvailable
+				hasCardAuthorization:
+					Boolean(row.pspAuthorizationCode && row.pspCustomerEmail) && context.cardRailAvailable
 			}),
 			correlationId: context.correlationId,
 			now

@@ -61,9 +61,17 @@
 	let voucherIssuer = $state('');
 	let voucherPin = $state('');
 	let copied = $state(false);
+	let choosingAnotherRail = $state(false);
 
 	const chosen = $derived(selected ?? rails[0]?.id ?? null);
-	const showingEft = $derived(eft ?? openEftReference);
+	const showingEft = $derived(choosingAnotherRail ? null : (eft ?? openEftReference));
+
+	function chooseAnotherRail() {
+		choosingAnotherRail = true;
+		eft = null;
+		voucher = null;
+		error = null;
+	}
 
 	function errorMessage(body: unknown, fallback: string): string {
 		const message = (body as { error?: { message?: string } } | null)?.error?.message;
@@ -100,6 +108,7 @@
 			} else if (step.kind === 'redirect') {
 				window.location.href = step.url;
 			} else if (step.kind === 'eft_instructions') {
+				choosingAnotherRail = false;
 				eft = {
 					reference: step.reference,
 					amountDueCents: step.amountDueCents,
@@ -201,6 +210,9 @@
 				us. Your listing stays live during grace — if it was already hidden, it comes back the
 				moment we match your payment.
 			</p>
+			<div class="actions">
+				<Button variant="ghost" onclick={chooseAnotherRail}>Choose another way</Button>
+			</div>
 		</div>
 	{:else if voucher}
 		<form class="voucher" onsubmit={redeem} data-testid={`${testId}-voucher`}>

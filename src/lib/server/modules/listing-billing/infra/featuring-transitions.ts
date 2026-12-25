@@ -5,6 +5,7 @@ import type { DomainEvent } from '../../../shared/events';
 import { newId, type InvoiceId, type ProviderProfileId } from '../../../shared/ids';
 import { publish } from '../../../shared/outbox';
 import { isFeaturableListingState, type FeaturingLapseReason } from '../domain/featuring-state';
+import { featuringCoverHasEnded } from '../domain/subscription-state';
 import { periodEndAfterPayment } from '../domain/payment-allocation';
 import type { SettlementRail } from '../domain/payment-rails';
 import { featuringActivatedEvent, featuringLapsedEvent } from './billing-events';
@@ -111,6 +112,12 @@ export async function forceLapseFeaturing(
 ): Promise<FeaturingTransitionResult> {
 	const row = await lockActiveFeaturing(tx, input.providerProfileId);
 	if (!row) {
+		return { applied: false, providerProfileId: input.providerProfileId, events: [] };
+	}
+	if (
+		input.reason !== 'listing_lapsed' &&
+		!featuringCoverHasEnded(row.currentPeriodEndsAt, input.now)
+	) {
 		return { applied: false, providerProfileId: input.providerProfileId, events: [] };
 	}
 

@@ -5,6 +5,8 @@ updated: 2026-12-23
 
 # US-BILL-06 — Pay without a card
 
+> **Manual EFT launch amendment:** The [billing feature pack](../../10-feature-packs/01-billing/02-functional-specification.md) replaces the one-month-only, invoice-specific reference, and matching/lapse assertions below for manual EFT. The checked implementation notes in this story describe the earlier behavior; use the pack's [acceptance matrix](../../10-feature-packs/01-billing/04-acceptance-and-operations.md) for the coordinated release.
+
 **Epic:** Pay to be listed & featured (BILL) — `user-stories.md` §14
 **Priority:** M
 

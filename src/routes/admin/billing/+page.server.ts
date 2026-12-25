@@ -16,6 +16,7 @@ import { getConfig } from '$lib/server/modules/platform-configuration';
 import type { Role } from '$lib/server/shared/auth-context';
 import { useCaseErrorToHttp } from '$lib/server/shared/api';
 import { asId, InvalidIdError, type UserId } from '$lib/server/shared/ids';
+import { isAdminTargetId } from '$lib/admin/target-id';
 import type { UseCaseError } from '$lib/server/shared/result';
 import { parseRandsToCents } from '$lib/admin/platform-config-fields';
 
@@ -114,6 +115,8 @@ export const actions: Actions = {
 	apply: async ({ request, locals }) => {
 		const form = await request.formData();
 		const lineId = text(form, 'lineId');
+		if (!isAdminTargetId(lineId))
+			return invalid('lineId', 'That payment line is not valid.', lineId);
 		const targetKind = text(form, 'target');
 		let target: ApplyTarget;
 		if (targetKind === 'reference') {
@@ -144,6 +147,8 @@ export const actions: Actions = {
 	dismiss: async ({ request, locals }) => {
 		const form = await request.formData();
 		const lineId = text(form, 'lineId');
+		if (!isAdminTargetId(lineId))
+			return invalid('lineId', 'That payment line is not valid.', lineId);
 		const result = await dismissStatementLine(getDb(), {
 			lineId,
 			note: text(form, 'note'),
@@ -157,14 +162,16 @@ export const actions: Actions = {
 
 	recordRefund: async ({ request, locals }) => {
 		const form = await request.formData();
+		const invoiceId = text(form, 'invoiceId');
 		const amountCents = parseRandsToCents(text(form, 'amount'));
 		const method = text(form, 'method');
+		if (!isAdminTargetId(invoiceId)) return invalid('invoiceId', 'Enter a valid invoice ID.');
 		if (amountCents === null) return invalid('amount', 'Enter the refund amount in rands.');
 		if (method !== 'bank_transfer' && method !== 'credit') {
 			return invalid('method', 'Choose how the refund was paid.');
 		}
 		const result = await recordInvoiceRefund(getDb(), {
-			invoiceId: text(form, 'invoiceId'),
+			invoiceId,
 			amountCents,
 			method,
 			reason: text(form, 'reason'),

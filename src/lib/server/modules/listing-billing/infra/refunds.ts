@@ -9,6 +9,7 @@ import { lockListing } from './billing-transitions';
 import { appendCreditEntry, getCreditBalance } from './credit-ledger';
 import { lockInvoice, type InvoiceRecord } from './invoice-write';
 import { claimPaymentEvent } from './payment-ledger';
+import { settleOverdueListingFromCredit } from './record-payment';
 import { invoices } from './schema';
 
 export type RefundMethod = 'bank_transfer' | 'credit';
@@ -111,11 +112,17 @@ async function applyInvoiceRefund(
 		.set({ refundedCents, ...(fullyRefunded ? { status: 'refunded' } : {}) })
 		.where(eq(invoices.id, invoice.id));
 	if (input.method === 'credit') {
+		const providerProfileId = invoice.providerProfileId as ProviderProfileId;
 		await appendCreditEntry(tx, {
-			providerProfileId: invoice.providerProfileId as ProviderProfileId,
+			providerProfileId,
 			amountCents: input.amountCents,
 			reason: 'refunded_to_credit',
 			sourceRef: `${invoice.id}:${refundedCents}`,
+			now: input.now,
+			correlationId: input.correlationId
+		});
+		await settleOverdueListingFromCredit(tx, {
+			providerProfileId,
 			now: input.now,
 			correlationId: input.correlationId
 		});

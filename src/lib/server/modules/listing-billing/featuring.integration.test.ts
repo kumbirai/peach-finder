@@ -70,7 +70,7 @@ describe('US-BILL-05 buy fair featuring integration', () => {
 			await setupBillingDatabase(db);
 			await setListing(db, {
 				state: 'paid_listed',
-				currentPeriodEndsAt: new Date('2026-10-01T00:00:00.000Z'),
+				currentPeriodEndsAt: new Date('2026-08-31T00:00:00.000Z'),
 				...SAVED_CARD
 			});
 

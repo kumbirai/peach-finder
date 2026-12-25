@@ -5,6 +5,8 @@ updated: 2026-12-23
 
 # Billing Module — Low-Level Design
 
+> **Manual EFT target design:** The [billing feature pack](../../10-feature-packs/01-billing/03-technical-design.md) supersedes this document's invoice-specific EFT reference, reference-expiry, one-month-only top-up, admin-confirmation-only matching, and unconditional EFT lapse behavior. The sections below describe the existing implementation until the coordinated feature pack is built and verified.
+
 ## 1. Document Control
 
 | Field | Value |

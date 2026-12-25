@@ -13,6 +13,7 @@ import { appendCreditEntry, getCreditBalance } from './credit-ledger';
 import { applyFeaturingPayment, forceLapseFeaturing } from './featuring-transitions';
 import {
 	getOrCreateOpenInvoice,
+	findOpenInvoice,
 	lockInvoice,
 	markInvoiceFailed,
 	type InvoiceRecord
@@ -58,8 +59,8 @@ export async function recordPayment(
 	tx: Transaction,
 	input: RecordPaymentInput
 ): Promise<RecordPaymentOutcome> {
-	if (!Number.isInteger(input.amountCents) || input.amountCents < 0) {
-		throw new Error('Payments are non-negative integer cents');
+	if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
+		throw new Error('Payments are positive integer cents');
 	}
 	const invoice = await lockInvoice(tx, input.invoiceId);
 	if (!invoice) return { status: 'invoice_not_found' };
@@ -252,25 +253,24 @@ export async function payInvoiceFromCredit(
 	input: { invoice: InvoiceRecord; now: Date; correlationId: string }
 ): Promise<RecordPaymentOutcome | null> {
 	const providerProfileId = input.invoice.providerProfileId as ProviderProfileId;
+	const invoice = (await lockInvoice(tx, input.invoice.id)) ?? input.invoice;
 	await lockListing(tx, providerProfileId);
-	const due = input.invoice.amountCents - input.invoice.amountPaidCents;
+	const due = invoice.amountCents - invoice.amountPaidCents;
 	const balance = await getCreditBalance(tx, providerProfileId);
 	const spend = Math.min(balance, due);
-	if (spend <= 0 && due > 0) return null;
+	if (spend <= 0) return null;
 
-	const spendRef = `${input.invoice.id}:${input.invoice.amountPaidCents}`;
-	if (spend > 0) {
-		await appendCreditEntry(tx, {
-			providerProfileId,
-			amountCents: -spend,
-			reason: 'applied_to_invoice',
-			sourceRef: spendRef,
-			now: input.now,
-			correlationId: input.correlationId
-		});
-	}
+	const spendRef = `${invoice.id}:${invoice.amountPaidCents}`;
+	await appendCreditEntry(tx, {
+		providerProfileId,
+		amountCents: -spend,
+		reason: 'applied_to_invoice',
+		sourceRef: spendRef,
+		now: input.now,
+		correlationId: input.correlationId
+	});
 	return recordPayment(tx, {
-		invoiceId: input.invoice.id,
+		invoiceId: invoice.id,
 		source: 'credit',
 		externalId: spendRef,
 		rail: 'credit',
@@ -294,7 +294,10 @@ export async function settleOverdueListingFromCredit(
 	const listing = await getListingBillingRow(tx, input.providerProfileId);
 	if (!listing || (listing.state !== 'grace' && listing.state !== 'unpublished')) return false;
 	const price = getConfig('listing-billing.listing_price_cents');
-	if ((await getCreditBalance(tx, input.providerProfileId)) < price) return false;
+	const open = await findOpenInvoice(tx, input.providerProfileId, 'listing');
+	const remainingDue = open ? open.amountCents - open.amountPaidCents : price;
+	if (remainingDue <= 0 || (await getCreditBalance(tx, input.providerProfileId)) < remainingDue)
+		return false;
 	const invoice = await getOrCreateOpenInvoice(tx, {
 		providerProfileId: input.providerProfileId,
 		lineItem: 'listing',

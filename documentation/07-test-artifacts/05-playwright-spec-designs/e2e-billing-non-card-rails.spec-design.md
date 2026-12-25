@@ -5,6 +5,8 @@ updated: 2026-12-23
 
 # E2E-6b — Billing: prepaid top-ups on every rail → reconciliation → billing holiday
 
+> **Manual EFT launch amendment:** The [billing feature pack acceptance matrix](../../10-feature-packs/01-billing/04-acceptance-and-operations.md) supersedes this design's per-invoice reference and admin-confirmation-only steps for manual EFT. Keep this journey for the other non-card rails and the historical implementation until its manual EFT steps are rebuilt.
+
 ## Document control
 
 | Field | Value |

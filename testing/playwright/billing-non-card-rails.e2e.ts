@@ -106,6 +106,7 @@ test.describe('US-BILL-06 / US-ADMIN-09 non-card rails (live stack)', () => {
 		await expect(eft).toContainText('62123456789');
 		await expect(eft).toContainText(/2 business days/);
 		await expect(provider.locator('input[type="file"]')).toHaveCount(0);
+		await expect(provider.getByRole('button', { name: 'Choose another way' })).toBeVisible();
 
 		await provider.reload();
 		await expect(provider.getByTestId('billing-pay-listing-eft-reference')).toHaveText(reference);
