@@ -3,6 +3,7 @@ import { restoreSeedBilling } from './billing-seed';
 import AxeBuilder from '@axe-core/playwright';
 import { SEED_DUAL_ROLE_EMAIL, SEED_DUAL_ROLE_PASSWORD } from '../../scripts/seed-core';
 import { assertPrimaryListingLive } from './live-backend-assert';
+import { formatRand } from '../../src/lib/format-rand';
 
 async function signInAsSeedProvider(page: import('@playwright/test').Page) {
 	await page.goto('/sign-in?flow=sign-in&returnTo=/provider/billing');
@@ -61,14 +62,21 @@ test.describe('US-BILL-03 painless self-serve billing (live stack)', () => {
 		const priceRes = await page.request.get('/api/billing/price');
 		expect(priceRes.ok()).toBeTruthy();
 		const priceBody = (await priceRes.json()) as {
-			data: { listing: { amountLabel: string }; featuring: { amountLabel: string } };
+			data: {
+				listing: { amountCents: number; amountLabel: string };
+				featuring: { amountCents: number; amountLabel: string };
+			};
 		};
-		expect(priceBody.data.listing.amountLabel).toMatch(/^R/);
-		expect(priceBody.data.featuring.amountLabel).toMatch(/^R/);
+		const { listing, featuring } = priceBody.data;
+		expect(listing.amountLabel).toBe(formatRand(listing.amountCents));
+		expect(featuring.amountLabel).toBe(formatRand(featuring.amountCents));
 
-		await expect(page.getByTestId('billing-price-list')).toBeVisible();
-		await expect(page.getByTestId('billing-price-list')).toContainText(/Listing subscription/i);
-		await expect(page.getByTestId('billing-price-list')).toContainText(/Featuring add-on/i);
+		const priceList = page.getByTestId('billing-price-list');
+		await expect(priceList).toBeVisible();
+		await expect(priceList).toContainText(/Listing subscription/i);
+		await expect(priceList).toContainText(/Featuring add-on/i);
+		await expect(priceList).toContainText(listing.amountLabel);
+		await expect(priceList).toContainText(featuring.amountLabel);
 	});
 
 	test('TC-BILL-03c: cancel renewal keeps listing live to period end', async ({ page }) => {

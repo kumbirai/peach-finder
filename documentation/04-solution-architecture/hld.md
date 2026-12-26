@@ -140,7 +140,7 @@ Every one of these is a port with exactly one production adapter and one fake ad
 
 **Context.** Card acquirers commonly treat massage as a restricted category and may decline or off-board the platform after launch (account freeze, reserve, termination). Paystack is a single point of failure for revenue *and* — because grace and unpublish run on timestamps — for every card-mode provider's listing.
 
-**Decision.** Ship four non-card rails beside Paystack card at launch (FR-MONET-10), behind one payment-rail port:
+**Decision.** Keep the supported rails behind one payment-rail port (FR-MONET-10). The coordinated manual EFT launch operates independently of credentials and approvals for the other rails.
 
 | Rail | Depends on | Renewal | Settlement signal |
 |---|---|---|---|
@@ -148,11 +148,11 @@ Every one of these is a port with exactly one production adapter and one fake ad
 | Paystack instant EFT / Capitec Pay | Paystack | prepaid top-up | Paystack webhook (same endpoint) |
 | Open-banking instant EFT | Ozow or Stitch (TBD) | prepaid top-up | that PSP's signed webhook |
 | Vouchers (1Voucher, OTT, BluVoucher) | each issuer | prepaid top-up | synchronous redemption response |
-| Manual EFT | the platform's bank account only | prepaid top-up | admin reconciliation of statement lines |
+| Manual EFT | the platform's bank account only | prepaid monthly invoice with optional anniversary realignment | confirmed bank credit, automatic exact match or audited admin decision |
 
 Manual EFT is the deliberate floor: it survives the loss of every PSP and issuer. Rails are enabled per platform configuration, and the FR-MONET-12 billing holiday stops mass lapse while a rail is replaced.
 
-**Consequences.** Billing gains a `renewal_mode` (card | prepaid), a credit ledger (FR-MONET-11), a rail-keyed idempotency ledger, and an admin reconciliation surface (FR-ADM-10). Prepaid providers renew by hand, so expect lower renewal conversion than card; the top-up reminder exists to limit that. Voucher and open-banking adapters need merchant agreements, which carry their own underwriting — they are resilience, not a way around a PSP's category decision. Detailed design: billing LLD §13.
+**Consequences.** Billing gains a `renewal_mode` (card | prepaid), a credit ledger (FR-MONET-11), a rail-keyed idempotency ledger, and an admin reconciliation surface (FR-ADM-10). Prepaid providers renew by hand, so expect lower renewal conversion than card; the top-up reminder exists to limit that. Voucher and open-banking adapters need merchant agreements, which carry their own underwriting — they are resilience, not a way around a PSP's category decision. Manual EFT keeps permanent provider references and historical aliases, committed coverage quotes, and source completeness in listing-billing. Confirmed application updates invoice, credit, coverage, audit and outbox atomically. The lifecycle job checks certified reconciliation before lapse, and provider-profile consumes committed lifecycle events. See [billing LLD §13](../05-low-level-design/09-listing-billing/listing-billing-lld.md#13-payment-rails--prepaid-mode-fr-monet-1012-fr-adm-10-sr-int-08-hld-dec-13) for the rail baseline and [manual EFT LLD](../10-feature-packs/01-billing/05-technical-design-documents/shared/manual-eft-billing-lld.md) for the launch target.
 ---
 
 ## 4. System Context (C4 Level 1)

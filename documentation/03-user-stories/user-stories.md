@@ -539,11 +539,12 @@ Grounded in BRD §5; named so stories and design work can refer to a person, not
   **Traces:** FR-MONET-05, FR-SRCH-08.
 
 - **US-BILL-06 (M) — Pay without a card**
-  As a provider who doesn't have — or doesn't want to use — a card, I want to pay my listing or featuring for a month by instant EFT, Capitec Pay, a voucher (1Voucher, OTT, BluVoucher) or a plain bank transfer, so that a card is never the price of being listed.
+  As a provider who doesn't have — or doesn't want to use — a card, I want to pay my listing or featuring by instant EFT, Capitec Pay, a voucher (1Voucher, OTT, BluVoucher) or a plain bank transfer, so that a card is never the price of being listed.
   **Acceptance criteria:**
   - The billing page offers every rail enabled in platform config; a disabled rail is not shown and is rejected server-side.
-  - Each top-up buys exactly one month at the configured price; paying early never loses days.
-  - Manual EFT shows a unique reference, the amount and the bank details, with an honest "up to 2 business days" note; no proof-of-payment upload.
+  - An ordinary top-up buys one month without losing early-paid days. A manual EFT billing-day change shows both coverage intervals and locks a prorated bridge plus a full month in one confirmed quote.
+  - Manual EFT shows reusable bank details and a permanent provider reference, exact amount, recommended initiation date, due date, and bank-confirmation state. Choosing a day is optional and preserves the free period.
+  - Manual EFT still works with every PSP disabled. An unresolved bank credit or incomplete reconciliation holds lapse after grace.
   - A voucher worth more than the price leaves account credit (when the issuer can't redeem part of it), shown on the billing page and applied automatically next time.
   - Prepaid listings get a "top up due" reminder before the period ends; if not topped up, the normal grace lifecycle runs with "top up" copy, never "your card failed".
   - A non-card payment republishes an unpublished listing immediately, exactly like a card payment — no review step.
@@ -633,12 +634,13 @@ Grounded in BRD §5; named so stories and design work can refer to a person, not
   **Traces:** FR-ADM-09, SR-OBS-07.
 
 - **US-ADMIN-09 (M) — Every bank transfer lands exactly once**
-  As an admin, I want to import bank-statement lines, see suggested matches to EFT invoices by reference and amount, confirm them, work the exceptions, and record non-card refunds, so that a provider's transfer always counts and never counts twice.
+  As an admin, I want to import bank-statement lines, audit automatic exact matches, certify statement coverage, resolve exceptions, and record non-card refunds, so that a provider's transfer always counts and never counts twice.
   **Acceptance criteria:**
   - Re-importing the same statement never creates duplicate lines; a line can be applied at most once.
-  - Exact reference + amount matches are suggested; everything else lands in an exceptions list that needs an admin decision with a reason.
+  - A confirmed exact credit with one permanent reference and one oldest eligible listing invoice applies once. Other credits require a recorded admin decision.
   - Overpayments become credit; underpayments are credited and the invoice stays open for the balance.
-  - A payment against an expired reference still counts once an admin applies it.
+  - Prior invoice references remain valid aliases for their original billing account and are resolved through admin review.
+  - Only a complete, certified bank source advances the reconciliation watermark; at-risk unresolved credits hold EFT lapse.
   - Every apply, dismiss and refund record is audit-logged; nothing in this flow can unpublish or gate a profile.
   **Traces:** FR-ADM-10, FR-MONET-11, FR-ADM-08.
 

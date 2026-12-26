@@ -5,7 +5,7 @@ updated: 2026-12-23
 
 # E2E-6b — Billing: prepaid top-ups on every rail → reconciliation → billing holiday
 
-> **Manual EFT launch amendment:** The [billing feature pack acceptance matrix](../../10-feature-packs/01-billing/04-acceptance-and-operations.md) supersedes this design's per-invoice reference and admin-confirmation-only steps for manual EFT. Keep this journey for the other non-card rails and the historical implementation until its manual EFT steps are rebuilt.
+> The [manual EFT launch target](#manual-eft-launch-target) defines the new release journey. The existing journey below documents the earlier EFT baseline and coverage for the other rails.
 
 ## Document control
 
@@ -36,3 +36,7 @@ updated: 2026-12-23
 ## Out of scope for this design
 
 Real issuer / open-banking APIs (contract-dependent; adapter contract tests cover them once credentials exist). Card renewal (covered by `e2e-billing-lifecycle`).
+
+## Manual EFT launch target
+
+The feature pack’s [dedicated manual EFT Playwright design](../../10-feature-packs/01-billing/07-test-artifacts/03-playwright-designs/manual-eft-release.spec-design.md) covers the coordinated release against a live stack. Use `seed-billing` for both designs and retain the voucher, hosted EFT and platform-wide billing holiday coverage above.

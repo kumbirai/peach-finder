@@ -45,7 +45,7 @@ This is this skill's Stage 8 rule verbatim (`sdlc-next` skill, Step 4): Playwrig
 | `e2e-identity-verification.spec-design.md` | Identity verification, approve and reject-resubmit paths | `seed-verification` |
 | `e2e-report-resolution.spec-design.md` | Report → human resolution, no automation | `seed-reports` |
 | `e2e-billing-lifecycle.spec-design.md` | Trial → paid → failed renewal → grace → auto-unpublish → pay → republish | `seed-billing` |
-| `e2e-billing-non-card-rails.spec-design.md` | Prepaid top-ups on every rail → EFT reconciliation → billing holiday | `seed-billing` |
+| [e2e-billing-non-card-rails](e2e-billing-non-card-rails.spec-design.md) | Prepaid rails and billing holiday; [manual EFT launch journey](e2e-billing-non-card-rails.spec-design.md#manual-eft-launch-target) | `seed-billing` |
 | — (spec only: `testing/playwright/admin-billing-access.e2e.ts`) | TC-ADMIN-09i: guest, provider and password-only admin refused the Payments console and its actions; TOTP admin reaches the action | `seed-core` |
 | `e2e-review-lifecycle.spec-design.md` | Review: ineligible → eligible → reply → report → admin removal | `seed-reviews` |
 | `e2e-block-unblock.spec-design.md` | Block/unblock, asymmetric discovery hide | `seed-blocking` |

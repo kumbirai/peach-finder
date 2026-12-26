@@ -5,8 +5,13 @@ import {
 	SEED_DUAL_ROLE_PROFILE_ID,
 	SEED_DUAL_ROLE_USER_ID
 } from '../../../../../scripts/seed-core';
-import { loadConfigCache, overwriteCachedConfig, seedPlatform } from '../platform-configuration';
-import type { ConfigKey, ConfigValue } from '../platform-configuration';
+import {
+	DEPLOYMENT_DEFAULT_SOURCES,
+	loadConfigCache,
+	overwriteCachedConfig,
+	seedPlatform
+} from '../platform-configuration';
+import type { ConfigKey, ConfigValue, DeploymentEnv } from '../platform-configuration';
 import { publicAppOrigin } from '../../env';
 import { asId, type ProviderProfileId, type UserId } from '../../shared/ids';
 import { VOUCHER_ISSUERS } from './domain/payment-rails';
@@ -20,6 +25,21 @@ import { creditEntries, invoices, listings } from './infra/schema';
 export const PROVIDER = asId<'ProviderProfileId'>(SEED_DUAL_ROLE_PROFILE_ID) as ProviderProfileId;
 export const OWNER = asId<'UserId'>(SEED_DUAL_ROLE_USER_ID) as UserId;
 export const ORIGIN = publicAppOrigin();
+
+/**
+ * Fixed prices for billing tests, so their arithmetic never follows whatever the
+ * developer's or CI's deployment prices happen to be.
+ */
+export const TEST_LISTING_PRICE_CENTS = 9900;
+export const TEST_FEATURING_PRICE_CENTS = 4900;
+
+export const BILLING_TEST_ENV: DeploymentEnv = {
+	[DEPLOYMENT_DEFAULT_SOURCES['listing-billing.listing_price_cents'].envName]:
+		String(TEST_LISTING_PRICE_CENTS),
+	[DEPLOYMENT_DEFAULT_SOURCES['listing-billing.featuring_price_cents'].envName]: String(
+		TEST_FEATURING_PRICE_CENTS
+	)
+};
 
 export const SAVED_CARD = {
 	pspCustomerRef: 'CUS_test',
@@ -52,7 +72,7 @@ export function resetPaymentFakes(): void {
 
 export async function setupBillingDatabase(db: Database): Promise<void> {
 	resetPaymentFakes();
-	await seedPlatform(db);
+	await seedPlatform(db, BILLING_TEST_ENV);
 	await loadConfigCache(db);
 	await seedCore(db);
 }

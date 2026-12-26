@@ -71,6 +71,10 @@ Not enforced by `assertProductionConfig` today, but the app expects S3-compatibl
 | Variable | Notes |
 | -------- | ----- |
 | `DATABASE_URL_MIGRATE` | Superuser or migrate role for `npm run db:migrate` only. Do not use for runtime web/worker. |
+| `BILLING_DEFAULT_LISTING_PRICE_CENTS` | Launch monthly listing price in whole ZAR cents for `npm run db:seed`. Approved launch value: `19900` (R199). |
+| `BILLING_DEFAULT_FEATURING_PRICE_CENTS` | Launch monthly featuring price in whole ZAR cents for `npm run db:seed`. Approved launch value: `9900` (R99). |
+
+The seed refuses to run when either price is missing or is not a whole number of cents. It writes them to `listing-billing.listing_price_cents` and `listing-billing.featuring_price_cents` while no admin has saved that price in Admin → Platform config. Each seed-applied change is audited as a `system` `config.change` with `source: deployment_default` and published as `ConfigChanged`, so running web processes pick it up without a restart. Once an admin saves a price, the console value wins and later seeds leave it alone. Web and worker processes never read these two variables.
 
 ### 3.4 Optional product integrations
 
@@ -97,7 +101,8 @@ Configure ping URLs if you use an external cron monitor (see privacy/messaging p
 - [ ] Postgres reachable from web and worker with `DATABASE_URL`.
 - [ ] Run migrations on the release revision: `npm run db:migrate` with `DATABASE_URL_MIGRATE` set.
 - [ ] After migration 0017 (payment rails), set the EFT bank details and choose `listing-billing.enabled_rails` in Admin → Platform config; in Paystack Developers → API configuration set the webhook URL to `https://peach-finder.com/api/billing/webhooks/paystack` and copy the webhook signing secret into `PAYSTACK_WEBHOOK_SECRET`. Vouchers and open banking stay unavailable in production until real adapters ship (billing LLD §12 Q12).
-- [ ] Confirm platform configuration seed/migrate strategy for production (no destructive reseed in prod unless runbook says so).
+- [ ] After migrations, run the platform seed on the release revision: `npm run db:seed` with **no** `SEED_PACK` and with both `BILLING_DEFAULT_*` prices set (§3.3). It inserts missing settings, service areas and lexicon terms, re-applies the built-in lexicon mappings, and updates prices only where no admin has saved them. Never set `SEED_PACK` or `SEED_CORE` in production; those load browse fixtures.
+- [ ] Confirm the persisted prices in Admin → Platform config match the approved launch values and record them as BIL-E02 evidence ([launch inputs](../10-feature-packs/01-billing/09-deployment-operational-documents/launch-inputs-and-evidence.md)).
 
 ---
 
@@ -176,7 +181,7 @@ For automated regression against a staging stack, use Playwright with non-produc
 
 ## 11. Connecting an automated bank feed (optional)
 
-Purpose: let a bank connector push incoming credits into Admin → Payments, so admins stop importing CSVs. Admins still confirm every match.
+This describes the existing line-only feed contract. It can supply individual bank credits. The manual EFT launch requires an authenticated statement source or feed that certifies the account and contiguous coverage through a posting date before it can advance the lapse watermark.
 
 1. Generate a secret and set it on the web process: `openssl rand -hex 32`, then `BANK_FEED_SECRET=<that value>`. Restart web. `POST /api/billing/bank-feed` now answers 401 instead of 404 to an unsigned request.
 2. Configure the connector to `POST https://peach-finder.com/api/billing/bank-feed` with `Content-Type: application/json` and body `{"lines":[{"transactionId":"<bank's unique id>","postedOn":"YYYY-MM-DD","amountCents":<integer>,"description":"<narrative as the bank shows it>"}]}` — at most 500 lines per request; debits may be included and are skipped.
@@ -196,6 +201,13 @@ curl -sS https://peach-finder.com/api/billing/bank-feed \
 Expected: `{"data":{"imported":1,"duplicates":0,"suggested":0,"unmatched":1,"skippedDebits":0}}`. Sending it again returns `"duplicates":1`. Dismiss the test line in Admin → Payments with the reason "feed test".
 
 Troubleshooting: `404` — `BANK_FEED_SECRET` is unset or shorter than 32 characters; `401` — wrong secret, body changed after signing, or clock skew over 5 minutes; `422` — a line breaks the body rules (the response lists which field).
+
+## 12. Manual EFT launch gate
+
+- [ ] Record [BIL-E01–E05](../10-feature-packs/01-billing/09-deployment-operational-documents/launch-inputs-and-evidence.md#bil-l06--activation-evidence) for the verified beneficiary, launch configuration, authorized export, real bank confirmation, retention and rollback. Assign business-day reconciliation ownership and backup.
+- [ ] Verify legacy alias ownership, bank-line identity and credit totals before enabling the new invoice issue path.
+- [ ] Run the [manual EFT release and rollback gates](../10-feature-packs/01-billing/09-deployment-operational-documents/manual-eft-billing-runbook.md#release-and-rollback-gates), including a real bank confirmation path and delayed-source lapse protection.
+- [ ] Verify alerts, authorized exception/refund actions, and the switch that stops new issue while reconciliation, existing cover, credit, and lapse holds continue.
 
 ## Quick reference: `PRODUCTION_REQUIRED_ENV`
 

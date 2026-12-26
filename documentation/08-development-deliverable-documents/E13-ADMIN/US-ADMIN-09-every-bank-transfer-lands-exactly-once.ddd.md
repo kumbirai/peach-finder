@@ -5,7 +5,7 @@ updated: 2026-12-23
 
 # US-ADMIN-09 — Every bank transfer lands exactly once
 
-> **Manual EFT launch amendment:** The [billing feature pack](../../10-feature-packs/01-billing/02-functional-specification.md) adds permanent references, safe exact auto-application, source-completeness certification, and reconciliation-aware lapse. The implementation notes below describe the previous admin-confirmation flow; use the pack's [acceptance matrix](../../10-feature-packs/01-billing/04-acceptance-and-operations.md) for the coordinated release.
+> The [manual EFT requirements](../../10-feature-packs/01-billing/01-functional-requirements-specification/manual-eft-billing-frs.md), [LLD](../../10-feature-packs/01-billing/05-technical-design-documents/shared/manual-eft-billing-lld.md) and [acceptance cases](../../10-feature-packs/01-billing/07-test-artifacts/02-test-cases/manual-eft-billing.md) govern the coordinated release. The checked implementation notes below cover the earlier flow.
 
 **Epic:** Keep the platform honest (ADMIN) — `user-stories.md` §16
 **Priority:** M

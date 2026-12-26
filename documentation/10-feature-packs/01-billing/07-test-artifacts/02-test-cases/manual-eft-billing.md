@@ -1,6 +1,6 @@
-# Manual EFT billing — acceptance and operations
+# Manual EFT billing — acceptance cases
 
-**Status:** Release contract. **Requirement IDs:** [BIL-F01–F33](02-functional-specification.md). Test against the live Postgres-backed application with a controlled, authenticated bank source; fake PSPs are irrelevant to manual EFT.
+**Status:** Release verification plan. [BIL-F01–F33](../../01-functional-requirements-specification/manual-eft-billing-frs.md) define the target. Use the live Postgres-backed application with a controlled, authenticated bank source.
 
 ## Acceptance matrix
 
@@ -36,25 +36,18 @@
 | AC 28 | Admin applies, dismisses, refunds, or pays out credit | Role/TOTP enforced, reason and financial evidence retained, ledger reconciles exactly. |
 | AC 29 | Public analytics/notifications are inspected | No reference, full bank narrative, or individual payment information leaks; aggregate metrics remain available. |
 | AC 30 | Disable all PSP rails | Manual EFT quote, instruction, statement import, settlement, and renewal still work end to end. |
+| AC 31 | Issue across the 10-day and three-business-day windows, a weekend and an observed holiday; repeat with late setup | Correct issue and send-by dates, immediate late notice, no fictional prior reminder. Re-run jobs and settle/cancel to verify dedupe and suppression. |
+| AC 32 | Try a stale quote against a moved boundary; retry invoice issue and force settlement rollback before commit | Conflict with current quote; no duplicate invoice. Failed settlement leaves no applied balance, entitlement or outbox record. |
+| AC 33 | Import overlapping CSV/feed batches with a gap, a manual line and an unrelated candidate | Only contiguous certified evidence advances the watermark. An unknown candidate in the at-risk window holds lapse until resolved or proved unrelated. |
+| AC 34 | Open instructions without sending, import a partial credit, settle it while notices fail, and restore delivery | No paid status before settlement. Correct part-paid balance, no reversal on delivery failure, one committed payment and one logical confirmation. |
+| AC 35 | Exercise the rollback switch with issued invoices, unresolved evidence, and balances | New invoice issue stops. Prior aliases, reporting, reconciliation and lapse holds continue. Reconcile totals before resuming. |
+| AC 36 | Delete a provider profile with retained statement and ledger history; inspect role-controlled reads and aggregates | No public profile or unauthorized financial access, required records and alias ownership retained, redacted analytics and notices. |
+
+| AC 37 | Release operator reads persisted config, issues a baseline invoice and reaches the first grace boundary | R199 listing, R99 separate featuring, 14-day trial, seven calendar days of grace; reminders within active grace at days 1, 3 and 6; changed defaults do not rewrite a persisted deadline or quote. |
+| AC 38 | Change the beneficiary with open prior-version instructions and import an old-account credit | Prior evidence remains attributable to its original source; provider sees versioned instructions and advance warning; old-source coverage still protects affected EFT lapse. |
+| AC 39 | Certify a zero-activity weekend, overlap exports, and submit altered content for an already identified bank transaction | Watermark advances only on bank-proven closed dates; repeats are idempotent; changed financial facts become an audited conflict and pause affected lapse. |
+| AC 40 | Remove calendar coverage, miss a certification checkpoint and simulate two consecutive failed hourly ticks | Hold unsafe lapse, keep safe settlement available, send alerts to the expected recipients, and deduplicate hold and checkpoint notices. |
+| AC 41 | Exercise records at fiscal and tax retention boundaries, under active hold, on account deletion and after restore | Only eligible objects are disposed of; held evidence and accounting links are retained; no deleted personal data resurfaces. |
+| AC 42 | Rehearse cutover and rollback, and inspect BIL-E01–E05 with one result missing | New coordinated issue stays gated until every evidence entry passes. Pausing issue preserves invoice history, intake and reconciliation, existing cover, and necessary holds. |
 
 Automate pure calendar/proration/reference and state-transition cases as unit tests; concurrency, migration, ledger, holiday, and watermark behavior as integration tests; and owner/admin mobile flows as live-stack Playwright tests. Use a clock and source batches with deterministic dates. Test weekends, observed South African public holidays, February in leap and non-leap years, month end, price edit, duplicate feed/CSV delivery, manual line then import, and a delayed bank import. Assert database ledger totals and outbox count, not only screen text.
-
-## Daily reconciliation runbook
-
-1. Each South African business day, obtain the complete bank source for the configured beneficiary account. Verify account, opening/closing dates, credit totals, and whether the bank marks the export complete. Import it. Review parser errors, duplicate warnings, feed overlap, and unidentified credits.
-2. Certify a batch's account and through-date only after comparing import totals and source coverage. A manual line or feed heartbeat is never a completeness certification. Record operator, source identifier, totals, and reason. Advance the watermark only over contiguous complete dates.
-3. Resolve exact-match failures: invalid/multiple/old references, partial/excess amounts, possible duplicates, closed accounts, and conflicting payer data. Use the bank's transaction identity or source evidence before assigning money. Record a reason for each decision; do not delete or silently dismiss a real credit.
-4. Inspect watermark age, unresolved amount/count, lapse holds, grace deadlines, and failed notification/issue jobs. Escalate stale data before any EFT lapse. Keep affected listings live under the hold until the source is complete and exceptions are resolved.
-5. Reconcile bank credit totals to applied invoice payments, held liabilities, refunds, and account credit. Investigate any difference the same day. Export the audit trail for a dispute without exposing unrelated provider data.
-
-## Release and rollback gates
-
-- Backfill count equals historic EFT invoice-reference count; every old reference resolves to its prior owner; no collisions, deleted financial facts, negative credit, or duplicate bank applications.
-- AC 1–30 pass in the release environment. Reconciliation and lifecycle jobs run against seeded late/partial feeds; no false lapse occurs. Admin permissions and mobile accessibility pass.
-- The actual beneficiary details and manual EFT rail are reviewed in the admin console; bank source signing/authentication and certification are operational. An owner-visible test invoice and a real bank confirmation path are exercised before general availability.
-- Alerting is live for stale watermark, unresolved credits near grace end, holds, and ledger invariant failure. An operator is assigned for each business-day import.
-- If issue or matching fails after deployment, disable new manual EFT invoice issue and keep reconciliation, alias lookup, credit, existing coverage, and lapse holds running. Restore from forward fixes and audited corrections; never replay an already claimed bank line or roll back the financial ledger.
-
-## Documentation completion gate
-
-Before marking the pack delivered, update the canonical FRS/SRS/HLD/billing LLD, E11/E13 stories, test cases, Playwright designs, traceability matrix, provider billing copy, and deployment checklist identified in the [decision register](01-decisions-and-traceability.md). Mark the previous per-invoice-reference and one-month-only manual EFT tests as superseded by these acceptance cases.

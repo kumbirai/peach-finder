@@ -5,7 +5,7 @@ updated: 2026-12-23
 
 # Billing Module — Low-Level Design
 
-> **Manual EFT target design:** The [billing feature pack](../../10-feature-packs/01-billing/03-technical-design.md) supersedes this document's invoice-specific EFT reference, reference-expiry, one-month-only top-up, admin-confirmation-only matching, and unconditional EFT lapse behavior. The sections below describe the existing implementation until the coordinated feature pack is built and verified.
+> **Manual EFT launch target:** See the [manual EFT LLD](../../10-feature-packs/01-billing/05-technical-design-documents/shared/manual-eft-billing-lld.md). The invoice reference, expiry, fixed one-month top-up, and admin-confirmation flow below document the existing implementation.
 
 ## 1. Document Control
 
@@ -428,7 +428,7 @@ Endpoints in §6 (webhook) and §8 (self-serve). Error codes (event-catalog.md �
 
 ## 12. Open questions / assumptions
 
-1. **Config key names** cited here (`listing-billing.trial_period_days`, `listing-billing.grace_period_days`, `listing-billing.listing_price_cents`, `listing-billing.featuring_price_cents`, `listing-billing.dunning_offset_days`) match platform-configuration-lld.md §4 — that file is the tiebreaker. Trial length and prices have no FRS/BRD numbers; defaults there are flagged assumptions, admin-set pre-launch.
+1. **Config key names** cited here (`listing-billing.trial_period_days`, `listing-billing.grace_period_days`, `listing-billing.listing_price_cents`, `listing-billing.featuring_price_cents`, `listing-billing.dunning_offset_days`) match platform-configuration-lld.md §4 — that file is the tiebreaker. Trial length has no FRS/BRD number; its default there is a flagged assumption, admin-set pre-launch. Prices are supplied per deployment to the seed (launch R199 listing / R99 featuring, platform-configuration-lld.md §7 and §10 item 3) and are admin-editable afterwards; billing reads them only through `getConfig`.
 2. **Anti-abuse "no findable prior sub" posture** (§9 edge case): modeled as immediate-grace / payment-required. If product prefers an explicit `payment_required` state distinct from `grace`, add it to the state enum — flagged rather than assumed, since §19.6 does not depict it (it is an anti-abuse entry point, not a normal lifecycle edge).
 3. **Renewal charge initiation** is daily-job-driven against the stored authorization (§5 step 2, §6), settled from Paystack's synchronous response; if Paystack's own subscription/plan scheduling is used instead, the daily job becomes a reconciliation safety-net rather than the initiator — either way the webhook-heals invariant (§5) holds.
 4. **`AccountDeletionRequested` handling** assumes billing cancels the subscription but retains invoice/tax records (FR-PRIV-03 statutory survivorship); the anonymization of `phone_history_ref` is identity's concern (the hash survives per its LLD).

@@ -213,6 +213,8 @@ updated: 2026-12-23
 
 ## US-ADMIN-09 (M) — Every bank transfer lands exactly once
 
+The cases below document the existing statement flow. For the coordinated manual EFT release, use [AC 5–6, 15–18 and 21–28](../../10-feature-packs/01-billing/07-test-artifacts/02-test-cases/manual-eft-billing.md#acceptance-matrix), including exact auto-application, alias review, lapse holds, and credit after actual lapse.
+
 | TC ID | Scenario | Steps | Expected result |
 |---|---|---|---|
 | TC-ADMIN-09a | Re-import is deduplicated | Import the same CSV twice | Second import reports all lines skipped; no duplicate `eft_statement_line` rows |

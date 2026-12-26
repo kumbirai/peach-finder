@@ -5,7 +5,7 @@ updated: 2026-09-04
 
 # Traceability Matrix — BR → FR → SR → US → TC
 
-> **Manual EFT launch extension:** [Billing feature-pack traceability](../10-feature-packs/01-billing/01-decisions-and-traceability.md) and [acceptance cases](../10-feature-packs/01-billing/04-acceptance-and-operations.md) add the chosen-day, permanent-reference, combined-payment, and reconciliation-aware lapse coverage. Existing BILL/ADMIN rows describe the earlier implementation until the coordinated release is verified.
+> See [Manual EFT launch target](#manual-eft-launch-target) for the coordinated release traceability.
 
 ## Document Control
 
@@ -73,3 +73,18 @@ Flagged rather than silently patched over, consistent with this project's conven
 3. **BR-17 (analytics) has no E2E design** for the same reason — analytics dashboards are read-surfaces tested at the story level, not part of a golden-path journey.
 
 None of these gaps block this stage's exit criteria (`01-test-strategy.md` §5) — they're scoping notes for whoever authors the DDDs and implementation-sequence doc next.
+
+## Manual EFT launch target
+
+The [feature pack’s requirement-level matrix](../10-feature-packs/01-billing/07-test-artifacts/traceability-matrix.md) is the detailed trace for the coordinated launch. The rows below summarize its impact on this project-wide matrix. Existing BILL and ADMIN execution evidence covers the earlier implementation.
+
+| Business outcome | Functional requirements | Design and delivery | Verification |
+|---|---|---|---|
+| Publish without choosing a day; preserve trial | BR-18/19, FR-MONET-01/02/03, BIL-F05/06 | LLD §2–3; US-BILL-01/02/06 | AC 1–3 |
+| Permanent reference and reusable instructions | BR-18, FR-MONET-06/10, BIL-F03/15/20 | LLD §2–5; US-BILL-06, US-ADMIN-09 | AC 4–6 |
+| Choose a day, lock one combined quote, preserve cover | BR-18/19/20, FR-MONET-06/07/09, BIL-F06–13/31 | LLD §3–4; US-BILL-06 | AC 7–13 |
+| Apply credit, record partial, excess and late payments | BR-18/20, FR-MONET-04/11, FR-ADM-10, BIL-F14/16–23/32 | LLD §4–5; US-BILL-06, US-ADMIN-09 | AC 14–19, 24 |
+| Reconciliation-aware grace and recovery | BR-18/19, FR-MONET-04/12, SR-INT-08, SR-APP-12, BIL-F24–27/33 | LLD §5–6; US-BILL-04/06/07, US-ADMIN-09 | AC 20–25 |
+| Admin controls, audit, metrics and PSP-independent release | BR-18/20/21, FR-ADM-06/08/10, FR-MONET-08/10, BIL-F01/02/04/28–30 | LLD §6–7; US-ADMIN-09 | AC 26–30 and release gates |
+
+[Billing BRD](../10-feature-packs/01-billing/00-business-requirements/billing-business-requirements.md) · [BIL requirements](../10-feature-packs/01-billing/01-functional-requirements-specification/manual-eft-billing-frs.md) · [LLD](../10-feature-packs/01-billing/05-technical-design-documents/shared/manual-eft-billing-lld.md) · [Acceptance cases](../10-feature-packs/01-billing/07-test-artifacts/02-test-cases/manual-eft-billing.md) · [Live-stack test design](05-playwright-spec-designs/e2e-billing-non-card-rails.spec-design.md#manual-eft-launch-target) · [Build sequence](../08-development-deliverable-documents/E11-BILL/US-BILL-06-pay-without-a-card.ddd.md#manual-eft-build-and-rollout-sequence) · [Release gates](../10-feature-packs/01-billing/09-deployment-operational-documents/manual-eft-billing-runbook.md#release-and-rollback-gates)

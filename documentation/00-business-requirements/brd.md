@@ -141,6 +141,8 @@ Internal team responsible for manual identity-badge review, reactive content mod
 - **BR-20:** Providers can pay an additional fee for featured/highlighted placement in search results.
 - **BR-21:** Payment for the massage session between seeker and provider happens outside the platform — Peach Finder does not process or take a cut of service fees.
 
+The [manual EFT billing BRD](../10-feature-packs/01-billing/00-business-requirements/billing-business-requirements.md) elaborates these business requirements for launch: reusable provider references, a chosen billing day, one combined payment for date changes, and reconciliation before lapse.
+
 ### 7.8 Mobile Experience
 - **BR-22:** The experience is designed mobile-first: large profile cards, a sticky search bar, fast filters, and quick contact/messaging actions.
 

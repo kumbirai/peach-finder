@@ -7,6 +7,11 @@ import {
 	SEED_DUAL_ROLE_USER_ID
 } from '../../../../../scripts/seed-core';
 import { seedPlatform, loadConfigCache } from '../platform-configuration';
+import {
+	BILLING_TEST_ENV,
+	TEST_FEATURING_PRICE_CENTS,
+	TEST_LISTING_PRICE_CENTS
+} from './billing.integration-support';
 import { encodeCursor } from '../../shared/api';
 import { asId, newId } from '../../shared/ids';
 import {
@@ -26,7 +31,7 @@ describe('US-BILL-03 self-serve billing integration', () => {
 		await withTestDatabase(async (db) => {
 			process.env.ALLOW_DEV_HELPERS = '1';
 			resetFakePaymentGateway();
-			await seedPlatform(db);
+			await seedPlatform(db, BILLING_TEST_ENV);
 			await loadConfigCache(db);
 			await seedCore(db);
 
@@ -56,8 +61,8 @@ describe('US-BILL-03 self-serve billing integration', () => {
 			const price = await getBillingPriceForOwner(db, ownerId);
 			expect(price.ok).toBe(true);
 			if (price.ok) {
-				expect(price.value.listing.amountCents).toBe(9900);
-				expect(price.value.featuring.amountCents).toBe(4900);
+				expect(price.value.listing.amountCents).toBe(TEST_LISTING_PRICE_CENTS);
+				expect(price.value.featuring.amountCents).toBe(TEST_FEATURING_PRICE_CENTS);
 			}
 		});
 	});
@@ -66,7 +71,7 @@ describe('US-BILL-03 self-serve billing integration', () => {
 		await withTestDatabase(async (db) => {
 			process.env.ALLOW_DEV_HELPERS = '1';
 			resetFakePaymentGateway();
-			await seedPlatform(db);
+			await seedPlatform(db, BILLING_TEST_ENV);
 			await loadConfigCache(db);
 			await seedCore(db);
 
@@ -98,7 +103,7 @@ describe('US-BILL-03 self-serve billing integration', () => {
 
 	it('TC-BILL-03c: cancel renewal keeps paid_listed until period end', async () => {
 		await withTestDatabase(async (db) => {
-			await seedPlatform(db);
+			await seedPlatform(db, BILLING_TEST_ENV);
 			await loadConfigCache(db);
 			await seedCore(db);
 
@@ -138,7 +143,7 @@ describe('US-BILL-03 self-serve billing integration', () => {
 		await withTestDatabase(async (db) => {
 			process.env.ALLOW_DEV_HELPERS = '1';
 			resetFakePaymentGateway();
-			await seedPlatform(db);
+			await seedPlatform(db, BILLING_TEST_ENV);
 			await loadConfigCache(db);
 			await seedCore(db);
 
@@ -173,7 +178,7 @@ describe('US-BILL-03 self-serve billing integration', () => {
 	it('TC-BILL-03d: returns itemized billing history', async () => {
 		await withTestDatabase(async (db) => {
 			process.env.ALLOW_DEV_HELPERS = '1';
-			await seedPlatform(db);
+			await seedPlatform(db, BILLING_TEST_ENV);
 			await loadConfigCache(db);
 			await seedCore(db);
 
@@ -215,7 +220,7 @@ describe('US-BILL-03 self-serve billing integration', () => {
 	});
 	it('paginates same-millisecond invoices and limits receipt access to paid invoices owned by the viewer', async () => {
 		await withTestDatabase(async (db) => {
-			await seedPlatform(db);
+			await seedPlatform(db, BILLING_TEST_ENV);
 			await seedCore(db);
 			const ownerId = asId<'UserId'>(SEED_DUAL_ROLE_USER_ID);
 			const otherOwnerId = asId<'UserId'>('01900000-0000-7000-8000-000000000001');

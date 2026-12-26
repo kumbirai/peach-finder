@@ -1,20 +1,44 @@
 import { describe, expect, it } from 'vitest';
-import { CONFIG_DEFAULTS, ConfigRegistry, validateCrossKeys } from './config-registry';
+import {
+	CONFIG_DEFAULTS,
+	CONFIG_KEYS,
+	ConfigRegistry,
+	DEPLOYMENT_DEFAULT_KEYS,
+	isDeploymentDefaultKey,
+	validateCrossKeys,
+	type ConfigSnapshot
+} from './config-registry';
+
+const SNAPSHOT: ConfigSnapshot = {
+	...CONFIG_DEFAULTS,
+	'listing-billing.listing_price_cents': 12_300,
+	'listing-billing.featuring_price_cents': 4_500
+};
 
 describe('ConfigRegistry', () => {
 	it('seeds the LLD defaults', () => {
 		expect(CONFIG_DEFAULTS['listing-billing.trial_period_days']).toBe(14);
-		expect(CONFIG_DEFAULTS['listing-billing.listing_price_cents']).toBe(9900);
-		expect(CONFIG_DEFAULTS['listing-billing.featuring_price_cents']).toBe(4900);
 		expect(CONFIG_DEFAULTS['provider-availability.expiry_minutes']).toBe(240);
 		expect(CONFIG_DEFAULTS['platform-configuration.operating_timezone']).toBe(
 			'Africa/Johannesburg'
 		);
 	});
 
+	it('leaves prices to the deployment instead of building them in', () => {
+		expect(DEPLOYMENT_DEFAULT_KEYS).toEqual([
+			'listing-billing.listing_price_cents',
+			'listing-billing.featuring_price_cents'
+		]);
+		for (const key of DEPLOYMENT_DEFAULT_KEYS) {
+			expect(Object.hasOwn(CONFIG_DEFAULTS, key)).toBe(false);
+		}
+		const builtIn = CONFIG_KEYS.filter((key) => !isDeploymentDefaultKey(key));
+		expect(Object.keys(CONFIG_DEFAULTS).sort()).toEqual([...builtIn].sort());
+	});
+
 	it('rejects reminder lead >= expiry', () => {
 		const values = {
-			...CONFIG_DEFAULTS,
+			...SNAPSHOT,
 			'provider-availability.reminder_lead_minutes': 240,
 			'provider-availability.expiry_minutes': 240
 		};
@@ -23,7 +47,7 @@ describe('ConfigRegistry', () => {
 
 	it('rejects dunning offsets outside grace', () => {
 		const values = {
-			...CONFIG_DEFAULTS,
+			...SNAPSHOT,
 			'listing-billing.grace_period_days': 7,
 			'listing-billing.dunning_offset_days': [1, 7]
 		};
@@ -35,17 +59,17 @@ describe('ConfigRegistry', () => {
 	it('defaults to card and Paystack EFT with the billing holiday off', () => {
 		expect(CONFIG_DEFAULTS['listing-billing.enabled_rails']).toEqual(['card', 'paystack_eft']);
 		expect(CONFIG_DEFAULTS['listing-billing.lapse_paused']).toBe(false);
-		expect(validateCrossKeys(CONFIG_DEFAULTS)).toEqual([]);
+		expect(validateCrossKeys(SNAPSHOT)).toEqual([]);
 	});
 
 	it('keeps at least one way to pay', () => {
-		const issues = validateCrossKeys({ ...CONFIG_DEFAULTS, 'listing-billing.enabled_rails': [] });
+		const issues = validateCrossKeys({ ...SNAPSHOT, 'listing-billing.enabled_rails': [] });
 		expect(issues.some((issue) => issue.path === 'listing-billing.enabled_rails')).toBe(true);
 	});
 
 	it('requires every bank detail before bank transfer can be switched on', () => {
 		const issues = validateCrossKeys({
-			...CONFIG_DEFAULTS,
+			...SNAPSHOT,
 			'listing-billing.enabled_rails': ['manual_eft'],
 			'listing-billing.eft_bank_name': 'Example Bank'
 		});
@@ -53,7 +77,7 @@ describe('ConfigRegistry', () => {
 
 		expect(
 			validateCrossKeys({
-				...CONFIG_DEFAULTS,
+				...SNAPSHOT,
 				'listing-billing.enabled_rails': ['manual_eft'],
 				'listing-billing.eft_bank_name': 'Example Bank',
 				'listing-billing.eft_account_name': 'Peach Finder (Pty) Ltd',
@@ -65,7 +89,7 @@ describe('ConfigRegistry', () => {
 
 	it('requires a voucher type before vouchers can be switched on', () => {
 		const issues = validateCrossKeys({
-			...CONFIG_DEFAULTS,
+			...SNAPSHOT,
 			'listing-billing.enabled_rails': ['voucher']
 		});
 		expect(issues.some((issue) => issue.path === 'listing-billing.voucher_issuers')).toBe(true);
@@ -83,7 +107,7 @@ describe('ConfigRegistry', () => {
 
 	it('keeps the top-up reminder inside the month', () => {
 		const issues = validateCrossKeys({
-			...CONFIG_DEFAULTS,
+			...SNAPSHOT,
 			'listing-billing.top_up_reminder_days': 28
 		});
 		expect(issues.some((issue) => issue.path === 'listing-billing.top_up_reminder_days')).toBe(

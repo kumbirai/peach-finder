@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { withTestDatabase } from '../../db/test-harness';
 import { seedPlatform, loadConfigCache, listAreas } from '../platform-configuration';
+import { BILLING_TEST_ENV } from './billing.integration-support';
 import { seedCore } from '../../../../../scripts/seed-core';
 import { registerProvider, verifyOtp, deleteAccount } from '../identity-and-access';
 import { getDevOtpCode } from '../identity-and-access/infra/dev-verification';
@@ -107,7 +108,7 @@ describe('US-BILL-02 free period anti-abuse integration', () => {
 	it('TC-BILL-02a: re-registration resumes prior trial end instead of granting a fresh period', async () => {
 		await withTestDatabase(async (db) => {
 			process.env.ALLOW_DEV_HELPERS = '1';
-			await seedPlatform(db);
+			await seedPlatform(db, BILLING_TEST_ENV);
 			await loadConfigCache(db);
 			await seedCore(db);
 			const areas = await listAreas(db);
@@ -176,7 +177,7 @@ describe('US-BILL-02 free period anti-abuse integration', () => {
 	it('TC-BILL-02a: phone reuse without a prior published listing enters payment-required grace', async () => {
 		await withTestDatabase(async (db) => {
 			process.env.ALLOW_DEV_HELPERS = '1';
-			await seedPlatform(db);
+			await seedPlatform(db, BILLING_TEST_ENV);
 			await loadConfigCache(db);
 			await seedCore(db);
 			const areas = await listAreas(db);
@@ -254,7 +255,7 @@ describe('US-BILL-02 free period anti-abuse integration', () => {
 	it('TC-BILL-02b: resumed-state messaging is plain and not accusatory', async () => {
 		await withTestDatabase(async (db) => {
 			process.env.ALLOW_DEV_HELPERS = '1';
-			await seedPlatform(db);
+			await seedPlatform(db, BILLING_TEST_ENV);
 			await loadConfigCache(db);
 			await seedCore(db);
 			const areas = await listAreas(db);

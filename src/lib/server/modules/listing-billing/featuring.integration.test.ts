@@ -12,7 +12,8 @@ import {
 	SAVED_CARD,
 	setConfig,
 	setListing,
-	setupBillingDatabase
+	setupBillingDatabase,
+	TEST_FEATURING_PRICE_CENTS
 } from './billing.integration-support';
 import {
 	cancelFeaturingRenewalForOwner,
@@ -261,7 +262,7 @@ describe('US-BILL-05 buy fair featuring integration', () => {
 			});
 			expect(step).toMatchObject({
 				ok: true,
-				value: { kind: 'voucher_form', amountDueCents: 4900 }
+				value: { kind: 'voucher_form', amountDueCents: TEST_FEATURING_PRICE_CENTS }
 			});
 		});
 	});

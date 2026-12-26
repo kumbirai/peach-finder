@@ -2,13 +2,13 @@
 
 **Status:** Living business requirements document
 
-**Release approach:** One coordinated implementation
+**Release approach:** One coordinated release
 
 **Launch payment method:** Manual electronic funds transfer (EFT)
 
 **Market:** South Africa; amounts in South African rand (ZAR)
 
-**Decision record and delivery documents:** [Open questions and decisions](../01-decisions-and-traceability.md); [functional specification](../02-functional-specification.md); [technical design](../03-technical-design.md); [acceptance and operations](../04-acceptance-and-operations.md)
+**Delivery references:** [Feature pack index](../README.md) · [Functional requirements](../01-functional-requirements-specification/manual-eft-billing-frs.md) · [Traceability](../07-test-artifacts/traceability-matrix.md) · [Operations runbook](../09-deployment-operational-documents/manual-eft-billing-runbook.md)
 
 ## 1. Decision and purpose
 
@@ -103,7 +103,7 @@ Report these measures by cohort and billing state without exposing individual pr
 4. If the chosen day coincides with the current coverage-end calendar day, the next invoice is the ordinary full month. Otherwise the next invoice contains a prorated bridge to the next occurrence of that chosen day **and one full month from that occurrence**.
 5. The provider sees the combined total before confirming the change. The confirmed quote locks the price for that bridge and following month, even if the invoice is issued later. Because the bridge can approach a full month, the combined total can approach two monthly fees. The interface must state this plainly; the default date remains available as the lower-friction choice.
 6. A pending date change can be replaced or cancelled until its invoice is issued. Once issued, the invoice and its price are fixed; a further change is scheduled from the end of the coverage that invoice buys. A provider cannot create two overlapping bridge invoices.
-7. An overdue provider may choose a future day, but that choice cannot reduce or defer the existing amount due. Any outstanding invoice is settled first; the change applies from the resulting coverage end. A provider already unpublished for non-payment receives a new quote based on their reactivation cover; they are not charged for a bridge over an interval when the listing was unpublished.
+7. An overdue provider may choose a future day, but that choice cannot reduce or defer the existing amount due. Any outstanding invoice is settled first; the change applies from the resulting coverage end. A provider already unpublished for non-payment receives an ordinary one-month reactivation quote. Confirmed application anchors the month start. A requested billing day can be aligned at the next uncovered boundary; the reactivation purchase does not charge a bridge across unpublished time.
 8. A date selection is a listing-billing choice only. It does not move the featuring anniversary or convert a card subscription to manual EFT without the provider explicitly selecting that rail. A provider switching rails must first resolve any in-flight card charge, so a single interval is never sold twice.
 
 ## 7. Pricing, coverage, and allocation rules
@@ -111,7 +111,7 @@ Report these measures by cohort and billing state without exposing individual pr
 ### 7.1 Calendar and quote rules
 
 - All provider-facing dates use the platform operating time zone, **Africa/Johannesburg**. Stored payment and coverage instants retain their exact time. A selected anniversary is evaluated on the local calendar day at the current coverage-end time of day; “last day” is recalculated every month.
-- The time of day is carried from the already-granted coverage end when changing an anniversary. For reactivation after lapse, the first paid interval starts at the instant confirmed funds are applied; the provider sees that exact start before the new invoice is issued. The bank posting date is evidence of payment, not the retrospective start of unpublished cover.
+- The time of day is carried from the already-granted coverage end when changing an anniversary. For reactivation after lapse, the first paid interval starts at the instant confirmed funds are applied; the provider sees the start rule before invoice issue and the exact effective time after funds are applied. The bank posting date is evidence of payment, not the retrospective start of unpublished cover.
 - A normal calendar month ends on the same selected day in the following month, or on that month's last day for the “last day” selection. Month addition must clamp to the last valid day and never roll into a later month.
 - The next chosen anniversary is the first occurrence on or after the existing coverage end. If it is the same local day, no bridge is charged. Otherwise the bridge ends at the next occurrence after that end.
 - The amount and coverage shown in a confirmed date-change quote use the listing price in effect when the provider confirms it. That price is held for the bridge and following month even if the invoice is issued later or admin changes the price meanwhile. An ordinary renewal uses the price applicable when its invoice is issued. All issued invoice amounts are fixed; later price changes affect later invoices and are communicated before payment is requested.
@@ -131,12 +131,12 @@ The combined amount is `bridge cents + P`. A same-day alignment has a zero bridg
 ### 7.3 Payment allocation
 
 - Existing account credit is applied to the oldest open listing obligation before requesting a transfer; the payable transfer amount is the remaining combined total. Featuring follows listing in credit priority.
-- A bank transfer bearing the provider's valid permanent reference is associated with that provider even when its amount differs from the invoice. A unique exact amount may be applied automatically when imported. Underpayment remains on the open invoice; the provider sees the remaining amount. Overpayment becomes account credit after the invoice is settled.
-- Automatic application requires one unambiguous provider reference, one oldest eligible obligation, a bank-confirmed credit, and an exact remaining amount. Otherwise the credit is held for a documented admin decision. Reference extraction is not proof that the named payer is the provider; conflicting bank data goes to review.
+- A bank transfer bearing the provider's valid permanent reference is associated with that provider even when its amount differs from the invoice. An exact remaining amount may be applied automatically when imported if all matching conditions below hold. Underpayment remains on the open invoice; the provider sees the remaining amount. Overpayment becomes account credit after the invoice is settled.
+- Automatic application requires one unambiguous permanent provider reference, one oldest eligible open listing obligation, a bank-confirmed credit, and an exact remaining amount. Otherwise the credit is held for a documented admin decision. Reference extraction is not proof that the named payer is the provider; conflicting bank data goes to review.
 - A duplicate transfer is real additional money, not a duplicate entitlement: it becomes account credit after current obligations are paid. A reimport of the **same bank transaction** must not apply money again.
 - Incoming money with a valid provider reference but no open invoice becomes account credit. It can settle the next issued obligation. Credit never silently expires.
 - An unpaid combined invoice remains valid through grace: the listing stayed live, and settling it grants the originally quoted continuous intervals. After a genuine lapse, an unpaid invoice is closed. A later transfer becomes provider credit and is applied to a newly quoted reactivation obligation; the platform does not sell retrospective cover for time the listing was unpublished.
-- Old invoice-specific references already issued before migration remain recognizable aliases for their original provider. They are never reassigned. A transfer using one is allocated to that provider under the same rules, even if its old invoice is closed; the provider is shown the new permanent reference for future payments.
+- Old invoice-specific references already issued before migration remain recognizable aliases for their original provider. They are never reassigned. An authorized admin reviews and allocates a transfer using an alias to that provider, even if its old invoice is closed; the provider is shown the new permanent reference for future payments.
 - A missing, invalid, ambiguous, or conflicting reference is held in an admin exception queue. The platform does not guess the provider from amount alone. Admin allocation requires a recorded reason and must never lose, duplicate, or silently discard money.
 - Transfers to a deleted or closed billing account are held for authorized refund or resolution; they do not recreate a listing or a new free period.
 
@@ -151,11 +151,11 @@ The combined amount is `bridge cents + P`. A same-day alignment has a zero bridg
 
 ## 9. Reminders, bank delay, and lifecycle
 
-1. Issue and display each upcoming invoice early enough to allow payment by standard EFT. Send an initial renewal notice at least **10 calendar days** before coverage end and a second reminder **three business days** before it. Notifications include the current amount due and link directly to the billing page. Do not continue “please pay” reminders after full settlement.
+1. Issue and display each upcoming invoice early enough to allow payment by standard EFT. Send an initial renewal notice at least **10 calendar days** before coverage end and a second reminder **three business days** before it. When the provider sets up payment inside the notice window, issue the invoice and notify immediately, and show the shorter lead time. Notifications include the current amount due and link directly to the billing page. Do not continue “please pay” reminders after full settlement.
 2. The amount is due at the coverage end. Recommend initiating a standard EFT **at least three South African business days earlier**. Business-day calculations exclude weekends and South African public holidays. Do not promise that a standard transfer will arrive by a particular hour.
 3. The listing remains live during the existing configurable grace period after cover ends. Reminder copy says “EFT still to be confirmed” when the platform has an imported candidate payment awaiting resolution, and “payment not yet received” when there is none. It does not say “card failed.”
 4. Do not auto-unpublish a manual-EFT listing solely because the platform has not imported or processed a current bank statement. Before a grace-period lapse, require confirmation that reconciliation has covered bank activity through the relevant period and that no candidate credit or exception for the provider remains unresolved. If bank data or admin processing is behind, hold the lapse and surface it to admins. A hold is audited and never marks an unconfirmed transfer paid.
-   The relevant period ends at the grace deadline. A completed import or bank-feed batch must explicitly certify its account and through-date; merely receiving a file, a manually entered line, or a feed heartbeat does not certify completeness. A payment posted after that deadline is still allocated or credited under section 7.3, but does not make an earlier lapse erroneous.
+   The relevant period ends at the grace deadline. A completed import or bank-feed batch must explicitly certify its account and through-date, covering contiguous posted dates; merely receiving a file, a manually entered line, or a feed heartbeat does not certify completeness. A payment posted after that deadline is still allocated or credited under section 7.3, but does not make an earlier lapse erroneous.
 5. Once a confirmed payment settles the invoice, update coverage and notify the provider without waiting for a separate approval. If the listing was already unpublished, republish it immediately under the existing billing return rule; no content review is introduced.
 6. Cancellation of renewal preserves already-paid cover. The platform stops asking for the next month and does not spend account credit on a cancelled renewal. Money received afterward remains credit pending the provider's explicit renewal or authorized refund process.
 7. A billing holiday continues to pause non-payment lapse without preventing reconciliation or new payments. When it ends, the existing fresh-grace protection applies.
@@ -163,7 +163,7 @@ The combined amount is `bridge cents + P`. A same-day alignment has a zero bridg
 ## 10. Admin and operational requirements
 
 - Admins can import bank statements, inspect matched and unmatched credits, resolve exceptions, and see each provider's permanent reference, aliases, open invoice, credit balance, chosen day, and current cover.
-- A unique valid reference and exact due amount is eligible for automatic application after statement import. Other amounts or conflicting data go to review; an admin may apply a partial payment, allocate an overpayment, move money to credit, or record a refund with a reason. Every bank line is applied at most once.
+- A credit meeting the automatic application conditions in §7.3 may be applied after statement import. Other amounts or conflicting data go to review; an admin may apply a partial payment, allocate an overpayment, move money to credit, or record a refund with a reason. Every bank line is applied at most once.
 - Statement import is idempotent across overlapping files. Matching, allocation, credit, refund, anniversary change, invoice issue, grace hold, lapse, and republish are auditable with actor, time, amount, provider, and reason where relevant.
 - The launch operating procedure requires bank data to be imported and exceptions reviewed **each business day**, and requires a reconciliation check before EFT lapse decisions. Admins see stale-import and unresolved-credit alerts. The system must make a missed operating step visible instead of quietly penalizing providers.
 - Only authorized admins may change bank beneficiary details or resolve ambiguous transfers. Provider self-service cannot edit the reference or bank account used for reconciliation.
@@ -202,4 +202,21 @@ The coordinated release is ready when:
 
 This document elaborates BR-18 through BR-21 and FR-MONET-01 through FR-MONET-12 for the manual EFT launch. It retains the first-publication free-period rule, phone-based trial eligibility, paid listing visibility, featuring independence, grace and republish behaviour, account-credit treatment, and the prohibition on seeker-to-provider payments. It changes the EFT reference from invoice-specific to provider-specific, removes reference expiry, permits the defined combined bridge-plus-month purchase, and adds selected anniversaries and reconciliation-aware lapse protection.
 
-The existing FRS, billing LLD, user stories, tests, and provider billing copy should be brought into line during implementation. Current code and documents describe existing behaviour; they are not evidence that the new rules are already delivered.
+The requirements, design, and acceptance cases define the launch target. The [listing-billing baseline](../../../05-low-level-design/09-listing-billing/listing-billing-lld.md) documents the existing integration, including the earlier manual EFT flow. Delivery requires implementation, updated provider billing copy, and recorded results against the release gates.
+
+## 14. Decision index
+
+The [launch decisions](../09-deployment-operational-documents/launch-inputs-and-evidence.md) adopt R199/month for listing, R99/month for featuring, a 14-day trial and seven calendar days of grace. Operations verifies the production settings, beneficiary and bank evidence before activation.
+
+| Decision | Rule location |
+|---|---|
+| BIL-D01 — Permanent reference and historical aliases | §7.3 and §8 |
+| BIL-D02 — Combined payment and ordinary renewals | §6.2, §6.3 and §7.2 |
+| BIL-D03 — Default and month-end normalization | §6.3 |
+| BIL-D04 — Binding quote and invoice immutability | §6.3 and §7.1 |
+| BIL-D05 — Start of reactivation cover | §7.1 and §7.3 |
+| BIL-D06 — Rail change and separate featuring schedule | §5 and §6.3 |
+| BIL-D07 — Automatic application and exceptions | §7.3 and §10 |
+| BIL-D08 — Completeness and lapse holds | §9 |
+| BIL-D09 — Cancellation and credit | §9 |
+| BIL-D10 — Statement identity without bank transaction ID | [Reconciliation design](../05-technical-design-documents/shared/manual-eft-billing-lld.md#5-reconciliation-and-lapse-safety) |

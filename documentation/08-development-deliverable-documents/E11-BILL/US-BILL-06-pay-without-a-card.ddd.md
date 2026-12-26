@@ -5,7 +5,7 @@ updated: 2026-12-23
 
 # US-BILL-06 — Pay without a card
 
-> **Manual EFT launch amendment:** The [billing feature pack](../../10-feature-packs/01-billing/02-functional-specification.md) replaces the one-month-only, invoice-specific reference, and matching/lapse assertions below for manual EFT. The checked implementation notes in this story describe the earlier behavior; use the pack's [acceptance matrix](../../10-feature-packs/01-billing/04-acceptance-and-operations.md) for the coordinated release.
+> The [manual EFT requirements](../../10-feature-packs/01-billing/01-functional-requirements-specification/manual-eft-billing-frs.md), [LLD](../../10-feature-packs/01-billing/05-technical-design-documents/shared/manual-eft-billing-lld.md) and [acceptance cases](../../10-feature-packs/01-billing/07-test-artifacts/02-test-cases/manual-eft-billing.md) govern the coordinated release. The checked implementation notes below cover the earlier flow.
 
 **Epic:** Pay to be listed & featured (BILL) — `user-stories.md` §14
 **Priority:** M
@@ -68,3 +68,7 @@ This delivery's driving mission is a top-10-app bar on visual look, premium feel
 **Deviations from the original plan:** renewal mode is derived from the saved card (no column); EFT bank details are five scalar config keys and manual EFT is off by default until they are filled in; voucher throttling counts attempts, not failures; a late payment on a closed bill becomes credit (and pays an overdue month at once) instead of re-opening the bill; voucher and open-banking adapters exist only as dev/test fakes — those rails are not operational in production until real adapters ship (billing LLD §12 Q5, Q6, Q12).
 
 **Tests:** unit — `domain/*.test.ts` (EFT reference typo/transposition detection, allocation, statement CSV parsing and matching, renewal plan, PIN handling, rails), `infra/paystack-gateway.test.ts`, `infra/payment-adapters.test.ts`, `infra/webhook-signature.test.ts`, `infra/psp-reference.test.ts`; integration — `payment-rails.integration.test.ts`, `prepaid-lifecycle.integration.test.ts`, `featuring.integration.test.ts`, `billing-lifecycle.integration.test.ts`; E2E — `testing/playwright/billing-non-card-rails.e2e.ts`.
+
+## Manual EFT build and rollout sequence
+
+The [billing feature-pack DDD index](../../10-feature-packs/01-billing/08-development-deliverable-documents/README.md) defines the six build slices and dependency order for the coordinated rollout. Pair with [US-ADMIN-09](../E13-ADMIN/US-ADMIN-09-every-bank-transfer-lands-exactly-once.ddd.md) and record evidence against the [release gates](../../10-feature-packs/01-billing/09-deployment-operational-documents/manual-eft-billing-runbook.md#release-and-rollback-gates).

@@ -7,11 +7,15 @@ import {
 	CONFIG_DEFAULTS,
 	CONFIG_KEYS,
 	ConfigRegistry,
+	PLATFORM_CONFIG_AUDIT_TARGET_ID,
 	isConfigKey,
 	validateCrossKeys,
 	type ConfigKey,
+	type ConfigSnapshot,
 	type ConfigValue
 } from './domain/config-registry';
+import { seedConfig, ConfigSeedError } from './infra/seed-config';
+import { DEPLOYMENT_DEFAULT_SOURCES, type DeploymentEnv } from './infra/deployment-defaults';
 import {
 	getConfig,
 	loadConfigCache,
@@ -59,7 +63,16 @@ export {
 	stripForbiddenExportKeys,
 	exportPayloadHasForbiddenMaterial
 } from './infra/export-sanitize';
-export { CONFIG_KEYS, CONFIG_DEFAULTS, isConfigKey, type ConfigKey, type ConfigValue };
+export {
+	CONFIG_KEYS,
+	CONFIG_DEFAULTS,
+	DEPLOYMENT_DEFAULT_SOURCES,
+	ConfigSeedError,
+	isConfigKey,
+	type ConfigKey,
+	type ConfigValue,
+	type DeploymentEnv
+};
 export { submitSupportContact } from './app/submit-support-contact';
 export {
 	isValidAuditCursor,
@@ -148,18 +161,8 @@ const LEXICON_SEED: Array<{ term: string; entryType: LexiconEntryType; mapsTo: u
 	{ term: 'near me', entryType: 'intent_proximity', mapsTo: { filter: 'near_me' } }
 ];
 
-export async function seedPlatform(db: Database): Promise<void> {
-	for (const key of CONFIG_KEYS) {
-		await db
-			.insert(config)
-			.values({
-				key,
-				value: CONFIG_DEFAULTS[key],
-				updatedAt: new Date(),
-				updatedBy: null
-			})
-			.onConflictDoNothing({ target: config.key });
-	}
+export async function seedPlatform(db: Database, env: DeploymentEnv = process.env): Promise<void> {
+	await seedConfig(db, env);
 
 	const slugToId = new Map<string, string>();
 	for (const area of ZA_AREAS) {
@@ -257,9 +260,7 @@ export async function updateConfig(
 		});
 	}
 
-	const next = { ...Object.fromEntries(CONFIG_KEYS.map((k) => [k, getConfig(k)])) } as {
-		[K in ConfigKey]: ConfigValue<K>;
-	};
+	const next = Object.fromEntries(CONFIG_KEYS.map((k) => [k, getConfig(k)])) as ConfigSnapshot;
 	next[input.key] = parsed.data as never;
 	const cross = validateCrossKeys(next);
 	if (cross.length > 0) {
@@ -280,7 +281,7 @@ export async function updateConfig(
 			actorRole: 'admin',
 			action: 'config.change',
 			targetType: 'platform_config',
-			targetId: '00000000-0000-7000-8000-000000000000',
+			targetId: PLATFORM_CONFIG_AUDIT_TARGET_ID,
 			metadata: { key: input.key, newValue: parsed.data },
 			correlationId: input.correlationId
 		});

@@ -1,7 +1,9 @@
-# Manual EFT billing — functional specification
+# Manual EFT billing — functional requirements
 
-**Status:** Implementation contract. **Priority:** Must-have for the coordinated release.
-**Upstream:** [Business requirements](00-business-requirements/billing-business-requirements.md) and [decisions](01-decisions-and-traceability.md). IDs `BIL-Fnn` are local to this pack.
+**Status:** Target for the coordinated release. **Priority:** Must-have.
+**Trace:** [Business requirements](../00-business-requirements/billing-business-requirements.md) · [FRS §13](../../../01-functional-requirements-specification/frs.md#13-monetization--billing-monet) · [Manual EFT traceability](../../../07-test-artifacts/04-traceability-matrix.md#manual-eft-launch-target)
+
+Requirement IDs `BIL-F01`–`BIL-F33` detail the manual EFT launch rules under FR-MONET and FR-ADM-10.
 
 ## 1. Boundary and invariants
 
@@ -31,7 +33,7 @@
 
 - **BIL-F16:** Each ordinary renewal buys one calendar month from existing cover end. Early payment cannot shorten cover. Do not create another renewal for the same boundary, including after job retries or an account-credit settlement.
 - **BIL-F17:** Cancelling renewal leaves already-granted cover intact, stops future requests/reminders and automatic credit spending, and records the choice. Later incoming EFT is retained as credit. Explicit renewal may spend that credit.
-- **BIL-F18:** During grace, settlement of the existing invoice grants its originally quoted continuous intervals. After confirmed lapse, close the unpaid invoice; quote reactivation from the instant funds are applied and never bill for the unpublished gap. If a late transfer exceeds the new obligation, retain the excess as credit.
+- **BIL-F18:** During grace, settlement of the existing invoice grants its originally quoted continuous intervals. After confirmed lapse, close the unpaid invoice; quote one ordinary reactivation month, anchored when confirmed funds apply. Any anniversary alignment starts at the next uncovered boundary. No charge covers the unpublished gap. If a late transfer exceeds the new obligation, retain the excess as credit.
 
 ## 5. Statement and money handling
 
@@ -44,7 +46,7 @@
 ## 6. Lifecycle and provider communication
 
 - **BIL-F24:** Send initial notice ≥10 calendar days before end and a reminder three South African business days before end, subject to late setup. Recommend initiating EFT ≥3 business days before the anniversary. Use the configured holiday calendar, including observed holidays. Suppress pay requests after full settlement or cancellation.
-- **BIL-F25:** At cover end, enter the configured grace period and keep the listing live. Before non-payment lapse, require certified reconciliation completeness through that listing's grace deadline and no unresolved associated candidate/exception. If not met, hold lapse, alert admins, and audit the reason. A hold does not grant paid cover.
+- **BIL-F25:** At cover end, enter the configured grace period and keep the listing live. Before non-payment lapse, require certified bank-export coverage through the local posting date of that listing’s grace deadline across every relevant beneficiary account and no unresolved credit that could belong to the provider. An unidentified credit in the at-risk posting window holds automatic EFT lapses until it is triaged or certified unrelated. A hold is audited, alerts admins, and leaves payment application available.
 - **BIL-F26:** A billing holiday pauses non-payment lapse. At its end, overdue and grace listings receive the existing full fresh grace protection. Payment import and settlement continue throughout.
 - **BIL-F27:** After settlement, show “paid and covered until” and notify the owner. When reactivation settles, republish immediately without moderation review. Distinguish requested, imported candidate, part-paid, grace, held reconciliation, and unpublished states in copy; never say an EFT is paid solely because instructions were opened.
 

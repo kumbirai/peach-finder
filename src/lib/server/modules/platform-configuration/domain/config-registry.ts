@@ -58,12 +58,30 @@ export const ConfigRegistry = {
 
 export type ConfigKey = keyof typeof ConfigRegistry;
 export type ConfigValue<K extends ConfigKey> = z.infer<(typeof ConfigRegistry)[K]>;
+export type ConfigSnapshot = { [K in ConfigKey]: ConfigValue<K> };
 
-export const CONFIG_DEFAULTS: { [K in ConfigKey]: ConfigValue<K> } = {
+/** Settings are one audited aggregate, so every config change shares this audit target. */
+export const PLATFORM_CONFIG_AUDIT_TARGET_ID = '00000000-0000-7000-8000-000000000000';
+
+/**
+ * Commercial settings whose launch value is a release input owned by the deployment, not by the
+ * code. The deployment supplies them; an admin can still take them over from the console.
+ */
+export const DEPLOYMENT_DEFAULT_KEYS = [
+	'listing-billing.listing_price_cents',
+	'listing-billing.featuring_price_cents'
+] as const satisfies readonly ConfigKey[];
+
+export type DeploymentDefaultKey = (typeof DEPLOYMENT_DEFAULT_KEYS)[number];
+export type BuiltInConfigKey = Exclude<ConfigKey, DeploymentDefaultKey>;
+
+export function isDeploymentDefaultKey(key: ConfigKey): key is DeploymentDefaultKey {
+	return (DEPLOYMENT_DEFAULT_KEYS as readonly ConfigKey[]).includes(key);
+}
+
+export const CONFIG_DEFAULTS: { [K in BuiltInConfigKey]: ConfigValue<K> } = {
 	'listing-billing.trial_period_days': 14,
 	'listing-billing.grace_period_days': 7,
-	'listing-billing.listing_price_cents': 9900,
-	'listing-billing.featuring_price_cents': 4900,
 	'listing-billing.dunning_offset_days': [1, 3, 6],
 	'listing-billing.enabled_rails': ['card', 'paystack_eft'],
 	'listing-billing.voucher_issuers': [],
@@ -97,7 +115,7 @@ export function isConfigKey(key: string): key is ConfigKey {
 
 export type CrossKeyIssue = { path: string; message: string };
 
-export function validateCrossKeys(values: { [K in ConfigKey]: ConfigValue<K> }): CrossKeyIssue[] {
+export function validateCrossKeys(values: ConfigSnapshot): CrossKeyIssue[] {
 	const issues: CrossKeyIssue[] = [];
 	if (
 		values['provider-availability.reminder_lead_minutes'] >=

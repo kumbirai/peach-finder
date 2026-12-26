@@ -64,14 +64,14 @@ export const CONFIG_FIELDS: ConfigFieldMeta[] = [
 		label: 'Listing price per month',
 		section: 'billing',
 		inputType: 'rands',
-		help: 'In rands, for example 99 or 99.50. Stored in cents.'
+		help: 'In rands, for example 199 or 199.50. Stored in cents.'
 	},
 	{
 		key: 'listing-billing.featuring_price_cents',
 		label: 'Featuring price per month',
 		section: 'billing',
 		inputType: 'rands',
-		help: 'In rands, for example 49 or 49.50. Stored in cents.'
+		help: 'In rands, for example 99 or 99.50. Stored in cents.'
 	},
 	{
 		key: 'listing-billing.dunning_offset_days',

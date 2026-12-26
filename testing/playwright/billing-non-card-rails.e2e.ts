@@ -5,6 +5,7 @@ import { SEED_DUAL_ROLE_EMAIL, SEED_DUAL_ROLE_PASSWORD } from '../../scripts/see
 import { signInAdminViaLoginForm } from './admin-session';
 import { waitForAppReady } from './app-ready';
 import { restoreSeedBilling } from './billing-seed';
+import { readNumericConfig, statementAmount } from './admin-config';
 
 /**
  * E2E-6b (billing-non-card-rails.spec-design.md): prepaid top-ups on every rail, EFT
@@ -113,9 +114,13 @@ test.describe('US-BILL-06 / US-ADMIN-09 non-card rails (live stack)', () => {
 
 		await admin.goto('/admin/billing');
 		await waitForAppReady(admin);
+		const listingPriceCents = await readNumericConfig(
+			admin.request,
+			'listing-billing.listing_price_cents'
+		);
 		const csv = [
 			'Date,Description,Amount,Balance',
-			`${new Date().toISOString().slice(0, 10)},ACB CREDIT ${reference},99.00,1099.00`
+			`${new Date().toISOString().slice(0, 10)},ACB CREDIT ${reference},${statementAmount(listingPriceCents)},${statementAmount(listingPriceCents + 100_000)}`
 		].join('\n');
 		await admin.getByLabel('…or paste the CSV').fill(csv);
 		await admin.getByTestId('admin-billing-import').getByRole('button', { name: 'Import' }).click();

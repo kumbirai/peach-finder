@@ -3,10 +3,14 @@ import AxeBuilder from '@axe-core/playwright';
 import { SEED_DUAL_ROLE_EMAIL, SEED_DUAL_ROLE_PASSWORD } from '../../scripts/seed-core';
 import { assertPrimaryListingLive } from './live-backend-assert';
 import { signInAdminViaLoginForm } from './admin-session';
+import { readNumericConfig } from './admin-config';
+import { formatRand } from '../../src/lib/format-rand';
+
+const LISTING_PRICE_KEY = 'listing-billing.listing_price_cents';
 
 /** Sets the listing price in rands through the single settings form, confirming the price change. */
 async function saveListingPrice(page: import('@playwright/test').Page, cents: number) {
-	const field = page.getByTestId('config-field-listing-billing.listing_price_cents');
+	const field = page.getByTestId(`config-field-${LISTING_PRICE_KEY}`);
 	await field.getByLabel('Listing price per month').fill(String(cents / 100));
 	await page.getByLabel(/I've checked the new prices/).check();
 	await page.getByRole('button', { name: 'Save changes' }).click();
@@ -58,18 +62,11 @@ test.describe('US-ADMIN-06 tune platform without deploy', () => {
 		await signInAdminViaLoginForm(page);
 		const request = page.request;
 
-		const before = await request.get('/admin/api/platform/config');
-		expect(before.ok()).toBeTruthy();
-		const beforeBody = (await before.json()) as {
-			data: Array<{ key: string; value: number }>;
-		};
-		const current =
-			beforeBody.data.find((row) => row.key === 'listing-billing.listing_price_cents')?.value ??
-			9900;
-		const next = current === 9900 ? 10100 : 9900;
+		const current = await readNumericConfig(request, LISTING_PRICE_KEY);
+		const next = current + 100;
 
 		await page.goto('/admin/config');
-		const field = page.getByTestId('config-field-listing-billing.listing_price_cents');
+		const field = page.getByTestId(`config-field-${LISTING_PRICE_KEY}`);
 		await expect(field).toBeVisible();
 		await saveListingPrice(page, next);
 
@@ -77,9 +74,7 @@ test.describe('US-ADMIN-06 tune platform without deploy', () => {
 		const afterBody = (await after.json()) as {
 			data: Array<{ key: string; value: number }>;
 		};
-		expect(
-			afterBody.data.find((row) => row.key === 'listing-billing.listing_price_cents')?.value
-		).toBe(next);
+		expect(afterBody.data.find((row) => row.key === LISTING_PRICE_KEY)?.value).toBe(next);
 
 		const providerContext = await browser.newContext();
 		try {
@@ -98,9 +93,7 @@ test.describe('US-ADMIN-06 tune platform without deploy', () => {
 			const statusBody = (await status.json()) as { data: { listingPriceCents: number } };
 			expect(statusBody.data.listingPriceCents).toBe(next);
 
-			await expect(providerPage.getByTestId('billing-price-list')).toContainText(
-				next === 10100 ? /R101/ : /R99/
-			);
+			await expect(providerPage.getByTestId('billing-price-list')).toContainText(formatRand(next));
 		} finally {
 			await providerContext.close();
 			await saveListingPrice(page, current);
@@ -112,14 +105,8 @@ test.describe('US-ADMIN-06 tune platform without deploy', () => {
 	}) => {
 		await signInAdminViaLoginForm(page);
 		const request = page.request;
-		const before = await request.get('/admin/api/platform/config');
-		const beforeBody = (await before.json()) as {
-			data: Array<{ key: string; value: number }>;
-		};
-		const current =
-			beforeBody.data.find((row) => row.key === 'listing-billing.listing_price_cents')?.value ??
-			9900;
-		const next = current === 9900 ? 10200 : 9900;
+		const current = await readNumericConfig(request, LISTING_PRICE_KEY);
+		const next = current + 200;
 
 		await page.goto('/admin/config');
 		await saveListingPrice(page, next);
@@ -127,7 +114,7 @@ test.describe('US-ADMIN-06 tune platform without deploy', () => {
 		const stale = await request.post('/api/dev/config-ttl-backstop', {
 			data: {
 				action: 'stale',
-				key: 'listing-billing.listing_price_cents',
+				key: LISTING_PRICE_KEY,
 				staleValue: current
 			}
 		});
@@ -136,7 +123,7 @@ test.describe('US-ADMIN-06 tune platform without deploy', () => {
 		expect(staleBody.data.cached).toBe(current);
 
 		const refresh = await request.post('/api/dev/config-ttl-backstop', {
-			data: { action: 'refresh', key: 'listing-billing.listing_price_cents' }
+			data: { action: 'refresh', key: LISTING_PRICE_KEY }
 		});
 		expect(refresh.ok()).toBeTruthy();
 		const refreshBody = (await refresh.json()) as { data: { cached: number } };

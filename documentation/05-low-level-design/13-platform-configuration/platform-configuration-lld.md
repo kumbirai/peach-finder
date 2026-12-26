@@ -109,14 +109,14 @@ create index lexicon_term_trgm_idx on platform_configuration.lexicon_entry using
 
 ## 4. Config value registry (single source of truth for key naming)
 
-Every config key referenced anywhere in the LLD set that this module is aware of, with JSON value shape and default. **This table is the tiebreaker** — other module LLDs should match these names; §9 lists every naming choice for reconciliation. Defaults trace to FRS/SRS where a number exists; where the FRS says only "configurable" (free-period length, pricing), the default is a flagged assumption (§9).
+Every config key referenced anywhere in the LLD set that this module is aware of, with JSON value shape and default. **This table is the tiebreaker** — other module LLDs should match these names; §10 lists every naming choice for reconciliation. Defaults trace to FRS/SRS where a number exists; where the FRS says only "configurable" (free-period length), the default is a flagged assumption (§10). Prices are the exception: they are supplied per deployment, not defaulted in code (§7).
 
 | Key | JSON shape | Default | Admin-editable (FR-ADM-06)? | Source / consumer |
 |---|---|---|---|---|
 | `listing-billing.trial_period_days` | `number` (int days) | `14` *(assumption — see §9)* | Yes | FR-MONET-02; billing §5 trial clock |
 | `listing-billing.grace_period_days` | `number` (int days) | `7` | Yes | FR-MONET-04; billing §4/§5 |
-| `listing-billing.listing_price_cents` | `number` (int cents, ZAR) | `9900` *(assumption — see §9)* | Yes | FR-MONET-07; billing §8 see-price / renewal |
-| `listing-billing.featuring_price_cents` | `number` (int cents, ZAR) | `4900` *(assumption — see §9)* | Yes | FR-MONET-07; billing §7 featuring |
+| `listing-billing.listing_price_cents` | `number` (int cents, ZAR) | Deployment-supplied: `BILLING_DEFAULT_LISTING_PRICE_CENTS` (launch `19900`, R199) — see §7, §10 item 3 | Yes | FR-MONET-07; billing §8 see-price / renewal |
+| `listing-billing.featuring_price_cents` | `number` (int cents, ZAR) | Deployment-supplied: `BILLING_DEFAULT_FEATURING_PRICE_CENTS` (launch `9900`, R99) — see §7, §10 item 3 | Yes | FR-MONET-07; billing §7 featuring |
 | `listing-billing.dunning_offset_days` | `number[]` (days into grace) | `[1, 3, 6]` | Yes | FR-MONET-04; billing §5 dunning schedule |
 | `listing-billing.enabled_rails` | `string[]` (`card`, `paystack_eft`, `open_banking`, `voucher`, `manual_eft`; each once) | `['card','paystack_eft']` | Yes | FR-MONET-10; billing §13.1 — offered only when also operational |
 | `listing-billing.voucher_issuers` | `string[]` (`1voucher`, `ott`, `bluvoucher`; each once) | `[]` | Yes | FR-MONET-10; billing §13.5 |
@@ -246,14 +246,16 @@ All under `/admin/api/platform/...` on the admin subdomain (api-conventions.md �
 
 ## 7. Seed / bootstrap data (SR-OPS-07)
 
-First-run bootstrap (the SR-OPS-07 job, runs once, idempotent — re-run is a no-op via `on conflict do nothing`):
+First-run bootstrap (the SR-OPS-07 job, `npm run db:seed`, idempotent — inserts use `on conflict do nothing`, so a re-run never overwrites an existing row except as described for deployment-supplied keys below):
 
 | Seed | Content | Notes |
 |---|---|---|
-| Default config set | Every §4 key at its default value, `updated_by = null` | Must complete before §6.2 startup validation can pass — bootstrap is ordered ahead of first real boot |
+| Default config set | Every §4 key at its default value, `updated_by = null`. The two price keys take their value from the deployment env (`BILLING_DEFAULT_LISTING_PRICE_CENTS`, `BILLING_DEFAULT_FEATURING_PRICE_CENTS`, whole ZAR cents) | Must complete before §6.2 startup validation can pass — bootstrap is ordered ahead of first real boot |
 | Gazetteer | One-time GeoNames **ZA** extract → `platform_configuration.area` (suburbs/neighborhoods + centroids), plus manual admin edits thereafter | SR-INT-06 "locally cached/owned data — no paid per-query geocoding on the hot path"; import is a scripted worker job, not a runtime dependency |
 | Lexicon seed | `service_term` entries derived from the FR-PROF-03 tag vocabulary; `language` entries; `intent_*` phrases from the BRD §13 example query intents; `synonym` entries | Seeds SR-APP-02's parser vocabulary; `maps_to` shapes populated per discovery's contract |
 | Service-tag vocabulary | **Referenced, not duplicated** — `provider-profile` owns `provider_profile.service_tag` seeding (per `02-provider-profile`). Lexicon `service_term.maps_to` references those tag IDs | Cross-module: bootstrap ordering must seed provider tags before lexicon `service_term` rows that map to them |
+
+**Deployment-supplied keys.** The prices have no built-in default in code (`DEPLOYMENT_DEFAULT_KEYS` in the registry; they are absent from `CONFIG_DEFAULTS`). The seed fails closed with `ConfigSeedError` before writing anything when either variable is missing, is not a whole number of cents, is out of the registry's range, or fails the §6.3 cross-key checks. On a re-run, a price row whose `updated_by` is still `null` (no admin has saved it) is reconciled to the env value when they differ: under a `SELECT … FOR UPDATE` row lock, in one transaction, the value is updated, a system `config.change` audit row is written (`actor_role = 'system'`, `metadata.source = 'deployment_default'`), and `ConfigChanged` is published so running processes refresh their cache. Once an admin saves a price in the console (`updated_by` set), the console value wins and later seeds leave it alone. Only the seed reads these env vars; the web and worker processes read the persisted value through `getConfig`.
 
 ---
 
@@ -324,7 +326,7 @@ Every naming/value choice made here, so other LLDs reconcile against this file:
 
 1. **`listing-billing.trial_period_days` default `14`** — FRS says only "platform-configured length" (FR-MONET-02) and BRD BR-19 gives no number. `14` is a flagged assumption; the value is admin-editable so the launch number is an ops decision, not a code change. **Billing LLD (§5) must cite this exact key name.** Confirmed consistent with billing section authored in parallel.
 2. **`listing-billing.grace_period_days` default `7`** — matches FR-MONET-04's stated 7-day default. Billing §4/§5 cites this key.
-3. **`listing-billing.listing_price_cents` / `listing-billing.featuring_price_cents`** — no BRD/FRS numbers (FR-MONET-07 "platform configuration"). Defaults `9900` / `4900` cents ZAR are placeholders for bootstrap; real prices set in console pre-launch.
+3. **`listing-billing.listing_price_cents` / `listing-billing.featuring_price_cents`** — **Closed 2026-12-26:** launch prices are R199 (`19900`) for listing and R99 (`9900`) for featuring. They are not code constants: each deployment supplies them through `BILLING_DEFAULT_LISTING_PRICE_CENTS` / `BILLING_DEFAULT_FEATURING_PRICE_CENTS` (production-deploy-checklist §3.3), the seed persists them (§7), and admins change them in the console from then on (FR-MONET-07, FR-ADM-06).
 4. **`listing-billing.dunning_offset_days` default `[1,3,6]`** — dunning schedule within a 7-day grace; FR-MONET-04 mandates "dunning notifications" but not offsets. Coordinated with billing §5.
 5. **`provider-availability.active_week_window_days`** — marked **not** FR-ADM-06-editable (FR-AVAIL-06 defines the 7-day rule as computed, not admin-tunable); stored as config only so the recompute job has one source. Availability LLD reads the same key; do not hardcode a second 7.
 6. **Area/lexicon audit actions** — **Closed 2026-08-20:** `platform-configuration.area_change` / `platform-configuration.lexicon_change` in event-catalog.md §4; written in-transaction on §6.3 area/lexicon CRUD.

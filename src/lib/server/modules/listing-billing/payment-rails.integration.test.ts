@@ -15,7 +15,8 @@ import {
 	readListing,
 	setConfig,
 	setListing,
-	setupBillingDatabase
+	setupBillingDatabase,
+	TEST_LISTING_PRICE_CENTS
 } from './billing.integration-support';
 import {
 	applyStatementLine,
@@ -81,7 +82,7 @@ describe('FR-MONET-10 manual EFT and reconciliation (US-BILL-06, US-ADMIN-09)', 
 
 			const first = eftStep(await topUp(db, 'manual_eft'));
 			expect(first.reference).toMatch(/^PF[0-9A-HJKMNP-TV-Z]{8}$/);
-			expect(first.amountDueCents).toBe(9900);
+			expect(first.amountDueCents).toBe(TEST_LISTING_PRICE_CENTS);
 			expect(first.bankDetails.accountNumber).toBe('62123456789');
 			expect(first.payBy).toBe('2026-12-15T09:00:00.000Z');
 			const again = eftStep(await topUp(db, 'manual_eft'));

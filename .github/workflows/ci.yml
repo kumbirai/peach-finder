@@ -25,6 +25,9 @@ jobs:
 
   integration:
     runs-on: ubuntu-latest
+    env:
+      BILLING_DEFAULT_LISTING_PRICE_CENTS: '19900'
+      BILLING_DEFAULT_FEATURING_PRICE_CENTS: '9900'
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -63,6 +66,8 @@ jobs:
       SMTP_PORT: '1025'
       SMTP_FROM: Peach Finder <noreply@peachfinder.local>
       MAILHOG_URL: http://127.0.0.1:8025
+      BILLING_DEFAULT_LISTING_PRICE_CENTS: '19900'
+      BILLING_DEFAULT_FEATURING_PRICE_CENTS: '9900'
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6

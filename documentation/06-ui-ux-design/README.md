@@ -120,6 +120,8 @@ The December 2026 pre-release audit (36 findings) was worked through in the app.
 - **Availability toggle** [#24]: see provider-availability LLD §7.3 (disabled while saving, no stale expiry, correlation-ID logging).
 - **Destructive actions use the danger style** [#31]. This applies to "Confirm block", "Remove review", "Yes, hide my profile" and the dashboard's hide link, with their confirmation steps kept.
 
+**Manual EFT launch:** Billing setup stays optional during publication. Show current cover, the next two actual anniversary dates, and itemized bridge and following-month amounts before confirmation. On the billing page, provide separate mobile copy controls for account number, permanent reference and remaining transfer amount. Show the initiation recommendation, due date and cover separately. Distinguish payment requested, bank credit awaiting confirmation, part-paid, paid through a date, grace, reconciliation hold and unpublished. See [BIL-F05–18 and BIL-F24–27](../10-feature-packs/01-billing/01-functional-requirements-specification/manual-eft-billing-frs.md).
+
 ### 6.7 Admin console
 
 - **Reports queue** [#25] follows FR-ADM-03/03a: cases, a scannable collapsed row, an overdue count in the header, the shared `AdminSelect` for reason and order, and bulk dismiss with a review-then-confirm step.
@@ -128,6 +130,8 @@ The December 2026 pre-release audit (36 findings) was worked through in the app.
 - **Platform config** [#28]. "Copy key" is an icon button with a visually hidden label. The save bar names what is pending ("N unsaved changes to billing and platform settings").
 - **Shared select** [#19]. Admin selects use `AdminSelect`, which carries `aria-invalid` and `aria-describedby` for field errors.
 - **Report form** [#36]. While no reason is chosen, the form says "Choose a reason to continue."
+
+**Manual EFT launch:** Show the last certified posting date and source account, import errors, unresolved credits, and affected listing holds. Show the bank evidence and candidate obligation before an admin records an exception decision or certifies a batch. See [BIL-F28–29](../10-feature-packs/01-billing/01-functional-requirements-specification/manual-eft-billing-frs.md#7-admin-security-and-reporting).
 
 ### 6.8 Not adopted or partly adopted (still open)
 

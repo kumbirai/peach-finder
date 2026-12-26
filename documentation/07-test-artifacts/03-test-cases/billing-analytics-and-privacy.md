@@ -78,7 +78,7 @@ updated: 2026-12-23
 | TC ID | Scenario | Steps | Expected result |
 |---|---|---|---|
 | TC-BILL-06a | Only enabled rails offered | Set `enabled_rails` to `['card','manual_eft']`; open billing page; POST a `voucher` top-up directly | Page shows card + EFT only; API returns 412 `RAIL_DISABLED` |
-| TC-BILL-06b | Legacy manual EFT reference behavior; superseded by billing feature pack | Start an EFT top-up for listing | For the coordinated launch, use [AC 4–13](../../10-feature-packs/01-billing/04-acceptance-and-operations.md): permanent provider reference and ordinary or combined quote as applicable. Existing one-month/per-invoice assertions describe the old implementation only. |
+| TC-BILL-06b | Manual EFT listing instructions | Open a renewal or choose a new billing day | Show the permanent reference and the correct ordinary or combined quote. Verify eligibility, quote changes and historical aliases with [AC 4–13](../../10-feature-packs/01-billing/07-test-artifacts/02-test-cases/manual-eft-billing.md#acceptance-matrix). Existing one-month/per-invoice assertions cover the earlier implementation. |
 | TC-BILL-06c | Voucher pays the month, overflow to credit | Fake full-value-only issuer; redeem a voucher worth more than the price | Invoice paid with `rail = voucher`; credit balance = voucher − price; credit shown on billing page |
 | TC-BILL-06d | Partial-redemption issuer takes only the amount due | Fake partial issuer; redeem a voucher worth more than the price | Exactly the price redeemed; no credit entry |
 | TC-BILL-06e | Voucher PIN never persisted | Redeem a voucher (success and failure) | PIN absent from request logs, DB rows and audit (only issuer + last 4) |

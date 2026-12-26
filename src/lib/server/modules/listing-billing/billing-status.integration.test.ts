@@ -6,13 +6,14 @@ import {
 	SEED_TRIAL_ENDS_AT
 } from '../../../../../scripts/seed-core';
 import { seedPlatform, loadConfigCache } from '../platform-configuration';
+import { BILLING_TEST_ENV } from './billing.integration-support';
 import { getBillingStatusForOwner } from './index';
 import { asId } from '../../shared/ids';
 
 describe('US-BILL-01 billing status integration', () => {
 	it('TC-BILL-01b: returns free-period end date and what happens next for a seeded provider', async () => {
 		await withTestDatabase(async (db) => {
-			await seedPlatform(db);
+			await seedPlatform(db, BILLING_TEST_ENV);
 			await loadConfigCache(db);
 			await seedCore(db);
 

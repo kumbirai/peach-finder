@@ -5,6 +5,7 @@ Runbooks and checklists for provisioning, releasing, and operating Peach Finder 
 | Document | Purpose |
 | -------- | ------- |
 | [`production-deploy-checklist.md`](production-deploy-checklist.md) | First production (and repeat) release steps: DNS, secrets, OAuth, SMTP, migrations, processes, smoke checks |
+| [Manual EFT billing runbook](../10-feature-packs/01-billing/09-deployment-operational-documents/manual-eft-billing-runbook.md) | Daily statement reconciliation, lapse holds, release evidence and rollback |
 
 Related references:
 
